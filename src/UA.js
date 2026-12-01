@@ -587,10 +587,7 @@ module.exports = class UA extends EventEmitter {
 		const method = request.method;
 
 		// Check that request URI points to us.
-		if (
-			request.ruri.user !== this._configuration.uri.user &&
-			request.ruri.user !== this._contact.uri.user
-		) {
+		if (!this._doesRuriPointToUs(request.ruri)) {
 			logger.debug('Request-URI does not point to us');
 			if (request.method !== JsSIP_C.ACK) {
 				request.reply_sl(404);
@@ -789,6 +786,40 @@ module.exports = class UA extends EventEmitter {
 	// =================
 	// Utils.
 	// =================
+
+	/**
+	 * Whether the Request-URI of an incoming request addresses this UA.
+	 */
+	_doesRuriPointToUs(ruri) {
+		if (
+			ruri.user === this._configuration.uri.user ||
+			ruri.user === this._contact.uri.user
+		) {
+			return true;
+		}
+
+		/* The registrar is free to choose how the GRUUs it grants look (RFC
+		 * 5627, Appendix A), and this UA advertises them in the Contact header
+		 * of its outgoing requests, so requests targeted at them point to us.
+		 */
+		for (const gruu of [this._contact.pub_gruu, this._contact.temp_gruu]) {
+			const uri = gruu ? URI.parse(gruu) : undefined;
+
+			/* Compare AORs plus the 'gr' parameter, which is what identifies the
+			 * instance (RFC 5627, Section 3.1). Any other parameter a proxy may
+			 * have added on the way takes no part in the match.
+			 */
+			if (
+				uri &&
+				uri.toAor() === ruri.toAor() &&
+				uri.getParam('gr') === ruri.getParam('gr')
+			) {
+				return true;
+			}
+		}
+
+		return false;
+	}
 
 	/**
 	 * Get the session to which the request belongs to, if any.
