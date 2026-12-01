@@ -3,6 +3,7 @@ import type { EventEmitter } from 'events';
 import * as JsSIP_C from './Constants';
 import { Logger } from './Logger';
 import * as Grammar from './Grammar';
+import type { Status as TransactionStatus } from './Transactions';
 import type { Transport } from './Transport';
 import {
 	cloneArray,
@@ -98,11 +99,13 @@ export interface ClientTransactionLike {
 /**
  * The server transaction an incoming request is bound to.
  *
- * TODO: Replace with the server transaction types from './Transactions' once
- * that module is ported to TypeScript.
+ * TODO: Replace with the `NonInviteServerTransaction | InviteServerTransaction`
+ * union from './Transactions'. Only `state` is typed from there for now, since
+ * importing the classes themselves (and not just their types) would create a
+ * runtime require cycle.
  */
 export interface ServerTransactionLike extends EventEmitter {
-	state: number;
+	state: TransactionStatus;
 
 	receiveResponse(
 		code: number,

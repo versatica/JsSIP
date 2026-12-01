@@ -6,7 +6,7 @@ const Utils = require('./Utils');
 const Grammar = require('./Grammar');
 const SIPMessage = require('./SIPMessage');
 const { RequestSender } = require('./RequestSender');
-const Dialog = require('./Dialog');
+const { Dialog } = require('./Dialog');
 
 const logger = new Logger('Subscriber');
 
@@ -239,11 +239,12 @@ module.exports = class Subscriber extends EventEmitter {
 	 * 4.1.2.4).
 	 */
 	receiveEarlyNotify(request) {
-		const dialog = new Dialog(this, request, 'UAS');
+		let dialog;
 
-		if (dialog.error) {
+		try {
+			dialog = Dialog.Create(this, request, 'UAS');
+		} catch {
 			// NOTIFY without Contact.
-			logger.warn(dialog.error);
 			request.reply(400);
 
 			return;
@@ -554,11 +555,12 @@ module.exports = class Subscriber extends EventEmitter {
 		if (response.status_code >= 200 && response.status_code < 300) {
 			// Create dialog, unless an early NOTIFY already created it.
 			if (this._dialog === null) {
-				const dialog = new Dialog(this, response, 'UAC');
+				let dialog;
 
-				if (dialog.error) {
+				try {
+					dialog = Dialog.Create(this, response, 'UAC');
+				} catch {
 					// OK response without Contact.
-					logger.warn(dialog.error);
 					this._terminateDialog(
 						C.SUBSCRIBE_WRONG_OK_RESPONSE,
 						undefined,
