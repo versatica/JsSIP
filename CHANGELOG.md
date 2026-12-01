@@ -6,6 +6,7 @@
 - ReferSubscriber: Fix, Replaces generation on Refer-To header field (#992). Thanks to @michele-lunardi-vianova.
 - Subscriber: Fix, accept the initial NOTIFY arriving before the 2xx response to the SUBSCRIBE (#993). Thanks to @hyponex and @AhmedElbashier for reporting.
 - Registrator: Add 'registrationRefreshed' event and report the granted expiry in 'registered' (#994). Thanks to @hyponex for reporting.
+- UA: Fix, accept incoming requests whose Request-URI is a GRUU granted by the registrar (#844). Thanks to @mtryfoss for reporting.
 
 ### 3.13.9
 
