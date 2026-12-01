@@ -16,8 +16,8 @@ import {
 
 import { startUA, untilDisconnected } from './include/ua';
 
-import { UA } from '../JsSIP';
 import type { Subscriber } from '../Subscriber';
+import { UA } from '../JsSIP';
 import type { EventHeader, SubscriptionStateHeader } from '../Grammar';
 
 /**
