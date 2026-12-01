@@ -10,7 +10,7 @@ const Transactions = require('./Transactions');
 const Utils = require('./Utils');
 const Timers = require('./Timers');
 const SIPMessage = require('./SIPMessage');
-const Dialog = require('./Dialog');
+const { Dialog, Status: DialogStatus } = require('./Dialog');
 const { RequestSender } = require('./RequestSender');
 const RTCSession_DTMF = require('./RTCSession/DTMF');
 const RTCSession_Info = require('./RTCSession/Info');
@@ -416,7 +416,7 @@ module.exports = class RTCSession extends EventEmitter {
 
 		// An error on dialog creation will fire 'failed' event.
 		if (!this._createDialog(request, 'UAS', true)) {
-			request.reply(500, 'Missing Contact header field');
+			request.reply(500, 'Error creating dialog');
 
 			return;
 		}
@@ -1911,19 +1911,18 @@ module.exports = class RTCSession extends EventEmitter {
 			if (early_dialog) {
 				return true;
 			} else {
-				early_dialog = new Dialog(this, message, type, Dialog.C.STATUS_EARLY);
-
-				// Dialog has been successfully created.
-				if (early_dialog.error) {
-					logger.debug(early_dialog.error);
+				try {
+					early_dialog = Dialog.Create(this, message, type, DialogStatus.EARLY);
+				} catch {
 					this._failed('remote', message, JsSIP_C.causes.INTERNAL_ERROR);
 
 					return false;
-				} else {
-					this._earlyDialogs[id] = early_dialog;
-
-					return true;
 				}
+
+				// Dialog has been successfully created.
+				this._earlyDialogs[id] = early_dialog;
+
+				return true;
 			}
 		}
 
@@ -1942,18 +1941,19 @@ module.exports = class RTCSession extends EventEmitter {
 			}
 
 			// Otherwise, create a _confirmed_ dialog.
-			const dialog = new Dialog(this, message, type);
+			let dialog;
 
-			if (dialog.error) {
-				logger.debug(dialog.error);
+			try {
+				dialog = Dialog.Create(this, message, type);
+			} catch {
 				this._failed('remote', message, JsSIP_C.causes.INTERNAL_ERROR);
 
 				return false;
-			} else {
-				this._dialog = dialog;
-
-				return true;
 			}
+
+			this._dialog = dialog;
+
+			return true;
 		}
 	}
 
@@ -2560,11 +2560,9 @@ module.exports = class RTCSession extends EventEmitter {
 
 			// If not, send an ACK  and terminate.
 			else {
-				const dialog = new Dialog(this, response, 'UAC');
-
-				if (dialog.error !== undefined) {
-					logger.debug(dialog.error);
-
+				try {
+					Dialog.Create(this, response, 'UAC');
+				} catch {
 					return;
 				}
 
