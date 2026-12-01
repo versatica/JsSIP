@@ -80,8 +80,8 @@ export class RequestSender {
 		this.#method = request.method;
 		this.#request = request;
 
-		// NOTE: Fills the given object in place, as the original implementation
-		// does, so the applicant sees the defaults too.
+		// NOTE: Fills the given object in place, so the applicant sees the
+		// defaults too.
 		this.#eventHandlers = Object.assign(eventHandlers, {
 			onRequestTimeout:
 				eventHandlers.onRequestTimeout ||

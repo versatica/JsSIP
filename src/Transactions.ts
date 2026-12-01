@@ -301,9 +301,8 @@ export class InviteClientTransaction extends EventEmitter {
 	}
 
 	sendACK(response: SIPMessage.IncomingResponse): void {
-		// NOTE: The non-null assertions below just reproduce the original
-		// behaviour: the header getters are typed as possibly `undefined` but
-		// their value is forwarded unconditionally.
+		// NOTE: The header getters are typed as possibly `undefined`, but their
+		// value is forwarded unconditionally.
 		const ack = new SIPMessage.OutgoingRequest(
 			JsSIP_C.ACK,
 			this.request.ruri,
@@ -692,11 +691,10 @@ export class InviteServerTransaction extends EventEmitter {
 				}, Timers.PROVISIONAL_RESPONSE_INTERVAL);
 			}
 		} else if (status_code >= 200 && status_code <= 299) {
-			// NOTE: The original implementation lets the `Status.PROCEEDING`
-			// case fall through into the `Status.ACCEPTED` one. TypeScript's
-			// `noFallthroughCasesInSwitch` forbids that, so the proceeding part
-			// is guarded by the state read before entering the switch, which is
-			// exactly when the original evaluates the switch discriminant.
+			// NOTE: `noFallthroughCasesInSwitch` forbids falling from the
+			// `Status.PROCEEDING` case into the `Status.ACCEPTED` one, so the
+			// proceeding part is guarded by the state read before entering the
+			// switch.
 			const was_proceeding = this.state === Status.PROCEEDING;
 
 			switch (this.state) {
@@ -778,9 +776,8 @@ export function checkTransaction(
 	{ _transactions }: { _transactions: TransactionRegistry },
 	request: SIPMessage.IncomingRequest
 ): boolean | undefined {
-	// NOTE: The original implementation uses a single `let tr` declared before
-	// the switch. It is declared per case here so that each one gets the
-	// matching transaction type; the variable was never read across cases.
+	// NOTE: `tr` is declared per case so that each one gets the matching
+	// transaction type.
 	switch (request.method) {
 		case JsSIP_C.INVITE: {
 			const tr = _transactions.ist[request.via_branch!];

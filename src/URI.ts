@@ -256,8 +256,8 @@ class URI {
 
 // NOTE: `URI` is exported with `export =` because the pegjs generated
 // `Grammar.js` does `var URI = require('./URI')` and then `new URI(...)`.
-// Types that used to be named exports of this module are merged into the
-// `URI` namespace so that they remain reachable.
+// The types below are merged into the `URI` namespace so that they remain
+// reachable.
 // eslint-disable-next-line @typescript-eslint/no-namespace
 declare namespace URI {
 	type URIScheme = 'sip' | string;

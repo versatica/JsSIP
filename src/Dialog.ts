@@ -191,8 +191,8 @@ export class Dialog {
 			state = message.status_code < 200 ? Status.EARLY : Status.CONFIRMED;
 		}
 
-		// NOTE: The non-null assertions below mirror the original implementation,
-		// which throws if a mandatory header field is missing or unparseable.
+		// NOTE: The non-null assertions below throw if a mandatory header field
+		// is missing or unparseable.
 		const contact = message.parseHeader<NameAddrHeader>('contact')!;
 
 		// RFC 3261 12.1.1.

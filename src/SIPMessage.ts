@@ -165,10 +165,11 @@ export class OutgoingRequest {
 	cseq: number;
 
 	/**
-	 * NOTE: `declare`d (and so not emitted) because the original implementation
-	 * does not create these own properties in the constructor. `sdp` is created
-	 * by `parseSDP()` and `transaction` is assigned by `Transactions.js` when
-	 * the request is sent.
+	 * NOTE: `declare` makes TypeScript generate no field declaration for
+	 * these, so they do not become own properties set to `undefined` on every
+	 * instance, which is what `useDefineForClassFields` would otherwise do.
+	 * `sdp` is created by `parseSDP()` and `transaction` is assigned by
+	 * `Transactions` when the request is sent.
 	 */
 	declare sdp?: SDP;
 	declare transaction?: ClientTransactionLike | null;
@@ -221,8 +222,8 @@ export class OutgoingRequest {
 		// To
 		const to_uri = params.to_uri || ruri;
 		const to_params = params.to_tag ? { tag: params.to_tag } : null;
-		// NOTE: `NameAddrHeader` tolerates a `null` display name (its setter
-		// stores it as is), so the cast keeps the original behaviour.
+		// NOTE: `NameAddrHeader` tolerates a `null` display name, its setter
+		// stores it as is, hence the cast.
 		const to_display_name = (
 			typeof params.to_display_name !== 'undefined'
 				? params.to_display_name
@@ -444,9 +445,6 @@ export class OutgoingRequest {
 	clone(): OutgoingRequest {
 		const request = new OutgoingRequest(this.method, this.ruri, this.ua);
 
-		// NOTE: An arrow function is used instead of the original `function` plus
-		// `thisArg` so that `this` is properly typed. Iteration and assignment
-		// order are unchanged.
 		Object.keys(this.headers).forEach(name => {
 			request.headers[name] = this.headers[name]!.slice();
 		});
@@ -464,8 +462,8 @@ export class OutgoingRequest {
 
 export class InitialOutgoingInviteRequest extends OutgoingRequest {
 	/**
-	 * NOTE: Unlike in `OutgoingRequest`, this is a real (emitted) field because
-	 * the original implementation does assign it in the constructor.
+	 * NOTE: Unlike in `OutgoingRequest`, declared normally, so every instance
+	 * gets it as an own property initialized to `null`.
 	 */
 	override transaction: ClientTransactionLike | null = null;
 
@@ -855,9 +853,8 @@ export class IncomingRequest extends IncomingMessage {
 		// whose To header field is missing or unparseable.
 		let to = this.getHeader('To');
 
-		// NOTE: `code` is normalized into a local (instead of onto the parameter
-		// itself) so that the `TypeError` message below is identical to the one
-		// of the original implementation.
+		// NOTE: `code` is normalized into a local rather than onto the parameter
+		// itself, so that the `TypeError` below reports the value as it was given.
 		const status_code: number | null = code || null;
 
 		reason = reason || null;

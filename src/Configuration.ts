@@ -180,8 +180,8 @@ const checks: {
 		},
 
 		uri(value) {
-			// NOTE: Coerced rather than rejected, since the regular expression and
-			// the template below used to coerce it anyway.
+			// NOTE: Coerced rather than rejected, since the regular expression
+			// and the template below coerce it anyway.
 			let uri = String(value);
 
 			if (!/^sip:/i.test(uri)) {
@@ -261,8 +261,7 @@ const checks: {
 		},
 
 		// NOTE: A number is accepted because `UA` turns a `0` into '0'. Anything
-		// else used to be accepted too, only to fail later on when building a
-		// `NameAddrHeader`.
+		// else would fail later on when building a `NameAddrHeader`.
 		display_name(value) {
 			if (typeof value === 'string' || typeof value === 'number') {
 				return value;
