@@ -4,6 +4,7 @@
 
 - Subscriber: Add 'response' to 'terminated' event and unsubscribe upon UA.stop() (#978). Thanks to @neutrino38.
 - ReferSubscriber: Fix, Replaces generation on Refer-To header field (#992). Thanks to @michele-lunardi-vianova.
+- Subscriber: Fix, accept the initial NOTIFY arriving before the 2xx response to the SUBSCRIBE (#993). Thanks to @hyponex and @AhmedElbashier for reporting.
 
 ### 3.13.9
 

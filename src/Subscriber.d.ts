@@ -34,7 +34,7 @@ export interface MessageEventMap {
 
 interface SubscriberOptions {
 	expires?: number;
-	contentType: string;
+	contentType?: string;
 	allowEvents?: string;
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any
 	params?: Record<string, any>;
@@ -47,7 +47,7 @@ export class Subscriber extends EventEmitter<MessageEventMap> {
 		target: string,
 		eventName: string,
 		accept: string,
-		options: SubscriberOptions
+		options?: SubscriberOptions
 	);
 	subscribe(body?: string): void;
 	terminate(body?: string): void;
