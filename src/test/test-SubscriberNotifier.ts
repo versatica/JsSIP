@@ -1,240 +1,278 @@
+import { setTimeout as delay } from 'timers/promises';
+
 import './include/common';
 import LoopSocket from './include/LoopSocket';
-import type { Socket } from '../Socket';
+import TestSocket from './include/TestSocket';
+import {
+	buildRequest,
+	buildResponse,
+	cseq,
+	header,
+	method,
+	ruri,
+	startLine,
+	tag,
+} from './include/sipMessage';
 
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const JsSIP = require('../JsSIP.js');
-const { UA } = JsSIP;
+import { startUA, untilDisconnected } from './include/ua';
 
-const enum STEP {
-	INIT = 0,
-	SOCKET_CONNECTED = 1,
-	SUBSCRIBE_SENT = 2,
-	UA_ON_NEWSUBSCRIBE = 3,
-	NOTIFIER_ON_SUBSCRIBE = 4,
-	SUBSCRIBER_ON_ACCEPTED = 5,
-	SUBSCRIBER_ON_ACTIVE = 6,
-	SUBSCRIBER_ON_NOTIFY_1 = 7,
-	NOTIFIER_ON_UNSUBSCRIBE = 8,
-	NOTIFIER_TERMINATED = 9,
-	SUBSCRIBER_ON_NOTIFY_2 = 10,
-	SUBSCRIBER_TERMINATED = 11,
+import { UA } from '../JsSIP';
+import type { Subscriber } from '../Subscriber';
+import type { EventHeader, SubscriptionStateHeader } from '../Grammar';
+
+/**
+ * The values are strings so that a mismatch shows the names rather than the
+ * ordinals.
+ */
+enum EVENT {
+	UA_CONNECTED = 'ua connected',
+	SUBSCRIBE_SENT = 'subscriber sent the SUBSCRIBE',
+	UA_NEW_SUBSCRIBE = 'ua newSubscribe',
+	NOTIFIER_SUBSCRIBE = 'notifier subscribe',
+	NOTIFIER_UNSUBSCRIBE = 'notifier unsubscribe',
+	NOTIFIER_TERMINATED = 'notifier terminated',
+	SUBSCRIBER_ACCEPTED = 'subscriber accepted',
+	SUBSCRIBER_ACTIVE = 'subscriber active',
+	SUBSCRIBER_NOTIFY = 'subscriber notify',
+	SUBSCRIBER_TERMINATED = 'subscriber terminated',
 }
 
 // Expires header of every SUBSCRIBE sent through the socket.
-function sentSubscribeExpires(socket: LoopSocket): string[] {
-	return jest
-		.mocked(socket.send)
-		.mock.calls.map(([message]) => message)
-		.filter(message => message.startsWith('SUBSCRIBE '))
-		.map(message => /\r\nExpires: *(\d+)/i.exec(message)![1]);
+function sentSubscribeExpires(socket: TestSocket): string[] {
+	return socket
+		.requests('SUBSCRIBE')
+		.map(message => header(message, 'Expires'));
 }
 
 describe('subscriber/notifier communication', () => {
-	test('should handle subscriber/notifier communication', () =>
-		new Promise<void>(resolve => {
-			let step = STEP.INIT;
+	const TARGET = 'ikq';
+	const REQUEST_URI = 'sip:ikq@example.com';
+	const CONTACT_URI = 'sip:ikq@abcdefabcdef.invalid;transport=ws';
+	const SUBSCRIBE_ACCEPT = 'application/text, text/plain';
+	const EVENT_NAME = 'weather';
+	const CONTENT_TYPE = 'text/plain';
+	const WEATHER_REQUEST = 'Please report the weather condition';
+	const WEATHER_REPORT = '+20..+24°C, no precipitation, light wind';
+	const EXPIRES = 3600;
 
-			const TARGET = 'ikq';
-			const REQUEST_URI = 'sip:ikq@example.com';
-			const CONTACT_URI = 'sip:ikq@abcdefabcdef.invalid;transport=ws';
-			const SUBSCRIBE_ACCEPT = 'application/text, text/plain';
-			const EVENT_NAME = 'weather';
-			const CONTENT_TYPE = 'text/plain';
-			const WEATHER_REQUEST = 'Please report the weather condition';
-			const WEATHER_REPORT = '+20..+24°C, no precipitation, light wind';
+	// What the notifier made of a SUBSCRIBE it received.
+	type SubscribeSeen = {
+		isUnsubscribe: boolean;
+		method: string;
+		contact: string | undefined;
+		accept: string | undefined;
+		body: string | undefined;
+		contentType: string | undefined;
+	};
 
-			// eslint-disable-next-line @typescript-eslint/no-explicit-any
-			function createSubscriber(ua: any): void {
-				const options = {
-					expires: 3600,
-					contentType: CONTENT_TYPE,
-				};
+	// What the subscriber made of a NOTIFY it received.
+	type NotifySeen = {
+		isFinal: boolean;
+		method: string;
+		contact: string | undefined;
+		state: string | undefined;
+		body: string | undefined;
+		contentType: string | undefined;
+	};
 
-				const subscriber = ua.subscribe(
-					TARGET,
-					EVENT_NAME,
-					SUBSCRIBE_ACCEPT,
-					options
-				);
+	type Result = {
+		/* The subscriber, which is where the termination codes live: they are
+		 * a plain object in the implementation, not reachable statically.
+		 */
+		subscriber: Subscriber;
+		// Everything that happened, in order.
+		events: EVENT[];
+		// The initial SUBSCRIBE, as the notifier side of the UA saw it.
+		initialSubscribe: { ruri: string; event: string | undefined };
+		subscribes: SubscribeSeen[];
+		notifies: NotifySeen[];
+		termination: {
+			code: number;
+			reason: string | undefined;
+			retryAfter: number | undefined;
+		};
+		// Expires of every SUBSCRIBE that left the UA.
+		sentExpires: string[];
+	};
 
-				subscriber.on('active', () => {
-					// 'receive notify with subscription-state: active'
-					expect(++step).toBe(STEP.SUBSCRIBER_ON_ACTIVE);
-				});
+	/**
+	 * A UA subscribing to itself over a loop socket: it answers its own
+	 * SUBSCRIBE as a notifier, reports the weather once, and the subscriber
+	 * then unsubscribes.
+	 */
+	async function runSubscription(): Promise<Result> {
+		const socket = new LoopSocket();
 
-				subscriber.on(
-					'notify',
-					(
-						isFinal: boolean,
-						notify: {
-							method: string;
-							getHeader: (name: string) => string;
-							parseHeader: (name: string) => { state: string };
-						},
-						body?: string,
-						contType?: string
-					) => {
-						step++;
-						// 'receive notify'
-						expect(
-							step === STEP.SUBSCRIBER_ON_NOTIFY_1 ||
-								step === STEP.SUBSCRIBER_ON_NOTIFY_2
-						).toBe(true);
+		const ua = new UA({
+			sockets: socket,
+			uri: REQUEST_URI,
+			contact_uri: CONTACT_URI,
+			register: false,
+		});
 
-						expect(notify.method).toBe('NOTIFY');
-						expect(notify.getHeader('contact')).toBe(`<${CONTACT_URI}>`); // 'notify contact'
-						expect(body).toBe(WEATHER_REPORT); // 'notify body'
-						expect(contType).toBe(CONTENT_TYPE); // 'notify content-type'
+		const events: EVENT[] = [];
+		const subscribes: SubscribeSeen[] = [];
+		const notifies: NotifySeen[] = [];
 
-						const subsState = notify.parseHeader('subscription-state').state;
+		let initialSubscribe!: Result['initialSubscribe'];
+		let termination!: Result['termination'];
 
-						expect(
-							subsState === 'pending' ||
-								subsState === 'active' ||
-								subsState === 'terminated'
-						).toBe(true); // 'notify subscription-state'
+		// The notifier side.
+		ua.on('newSubscribe', ({ request }) => {
+			events.push(EVENT.UA_NEW_SUBSCRIBE);
 
-						// After receiving the first notify, send un-subscribe.
-						if (step === STEP.SUBSCRIBER_ON_NOTIFY_1) {
-							subscriber.terminate(WEATHER_REQUEST);
-						}
-					}
-				);
-
-				subscriber.on(
-					'terminated',
-					(
-						terminationCode: number,
-						reason: string | undefined,
-						retryAfter: number | undefined
-					) => {
-						expect(++step).toBe(STEP.SUBSCRIBER_TERMINATED);
-						expect(terminationCode).toBe(subscriber.C.FINAL_NOTIFY_RECEIVED);
-						expect(reason).toBeUndefined();
-						expect(retryAfter).toBeUndefined();
-
-						// The un-SUBSCRIBE, and no refresh after it.
-						expect(sentSubscribeExpires(socket)).toEqual(['3600', '0']);
-
-						ua.stop();
-					}
-				);
-
-				subscriber.on('accepted', () => {
-					expect(++step).toBe(STEP.SUBSCRIBER_ON_ACCEPTED);
-				});
-
-				subscriber.subscribe(WEATHER_REQUEST);
-
-				expect(++step).toBe(STEP.SUBSCRIBE_SENT);
-			}
-
-			// eslint-disable-next-line @typescript-eslint/no-explicit-any
-			function createNotifier(ua: any, subscribe: any): void {
-				const notifier = ua.notify(subscribe, CONTENT_TYPE, { pending: false });
-
-				// Receive subscribe (includes initial)
-				notifier.on(
-					'subscribe',
-					(
-						isUnsubscribe: boolean,
-						subs: unknown,
-						body?: string,
-						contType?: string
-					) => {
-						expect(subscribe.method).toBe('SUBSCRIBE');
-						expect(subscribe.getHeader('contact')).toBe(`<${CONTACT_URI}>`); // 'subscribe contact'
-						expect(subscribe.getHeader('accept')).toBe(SUBSCRIBE_ACCEPT); // 'subscribe accept'
-						expect(body).toBe(WEATHER_REQUEST); // 'subscribe body'
-						expect(contType).toBe(CONTENT_TYPE); // 'subscribe content-type'
-
-						expect(++step).toBe(
-							isUnsubscribe
-								? STEP.NOTIFIER_ON_UNSUBSCRIBE
-								: STEP.NOTIFIER_ON_SUBSCRIBE
-						);
-						if (isUnsubscribe) {
-							// 'send final notify'
-							notifier.terminate(WEATHER_REPORT);
-						} else {
-							// 'send notify'
-							notifier.notify(WEATHER_REPORT);
-						}
-					}
-				);
-
-				// Example only. Never reached.
-				notifier.on('expired', () => {
-					notifier.terminate(WEATHER_REPORT, 'timeout');
-				});
-
-				notifier.on('terminated', () => {
-					expect(++step).toBe(STEP.NOTIFIER_TERMINATED);
-				});
-
-				notifier.start();
-			}
-
-			// Start JsSIP UA with loop socket.
-			const socket = new LoopSocket(); // message sending itself, with modified Call-ID
-
-			jest.spyOn(socket, 'send');
-
-			const config = {
-				sockets: socket,
-				uri: REQUEST_URI,
-				contact_uri: CONTACT_URI,
-				register: false,
+			initialSubscribe = {
+				ruri: request.ruri.toString(),
+				event: request.parseHeader<EventHeader>('event')?.event,
 			};
 
-			const ua = new UA(config);
+			const notifier = ua.notify(request, CONTENT_TYPE, { pending: false });
 
-			// Uncomment to see SIP communication
-			// JsSIP.debug.enable('JsSIP:*');
+			notifier.on(
+				'subscribe',
+				(isUnsubscribe, subscribe, body, contentType) => {
+					events.push(
+						isUnsubscribe
+							? EVENT.NOTIFIER_UNSUBSCRIBE
+							: EVENT.NOTIFIER_SUBSCRIBE
+					);
 
-			// eslint-disable-next-line @typescript-eslint/no-explicit-any
-			ua.on('newSubscribe', (e: any) => {
-				expect(++step).toBe(STEP.UA_ON_NEWSUBSCRIBE);
+					subscribes.push({
+						isUnsubscribe,
+						method: subscribe.method,
+						contact: subscribe.getHeader('contact'),
+						accept: subscribe.getHeader('accept'),
+						body,
+						contentType,
+					});
 
-				const subs = e.request;
-				const ev = subs.parseHeader('event');
-
-				expect(subs.ruri.toString()).toBe(REQUEST_URI); // 'initial subscribe uri'
-				expect(ev.event).toBe(EVENT_NAME); // 'subscribe event'
-
-				if (ev.event !== EVENT_NAME) {
-					subs.reply(489); // "Bad Event"
-
-					return;
+					if (isUnsubscribe) {
+						notifier.terminate(WEATHER_REPORT);
+					} else {
+						notifier.notify(WEATHER_REPORT);
+					}
 				}
+			);
 
-				const accepts = subs.getHeaders('accept');
-				const canUse = accepts?.some((v: string) => v.includes(CONTENT_TYPE));
+			notifier.on('terminated', () => events.push(EVENT.NOTIFIER_TERMINATED));
 
-				expect(canUse).toBe(true); // 'notifier can use subscribe accept header'
+			notifier.start();
+		});
 
-				if (!canUse) {
-					subs.reply(406); // "Not Acceptable"
+		await startUA(ua);
+		events.push(EVENT.UA_CONNECTED);
 
-					return;
-				}
+		// The subscriber side.
+		const subscriber = ua.subscribe(TARGET, EVENT_NAME, SUBSCRIBE_ACCEPT, {
+			expires: EXPIRES,
+			contentType: CONTENT_TYPE,
+		});
 
-				createNotifier(ua, subs);
+		subscriber.on('accepted', () => events.push(EVENT.SUBSCRIBER_ACCEPTED));
+		subscriber.on('active', () => events.push(EVENT.SUBSCRIBER_ACTIVE));
+
+		subscriber.on('notify', (isFinal, notify, body, contentType) => {
+			events.push(EVENT.SUBSCRIBER_NOTIFY);
+
+			notifies.push({
+				isFinal,
+				method: notify.method,
+				contact: notify.getHeader('contact'),
+				state:
+					notify.parseHeader<SubscriptionStateHeader>('subscription-state')
+						?.state,
+				body,
+				contentType,
 			});
 
-			ua.on('connected', () => {
-				expect(++step).toBe(STEP.SOCKET_CONNECTED);
+			// The weather is in: unsubscribe.
+			if (!isFinal) {
+				subscriber.terminate(WEATHER_REQUEST);
+			}
+		});
 
-				createSubscriber(ua);
-			});
+		subscriber.on('terminated', (code, reason, retryAfter) => {
+			events.push(EVENT.SUBSCRIBER_TERMINATED);
 
-			ua.on('disconnected', () => {
-				resolve();
-			});
+			termination = { code, reason, retryAfter };
 
-			ua.start();
-		}));
+			ua.stop();
+		});
+
+		subscriber.subscribe(WEATHER_REQUEST);
+		events.push(EVENT.SUBSCRIBE_SENT);
+
+		await untilDisconnected(ua);
+
+		return {
+			subscriber,
+			events,
+			initialSubscribe,
+			subscribes,
+			notifies,
+			termination,
+			sentExpires: sentSubscribeExpires(socket),
+		};
+	}
+
+	test('a subscription from the initial SUBSCRIBE to the final NOTIFY', async () => {
+		const result = await runSubscription();
+
+		expect(result.events).toEqual([
+			EVENT.UA_CONNECTED,
+			EVENT.SUBSCRIBE_SENT,
+			EVENT.UA_NEW_SUBSCRIBE,
+			EVENT.NOTIFIER_SUBSCRIBE,
+			EVENT.SUBSCRIBER_ACCEPTED,
+			EVENT.SUBSCRIBER_ACTIVE,
+			EVENT.SUBSCRIBER_NOTIFY,
+			EVENT.NOTIFIER_UNSUBSCRIBE,
+			EVENT.NOTIFIER_TERMINATED,
+			EVENT.SUBSCRIBER_NOTIFY,
+			EVENT.SUBSCRIBER_TERMINATED,
+		]);
+
+		expect(result.initialSubscribe).toEqual({
+			ruri: REQUEST_URI,
+			event: EVENT_NAME,
+		});
+
+		const subscribe = {
+			method: 'SUBSCRIBE',
+			contact: `<${CONTACT_URI}>`,
+			accept: SUBSCRIBE_ACCEPT,
+			body: WEATHER_REQUEST,
+			contentType: CONTENT_TYPE,
+		};
+
+		expect(result.subscribes).toEqual([
+			{ ...subscribe, isUnsubscribe: false },
+			// The un-SUBSCRIBE carries the same body as the initial one here,
+			// because that is what terminate() was given.
+			{ ...subscribe, isUnsubscribe: true },
+		]);
+
+		const notify = {
+			method: 'NOTIFY',
+			contact: `<${CONTACT_URI}>`,
+			body: WEATHER_REPORT,
+			contentType: CONTENT_TYPE,
+		};
+
+		expect(result.notifies).toEqual([
+			{ ...notify, isFinal: false, state: 'active' },
+			{ ...notify, isFinal: true, state: 'terminated' },
+		]);
+
+		expect(result.termination).toEqual({
+			code: result.subscriber.C.FINAL_NOTIFY_RECEIVED,
+			reason: undefined,
+			retryAfter: undefined,
+		});
+
+		// The initial SUBSCRIBE and the un-SUBSCRIBE, with no refresh in between.
+		expect(result.sentExpires).toEqual([`${EXPIRES}`, '0']);
+	});
 
 	test('subscriber refuses a target that is not a SIP URI', () => {
 		const ua = new UA({
@@ -248,127 +286,117 @@ describe('subscriber/notifier communication', () => {
 		);
 	});
 
-	test('subscriber gets the final response with "terminated"', () =>
-		new Promise<void>(resolve => {
-			const ua = new UA({
-				sockets: new LoopSocket(),
-				uri: 'sip:ikq@example.com',
-				register: false,
+	test('subscriber gets the final response with "terminated"', async () => {
+		const ua = new UA({
+			sockets: new LoopSocket(),
+			uri: 'sip:ikq@example.com',
+			register: false,
+		});
+
+		ua.on('newSubscribe', e => {
+			e.request.reply(489); // "Bad Event"
+		});
+
+		await startUA(ua);
+
+		const subscriber = ua.subscribe('ikq', 'weather', 'text/plain', {});
+
+		let termination!: {
+			code: number;
+			reason: string | undefined;
+			retryAfter: number | undefined;
+			status: number | undefined;
+		};
+
+		subscriber.on('terminated', (code, reason, retryAfter, response) => {
+			termination = { code, reason, retryAfter, status: response?.status_code };
+
+			ua.stop();
+		});
+
+		subscriber.subscribe();
+
+		await untilDisconnected(ua);
+
+		expect(termination).toEqual({
+			code: subscriber.C.SUBSCRIBE_NON_OK_RESPONSE,
+			reason: undefined,
+			retryAfter: undefined,
+			status: 489,
+		});
+	});
+
+	test('UA.stop() unsubscribes', async () => {
+		// A stopped UA drops incoming requests, so it cannot be its own
+		// notifier: the subscriber and the notifier are two UAs.
+		const [subscriberSocket, notifierSocket] = LoopSocket.pair();
+
+		const subscriberUA = new UA({
+			sockets: subscriberSocket,
+			uri: 'sip:alice@example.com',
+			contact_uri: 'sip:alice@abcdefabcdef.invalid;transport=ws',
+			register: false,
+		});
+
+		const notifierUA = new UA({
+			sockets: notifierSocket,
+			uri: 'sip:ikq@example.com',
+			contact_uri: 'sip:ikq@abcdefabcdef.invalid;transport=ws',
+			register: false,
+		});
+
+		notifierUA.on('newSubscribe', e => {
+			const notifier = notifierUA.notify(e.request, 'text/plain', {
+				pending: false,
 			});
 
-			// eslint-disable-next-line @typescript-eslint/no-explicit-any
-			ua.on('newSubscribe', (e: any) => {
-				e.request.reply(489); // "Bad Event"
-			});
-
-			ua.on('connected', () => {
-				const subscriber = ua.subscribe('ikq', 'weather', 'text/plain', {});
-
-				subscriber.on(
-					'terminated',
-					(
-						terminationCode: number,
-						reason: string | undefined,
-						retryAfter: number | undefined,
-						response: { status_code: number } | undefined
-					) => {
-						expect(terminationCode).toBe(
-							subscriber.C.SUBSCRIBE_NON_OK_RESPONSE
-						);
-						expect(reason).toBeUndefined();
-						expect(retryAfter).toBeUndefined();
-						expect(response?.status_code).toBe(489);
-
-						ua.stop();
-					}
-				);
-
-				subscriber.subscribe();
-			});
-
-			ua.on('disconnected', () => {
-				resolve();
-			});
-
-			ua.start();
-		}));
-
-	test('UA.stop() unsubscribes', () =>
-		new Promise<void>(resolve => {
-			// A stopped UA drops incoming requests, so it cannot be its own
-			// notifier: the subscriber and the notifier are two UAs.
-			const [subscriberSocket, notifierSocket] = LoopSocket.pair();
-
-			jest.spyOn(subscriberSocket, 'send');
-
-			const subscriberUA = new UA({
-				sockets: subscriberSocket,
-				uri: 'sip:alice@example.com',
-				contact_uri: 'sip:alice@abcdefabcdef.invalid;transport=ws',
-				register: false,
-			});
-
-			const notifierUA = new UA({
-				sockets: notifierSocket,
-				uri: 'sip:ikq@example.com',
-				contact_uri: 'sip:ikq@abcdefabcdef.invalid;transport=ws',
-				register: false,
-			});
-
-			let disconnected = 0;
-
-			const onDisconnected = (): void => {
-				if (++disconnected === 2) {
-					resolve();
+			notifier.on('subscribe', isUnsubscribe => {
+				if (isUnsubscribe) {
+					notifier.terminate();
+				} else {
+					notifier.notify();
 				}
-			};
-
-			// eslint-disable-next-line @typescript-eslint/no-explicit-any
-			notifierUA.on('newSubscribe', (e: any) => {
-				const notifier = notifierUA.notify(e.request, 'text/plain', {
-					pending: false,
-				});
-
-				notifier.on('subscribe', (isUnsubscribe: boolean) => {
-					if (isUnsubscribe) {
-						notifier.terminate();
-					} else {
-						notifier.notify();
-					}
-				});
-
-				notifier.start();
 			});
 
-			subscriberUA.on('connected', () => {
-				const subscriber = subscriberUA.subscribe(
-					'sip:ikq@example.com',
-					'weather',
-					'text/plain',
-					{ expires: 3600 }
-				);
+			notifier.start();
+		});
 
-				subscriber.on('active', () => {
-					subscriberUA.stop();
+		await Promise.all([startUA(notifierUA), startUA(subscriberUA)]);
 
-					expect(sentSubscribeExpires(subscriberSocket)).toEqual(['3600', '0']);
-				});
+		const subscriber = subscriberUA.subscribe(
+			'sip:ikq@example.com',
+			'weather',
+			'text/plain',
+			{ expires: EXPIRES }
+		);
 
-				subscriber.on('terminated', (terminationCode: number) => {
-					expect(terminationCode).toBe(subscriber.C.UA_STOPPED);
+		// What the subscriber had sent by the time its UA was stopped.
+		let sentOnStop: string[] = [];
+		let terminationCode: number | undefined;
 
-					notifierUA.stop();
-				});
+		subscriber.on('active', () => {
+			subscriberUA.stop();
 
-				subscriber.subscribe();
-			});
+			sentOnStop = sentSubscribeExpires(subscriberSocket);
+		});
 
-			subscriberUA.on('disconnected', onDisconnected);
-			notifierUA.on('disconnected', onDisconnected);
+		subscriber.on('terminated', code => {
+			terminationCode = code;
 
-			notifierUA.start();
-			subscriberUA.start();
-		}));
+			notifierUA.stop();
+		});
+
+		subscriber.subscribe();
+
+		await Promise.all([
+			untilDisconnected(subscriberUA),
+			untilDisconnected(notifierUA),
+		]);
+
+		// The un-SUBSCRIBE left before the UA closed.
+		expect(sentOnStop).toEqual([`${EXPIRES}`, '0']);
+		expect(terminationCode).toBe(subscriber.C.UA_STOPPED);
+	});
 });
 
 // RFC 6665 4.1.2.4: the NOTIFY that creates the subscription dialog may reach
@@ -384,139 +412,62 @@ describe('subscriber receiving the initial NOTIFY', () => {
 	const NOTIFIER_TAG = 'notifiertag';
 	const EXPIRES = 3600;
 
-	function header(message: string, name: string): string {
-		return new RegExp(`^${name}: (.*)$`, 'mi').exec(message)![1];
-	}
-
-	function startLine(message: string): string {
-		return message.substring(0, message.indexOf('\r\n'));
-	}
-
 	/**
 	 * A socket that plays the notifier role by itself, so that the test decides
 	 * whether the initial NOTIFY travels before or after the 2xx response to the
 	 * initial SUBSCRIBE.
 	 */
-	class NotifierSocket implements Socket {
-		url = 'ws://localhost:12345';
-		via_transport = 'WS';
-		sip_uri = 'sip:localhost:12345;transport=ws';
-
-		// Every message written by the UA into the socket.
-		readonly sent: string[] = [];
-
+	class NotifierSocket extends TestSocket {
 		private notifyCount = 0;
 
-		constructor(private readonly notifyFirst: boolean) {}
-
-		connect(): void {
-			setTimeout(() => this.onconnect(), 0);
+		constructor(private readonly notifyFirst: boolean) {
+			super();
 		}
 
-		disconnect(): void {}
-
-		send(message: string): boolean {
-			this.sent.push(message);
-
-			if (message.startsWith('SUBSCRIBE ')) {
-				this.answerSubscribe(message);
+		protected override onRequest(request: string): void {
+			if (method(request) !== 'SUBSCRIBE') {
+				return;
 			}
 
-			return true;
-		}
+			const expires = header(request, 'Expires');
+			const initial = !tag(header(request, 'To'));
+			const unsubscribe = expires === '0';
 
-		isConnected(): boolean {
-			return true;
-		}
-
-		isConnecting(): boolean {
-			return false;
-		}
-
-		onconnect(): void {}
-
-		ondisconnect(): void {}
-
-		// eslint-disable-next-line @typescript-eslint/no-unused-vars
-		ondata(_data: string | ArrayBuffer): void {}
-
-		// The SUBSCRIBE requests sent by the UA.
-		get sentSubscribes(): string[] {
-			return this.sent.filter(message => message.startsWith('SUBSCRIBE '));
-		}
-
-		// Status lines of the responses the UA gave to the NOTIFY requests.
-		get notifyResponses(): string[] {
-			return this.sent
-				.filter(
-					message =>
-						message.startsWith('SIP/2.0') &&
-						/\r\nCSeq: \d+ NOTIFY/.test(message)
-				)
-				.map(startLine);
-		}
-
-		private answerSubscribe(subscribe: string): void {
-			const via = header(subscribe, 'Via');
-			const from = header(subscribe, 'From');
-			const callId = header(subscribe, 'Call-ID');
-			const cseq = header(subscribe, 'CSeq');
-			const expires = header(subscribe, 'Expires');
-			const initial = !/;tag=/i.test(header(subscribe, 'To'));
-			const to = initial
-				? `${header(subscribe, 'To')};tag=${NOTIFIER_TAG}`
-				: header(subscribe, 'To');
-
-			const ok = [
-				'SIP/2.0 200 OK',
-				`Via: ${via}`,
-				`From: ${from}`,
-				`To: ${to}`,
-				`Call-ID: ${callId}`,
-				`CSeq: ${cseq}`,
-				`Contact: <${NOTIFIER_CONTACT_URI}>`,
-				`Expires: ${expires}`,
-				'Content-Length: 0',
-				'',
-				'',
-			].join('\r\n');
+			const ok = buildResponse(request, 200, {
+				toTag: NOTIFIER_TAG,
+				extraHeaders: [
+					`Contact: <${NOTIFIER_CONTACT_URI}>`,
+					`Expires: ${expires}`,
+				],
+			});
 
 			// The notifier only sends the initial and the final NOTIFY.
-			const unsubscribe = expires === '0';
-			const messages = [ok];
+			if (!initial && !unsubscribe) {
+				this.receive(ok);
 
-			if (initial || unsubscribe) {
-				const notifyCseq = ++this.notifyCount;
-				const body = unsubscribe ? '' : WEATHER_REPORT;
+				return;
+			}
 
-				const notify = [
-					`NOTIFY ${SUBSCRIBER_CONTACT_URI} SIP/2.0`,
-					`Via: SIP/2.0/WS localhost:12345;branch=z9hG4bK.notify${notifyCseq}`,
-					'Max-Forwards: 69',
-					`From: ${to}`,
-					`To: ${from}`,
-					`Call-ID: ${callId}`,
-					`CSeq: ${notifyCseq} NOTIFY`,
+			const to = header(request, 'To');
+
+			const notify = buildRequest('NOTIFY', SUBSCRIBER_CONTACT_URI, {
+				from: initial ? `${to};tag=${NOTIFIER_TAG}` : to,
+				to: header(request, 'From'),
+				callId: header(request, 'Call-ID'),
+				cseq: ++this.notifyCount,
+				extraHeaders: [
 					`Event: ${EVENT_NAME}`,
 					unsubscribe
 						? 'Subscription-State: terminated;reason=timeout'
 						: `Subscription-State: active;expires=${EXPIRES}`,
 					`Contact: <${NOTIFIER_CONTACT_URI}>`,
-					`Content-Type: ${CONTENT_TYPE}`,
-					`Content-Length: ${body.length}`,
-					'',
-					body,
-				].join('\r\n');
+				],
+				contentType: CONTENT_TYPE,
+				body: unsubscribe ? '' : WEATHER_REPORT,
+			});
 
-				if (initial && this.notifyFirst) {
-					messages.unshift(notify);
-				} else {
-					messages.push(notify);
-				}
-			}
-
-			messages.forEach((message, index) =>
-				setTimeout(() => this.ondata(message), index + 1)
+			this.receive(
+				...(initial && this.notifyFirst ? [notify, ok] : [ok, notify])
 			);
 		}
 	}
@@ -547,74 +498,66 @@ describe('subscriber receiving the initial NOTIFY', () => {
 		refreshCseqIncrement: 1,
 	};
 
-	function runSubscription(notifyFirst: boolean): Promise<Result> {
-		return new Promise<Result>(resolve => {
-			const socket = new NotifierSocket(notifyFirst);
+	async function runSubscription(notifyFirst: boolean): Promise<Result> {
+		const socket = new NotifierSocket(notifyFirst);
 
-			const ua = new UA({
-				sockets: socket,
-				uri: SUBSCRIBER_URI,
-				contact_uri: SUBSCRIBER_CONTACT_URI,
-				register: false,
-			});
-
-			let accepted = 0;
-			let active = 0;
-			let terminatedByFinalNotify = false;
-			const notifies: (string | undefined)[] = [];
-
-			ua.on('connected', () => {
-				const subscriber = ua.subscribe(
-					NOTIFIER_URI,
-					EVENT_NAME,
-					CONTENT_TYPE,
-					{ expires: EXPIRES }
-				);
-
-				subscriber.on('accepted', () => accepted++);
-				subscriber.on('active', () => active++);
-				subscriber.on(
-					'notify',
-					(_isFinal: boolean, _request: unknown, body?: string) =>
-						notifies.push(body)
-				);
-				subscriber.on('terminated', (code: number) => {
-					terminatedByFinalNotify = code === subscriber.C.FINAL_NOTIFY_RECEIVED;
-
-					// Let the pending transactions die before closing the UA.
-					setTimeout(() => ua.stop(), 50);
-				});
-
-				subscriber.subscribe();
-
-				// Both the 2xx and the initial NOTIFY are delivered by then.
-				setTimeout(() => {
-					// Refresh. It must travel within the subscription dialog.
-					subscriber.subscribe();
-
-					setTimeout(() => subscriber.terminate(), 50);
-				}, 50);
-			});
-
-			ua.on('disconnected', () => {
-				const [initialSubscribe, refresh] = socket.sentSubscribes;
-				const cseq = (subscribe: string): number =>
-					Number(header(subscribe, 'CSeq').split(' ')[0]);
-
-				resolve({
-					accepted,
-					active,
-					notifies,
-					notifyResponses: socket.notifyResponses,
-					terminatedByFinalNotify,
-					refreshRequestUri: startLine(refresh).split(' ')[1],
-					refreshToTag: /;tag=([^;]+)/.exec(header(refresh, 'To'))?.[1],
-					refreshCseqIncrement: cseq(refresh) - cseq(initialSubscribe),
-				});
-			});
-
-			ua.start();
+		const ua = new UA({
+			sockets: socket,
+			uri: SUBSCRIBER_URI,
+			contact_uri: SUBSCRIBER_CONTACT_URI,
+			register: false,
 		});
+
+		let accepted = 0;
+		let active = 0;
+		let terminatedByFinalNotify = false;
+		const notifies: (string | undefined)[] = [];
+
+		await startUA(ua);
+
+		const subscriber = ua.subscribe(NOTIFIER_URI, EVENT_NAME, CONTENT_TYPE, {
+			expires: EXPIRES,
+		});
+
+		subscriber.on('accepted', () => accepted++);
+		subscriber.on('active', () => active++);
+		subscriber.on('notify', (_isFinal, _request, body) => notifies.push(body));
+		subscriber.on('terminated', code => {
+			terminatedByFinalNotify = code === subscriber.C.FINAL_NOTIFY_RECEIVED;
+
+			// Let the pending transactions die before closing the UA.
+			setTimeout(() => ua.stop(), 50);
+		});
+
+		subscriber.subscribe();
+
+		// Both the 2xx and the initial NOTIFY are delivered by then.
+		await delay(50);
+
+		// Refresh. It must travel within the subscription dialog.
+		subscriber.subscribe();
+
+		await delay(50);
+
+		subscriber.terminate();
+
+		await untilDisconnected(ua);
+
+		const subscribes = socket.requests('SUBSCRIBE');
+		const initialSubscribe = subscribes[0]!;
+		const refresh = subscribes[1]!;
+
+		return {
+			accepted,
+			active,
+			notifies,
+			notifyResponses: socket.responses('NOTIFY').map(startLine),
+			terminatedByFinalNotify,
+			refreshRequestUri: ruri(refresh),
+			refreshToTag: tag(header(refresh, 'To')),
+			refreshCseqIncrement:
+				cseq(refresh).number - cseq(initialSubscribe).number,
+		};
 	}
 
 	test('after the 2xx response to the initial SUBSCRIBE', async () => {

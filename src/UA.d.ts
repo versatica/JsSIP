@@ -19,6 +19,8 @@ import { Notifier } from './Notifier';
 import { Subscriber } from './Subscriber';
 import URI = require('./URI');
 import { causes } from './Constants';
+import { Configuration } from './Configuration';
+import { Transport } from './Transport';
 
 export interface UnRegisterOptions {
 	all?: boolean;
@@ -184,7 +186,7 @@ export interface UAContactOptions {
 export interface UAContact {
 	pub_gruu?: string;
 	temp_gruu?: string;
-	uri?: string;
+	uri: URI;
 
 	toString(options?: UAContactOptions): string;
 }
@@ -244,6 +246,10 @@ export class UA extends EventEmitter {
 	get status(): UAStatus;
 
 	get contact(): UAContact;
+
+	get configuration(): Configuration;
+
+	get transport(): Transport;
 
 	start(): void;
 

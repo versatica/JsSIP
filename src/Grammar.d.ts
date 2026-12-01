@@ -72,6 +72,17 @@ export type EventHeader = {
 };
 
 /**
+ * Result of the `Subscription_State` start rule.
+ */
+export type SubscriptionStateHeader = {
+	state: string;
+	reason?: string;
+	expires?: number;
+	retry_after?: number;
+	params?: GenericParams;
+};
+
+/**
  * Result of the `Refer_To` start rule.
  */
 export type ReferToHeader = NameAddrHeader;

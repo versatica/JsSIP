@@ -1,11 +1,10 @@
 import './include/common';
 import * as consts from './include/consts';
 
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const JsSIP = require('../JsSIP.js');
-const { URI, NameAddrHeader, Grammar, WebSocketInterface, UA } = JsSIP;
-
+import { Grammar, NameAddrHeader, UA, URI, WebSocketInterface } from '../JsSIP';
 import * as Parser from '../Parser';
+import { expectDefined } from './include/expect';
+import type { UALike } from '../SIPMessage';
 
 describe('parser', () => {
 	test('parse URI', () => {
@@ -14,6 +13,7 @@ describe('parser', () => {
 		const uri = URI.parse(data);
 
 		// Parsed data.
+		expectDefined(uri);
 		expect(uri instanceof URI).toBeTruthy();
 		expect(uri.scheme).toBe('sip');
 		expect(uri.user).toBe('aliCE');
@@ -56,6 +56,7 @@ describe('parser', () => {
 		const name = NameAddrHeader.parse(data);
 
 		// Parsed data.
+		expectDefined(name);
 		expect(name instanceof NameAddrHeader).toBeTruthy();
 		expect(name.display_name).toBe(
 			'Iñaki ðđøþ foo "bar" \\\\ \\ \\d \\\\d \\\' \\"sdf\\"'
@@ -68,6 +69,7 @@ describe('parser', () => {
 
 		const uri = name.uri;
 
+		expectDefined(uri);
 		expect(uri instanceof URI).toBeTruthy();
 		expect(uri.scheme).toBe('sip');
 		expect(uri.user).toBe('aliCE');
@@ -86,8 +88,8 @@ describe('parser', () => {
 		// Alter data.
 		name.display_name = 'Foo Bar';
 		expect(name.display_name).toBe('Foo Bar');
-		name.display_name = null;
-		expect(name.display_name).toBe(null);
+		name.display_name = undefined;
+		expect(name.display_name).toBeUndefined();
 		expect(name.toString()).toBe(
 			'<sip:aliCE@versatica.com:6060;transport=tcp;foo=ABc;baz?X-Header-1=AaA1&X-Header-1=AAA2&X-Header-2=BbB>;qwe=QWE;asd'
 		);
@@ -101,11 +103,13 @@ describe('parser', () => {
 		const name = NameAddrHeader.parse(data);
 
 		// Parsed data.
+		expectDefined(name);
 		expect(name instanceof NameAddrHeader).toBeTruthy();
 		expect(name.display_name).toBe(buffer.toString());
 
 		const uri = name.uri;
 
+		expectDefined(uri);
 		expect(uri instanceof URI).toBeTruthy();
 		expect(uri.scheme).toBe('sip');
 		expect(uri.user).toBe('foo');
@@ -119,6 +123,7 @@ describe('parser', () => {
 		const name = NameAddrHeader.parse(data);
 
 		// Parsed data.
+		expectDefined(name);
 		expect(name instanceof NameAddrHeader).toBeTruthy();
 		expect(name.display_name).toBe('Foo Foo Bar Baz');
 	});
@@ -129,6 +134,7 @@ describe('parser', () => {
 		const name = NameAddrHeader.parse(data);
 
 		// Parsed data.
+		expectDefined(name);
 		expect(name instanceof NameAddrHeader).toBeTruthy();
 		expect(name.display_name).toBe('Foo');
 	});
@@ -139,6 +145,7 @@ describe('parser', () => {
 		const name = NameAddrHeader.parse(data);
 
 		// Parsed data.
+		expectDefined(name);
 		expect(name instanceof NameAddrHeader).toBeTruthy();
 		expect(name.display_name).toBe(undefined);
 	});
@@ -205,7 +212,7 @@ describe('parser', () => {
 
 		// Parsed data.
 		expect(c3 instanceof NameAddrHeader).toBeTruthy();
-		expect(c3.displayName).toBe(undefined);
+		expect(c3.display_name).toBe(undefined);
 		expect(c3.uri instanceof URI).toBeTruthy();
 		expect(c3.uri.scheme).toBe('sip');
 		expect(c3.uri.user).toBe(undefined);
@@ -421,13 +428,16 @@ Max-Forwards: 70\r\n\
 Privacy: id\r\n\
 P-Preferred-Identity: "Cullen Jennings" <sip:fluffy@cisco.com>\r\n\r\n';
 
-		const config = consts.UA_CONFIGURATION;
-		const wsSocket = new WebSocketInterface(consts.SOCKET_DESCRIPTION['url']);
+		const ua = new UA(
+			consts.uaConfiguration({
+				sockets: new WebSocketInterface(consts.SOCKET_DESCRIPTION.url),
+			})
+		);
 
-		config['sockets'] = wsSocket;
-
-		const ua = new UA(config as ConstructorParameters<typeof UA>[0]);
-		const message = Parser.parseMessage(data, ua);
+		/* A started UA does satisfy UALike, but no exported type says so: see the
+		 * TODO on 'Configuration', which UA mutates after loading it.
+		 */
+		const message = Parser.parseMessage(data, ua as unknown as UALike);
 
 		if (!message) {
 			throw new Error('parseMessage() did not return a message');
@@ -436,7 +446,12 @@ P-Preferred-Identity: "Cullen Jennings" <sip:fluffy@cisco.com>\r\n\r\n';
 		expect(message.hasHeader('P-Preferred-Identity')).toBe(true);
 
 		const pai = message.getHeader('P-Preferred-Identity');
+
+		expectDefined(pai);
+
 		const nameAddress = NameAddrHeader.parse(pai);
+
+		expectDefined(nameAddress);
 
 		expect(nameAddress instanceof NameAddrHeader).toBeTruthy();
 		expect(nameAddress.uri.user).toBe('fluffy');

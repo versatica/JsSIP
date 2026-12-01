@@ -21,6 +21,12 @@ const config = require('./Configuration');
 
 const logger = new Logger('UA');
 
+/* How long stop() waits for the transactions pending at that moment, so that
+ * the requests it sends (un-REGISTER, BYE, un-SUBSCRIBE) get a chance to be
+ * answered before the transport goes away.
+ */
+const CLOSE_TIMEOUT = 2000;
+
 const C = {
 	// UA status codes.
 	STATUS_INIT: 0,
@@ -317,9 +323,6 @@ module.exports = class UA extends EventEmitter {
 		// Close registrator.
 		this._registrator.close();
 
-		// If there are session wait a bit so CANCEL/BYE can be sent and their responses received.
-		const num_sessions = Object.keys(this._sessions).length;
-
 		// Run  _terminate_ on every Session.
 		for (const session in this._sessions) {
 			if (Object.prototype.hasOwnProperty.call(this._sessions, session)) {
@@ -351,20 +354,12 @@ module.exports = class UA extends EventEmitter {
 
 		this._status = C.STATUS_USER_CLOSED;
 
-		const num_transactions =
-			Object.keys(this._transactions.nict).length +
-			Object.keys(this._transactions.nist).length +
-			Object.keys(this._transactions.ict).length +
-			Object.keys(this._transactions.ist).length;
+		/* Give some time for the requests sent above to be answered. _mayClose()
+		 * closes as soon as they are.
+		 */
+		this._closeTimer = setTimeout(() => this._close(), CLOSE_TIMEOUT);
 
-		if (num_transactions === 0 && num_sessions === 0) {
-			this._transport.disconnect();
-		} else {
-			this._closeTimer = setTimeout(() => {
-				this._closeTimer = null;
-				this._transport.disconnect();
-			}, 2000);
-		}
+		this._mayClose();
 	}
 
 	/**
@@ -480,6 +475,8 @@ module.exports = class UA extends EventEmitter {
 		this.emit('transactionDestroyed', {
 			transaction,
 		});
+
+		this._mayClose();
 	}
 
 	/**
@@ -546,6 +543,8 @@ module.exports = class UA extends EventEmitter {
 	 */
 	destroyRTCSession(session) {
 		delete this._sessions[session.id];
+
+		this._mayClose();
 	}
 
 	/**
@@ -786,6 +785,46 @@ module.exports = class UA extends EventEmitter {
 	// =================
 	// Utils.
 	// =================
+
+	/**
+	 * Whether the UA has anything left to wait for.
+	 *
+	 * Sessions are looked at besides the transactions because a session sits
+	 * here with none of its own once its dialog is confirmed. Subscribers and
+	 * applicants are not: each is destroyed while handling the response to its
+	 * last request, a tick before the transaction that carried it.
+	 */
+	_isIdle() {
+		return (
+			Object.keys(this._sessions).length === 0 &&
+			Object.keys(this._transactions.nict).length === 0 &&
+			Object.keys(this._transactions.nist).length === 0 &&
+			Object.keys(this._transactions.ict).length === 0 &&
+			Object.keys(this._transactions.ist).length === 0
+		);
+	}
+
+	/**
+	 * Ends the shutdown begun by stop().
+	 */
+	_close() {
+		this._closeTimer = null;
+		this._transport.disconnect();
+	}
+
+	/**
+	 * Closes a stopping UA as soon as what was pending when it was stopped is
+	 * done with, instead of waiting for the whole CLOSE_TIMEOUT.
+	 */
+	_mayClose() {
+		// A close timer is only pending while the UA is stopping.
+		if (this._closeTimer === null || !this._isIdle()) {
+			return;
+		}
+
+		clearTimeout(this._closeTimer);
+		this._close();
+	}
 
 	/**
 	 * Whether the Request-URI of an incoming request addresses this UA.
