@@ -523,12 +523,7 @@ module.exports = class Subscriber extends EventEmitter {
 			if (this._terminated) {
 				// A stopped UA drops every incoming request, the final NOTIFY too.
 				if (this._ua.status === this._ua.C.STATUS_USER_CLOSED) {
-					this._terminateDialog(
-						C.UA_STOPPED,
-						undefined,
-						undefined,
-						response
-					);
+					this._terminateDialog(C.UA_STOPPED, undefined, undefined, response);
 				} else {
 					this._scheduleFinalNotifyTimeout();
 				}
