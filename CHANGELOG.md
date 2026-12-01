@@ -2,6 +2,8 @@
 
 ### NEXT
 
+- Subscriber: Add 'response' to 'terminated' event and unsubscribe upon UA.stop(). Thanks to @neutrino38.
+
 ### 3.13.9
 
 - Dialog: Fix, Dialog.isTerminated() never returns true (#981). Thanks to @deltapath-eric.
