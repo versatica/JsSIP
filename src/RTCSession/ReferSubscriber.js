@@ -35,9 +35,19 @@ module.exports = class ReferSubscriber extends EventEmitter {
 		let replaces = null;
 
 		if (options.replaces) {
-			replaces = options.replaces._request.call_id;
-			replaces += `;to-tag=${options.replaces._to_tag}`;
-			replaces += `;from-tag=${options.replaces._from_tag}`;
+			const dialog = options.replaces._dialog;
+
+			// RFC 3891 section 3: to-tag is the remote tag and from-tag the local
+			// tag of the dialog to replace, whoever sent the initial INVITE.
+			if (dialog) {
+				replaces = dialog.id.call_id;
+				replaces += `;to-tag=${dialog.id.remote_tag}`;
+				replaces += `;from-tag=${dialog.id.local_tag}`;
+			} else {
+				replaces = options.replaces._request.call_id;
+				replaces += `;to-tag=${options.replaces._to_tag}`;
+				replaces += `;from-tag=${options.replaces._from_tag}`;
+			}
 
 			replaces = encodeURIComponent(replaces);
 		}
