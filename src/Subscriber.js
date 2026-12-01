@@ -69,7 +69,7 @@ module.exports = class Subscriber extends EventEmitter {
 		target,
 		eventName,
 		accept,
-		{ expires, contentType, allowEvents, params, extraHeaders }
+		{ expires, contentType, allowEvents, params, extraHeaders } = {}
 	) {
 		logger.debug('new');
 
@@ -131,6 +131,13 @@ module.exports = class Subscriber extends EventEmitter {
 
 		// Dialog.
 		this._dialog = null;
+
+		// Whether the 2xx response to the initial SUBSCRIBE was already processed.
+		this._accepted = false;
+
+		// CSeq of the initial SUBSCRIBE. The dialog created by an early NOTIFY
+		// must continue this sequence (RFC 6665 4.1.2.4).
+		this._initial_cseq = null;
 
 		// To refresh subscription.
 		this._expires_timer = null;
@@ -205,6 +212,54 @@ module.exports = class Subscriber extends EventEmitter {
 
 	onTransportError() {
 		this._terminateDialog(C.SUBSCRIBE_TRANSPORT_ERROR);
+	}
+
+	/**
+	 * Whether this subscriber is still waiting for the NOTIFY that creates the
+	 * subscription dialog and the given NOTIFY belongs to its initial SUBSCRIBE.
+	 *
+	 * RFC 6665 4.1.2.4: the first NOTIFY may arrive before the 2xx response to
+	 * the initial SUBSCRIBE, in which case it is the one creating the dialog.
+	 *
+	 * @param {string} call_id - Call-ID of the received NOTIFY.
+	 * @param {string} to_tag - To tag of the received NOTIFY.
+	 */
+	matchEarlyNotify(call_id, to_tag) {
+		return (
+			this._dialog === null &&
+			this._state === C.STATE_WAITING_NOTIFY &&
+			call_id === this._params.call_id &&
+			to_tag === this._params.from_tag
+		);
+	}
+
+	/**
+	 * UA callback. Process the NOTIFY that arrived before the 2xx response to
+	 * the initial SUBSCRIBE. It creates the subscription dialog (RFC 6665
+	 * 4.1.2.4).
+	 */
+	receiveEarlyNotify(request) {
+		const dialog = new Dialog(this, request, 'UAS');
+
+		if (dialog.error) {
+			// NOTIFY without Contact.
+			logger.warn(dialog.error);
+			request.reply(400);
+
+			return;
+		}
+
+		/* The dialog is created by an incoming request, so it has no local
+		 * sequence number yet. Continue the sequence of the initial SUBSCRIBE,
+		 * otherwise the refresh would use a random (possibly lower) CSeq.
+		 */
+		dialog.local_seqnum = this._initial_cseq;
+
+		this._dialog = dialog;
+
+		logger.debug('dialog created by the NOTIFY preceding the SUBSCRIBE 2xx');
+
+		dialog.receiveRequest(request);
 	}
 
 	/**
@@ -421,12 +476,22 @@ module.exports = class Subscriber extends EventEmitter {
 			body
 		);
 
+		this._initial_cseq = request.cseq;
+
 		const request_sender = new RequestSender(this._ua, request, {
 			onRequestTimeout: () => {
 				this.onRequestTimeout();
 			},
 			onTransportError: () => {
 				this.onTransportError();
+			},
+			onAuthenticated: authenticated_request => {
+				// The SUBSCRIBE is re-sent with an increased CSeq.
+				this._initial_cseq = authenticated_request.cseq;
+
+				if (this._dialog) {
+					this._dialog.local_seqnum = this._initial_cseq;
+				}
 			},
 			onReceiveResponse: response => {
 				this._receiveSubscribeResponse(response);
@@ -487,7 +552,7 @@ module.exports = class Subscriber extends EventEmitter {
 		}
 
 		if (response.status_code >= 200 && response.status_code < 300) {
-			// Create dialog.
+			// Create dialog, unless an early NOTIFY already created it.
 			if (this._dialog === null) {
 				const dialog = new Dialog(this, response, 'UAC');
 
@@ -505,13 +570,22 @@ module.exports = class Subscriber extends EventEmitter {
 				}
 
 				this._dialog = dialog;
+			}
+
+			// The initial SUBSCRIBE is accepted. Refreshes land here too.
+			if (!this._accepted) {
+				this._accepted = true;
 
 				logger.debug('emit "accepted"');
 
 				this.emit('accepted');
 
 				// Subsequent subscribes saved in the queue until dialog created.
-				for (const subscribe of this._queue) {
+				const queue = this._queue;
+
+				this._queue = [];
+
+				for (const subscribe of queue) {
 					logger.debug('dequeue subscribe');
 
 					this._sendSubsequentSubscribe(subscribe.body, subscribe.headers);

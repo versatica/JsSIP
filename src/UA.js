@@ -753,13 +753,20 @@ module.exports = class UA extends EventEmitter {
 				dialog.receiveRequest(request);
 			} else if (method === JsSIP_C.NOTIFY) {
 				session = this._findSession(request);
+
 				if (session) {
 					session.receiveRequest(request);
 				} else {
-					logger.debug(
-						'received NOTIFY request for a non existent subscription'
-					);
-					request.reply(481, 'Subscription does not exist');
+					const subscriber = this._findEarlyNotifySubscriber(request);
+
+					if (subscriber) {
+						subscriber.receiveEarlyNotify(request);
+					} else {
+						logger.debug(
+							'received NOTIFY request for a non existent subscription'
+						);
+						request.reply(481, 'Subscription does not exist');
+					}
 				}
 			} else if (method !== JsSIP_C.ACK) {
 				/* RFC3261 12.2.2
@@ -792,6 +799,24 @@ module.exports = class UA extends EventEmitter {
 		} else {
 			return null;
 		}
+	}
+
+	/**
+	 * Get the subscriber whose dialog is created by the given NOTIFY, if any.
+	 *
+	 * RFC 6665 4.1.2.4: the first NOTIFY of a subscription may arrive before
+	 * the 2xx response to the initial SUBSCRIBE, so there is no dialog yet.
+	 * Only a subscriber still waiting for that first NOTIFY matches; any later
+	 * NOTIFY is routed by `_findDialog()`.
+	 */
+	_findEarlyNotifySubscriber({ call_id, to_tag }) {
+		for (const subscriber of this._subscribers) {
+			if (subscriber.matchEarlyNotify(call_id, to_tag)) {
+				return subscriber;
+			}
+		}
+
+		return null;
 	}
 
 	/**
