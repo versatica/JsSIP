@@ -152,10 +152,11 @@ const checks: {
 	mandatory: {
 		sockets(sockets) {
 			// Allow defining sockets parameter as:
-			//  Socket: socket
-			//  Array of Socket: [socket1, socket2]
-			//  Array of Objects: [{socket: socket1, weight:1}, {socket: Socket2, weight:0}]
-			//  Array of Objects and Socket: [{socket: socket1}, socket2]
+			// - Socket: socket
+			// - Array of Socket: [socket1, socket2]
+			// - Array of Objects:
+			//   [{socket: socket1, weight:1}, {socket: Socket2, weight:0}]
+			// - Array of Objects and Socket: [{socket: socket1}, socket2]
 			const _sockets: WeightedSocket[] = [];
 
 			if (isSocket(sockets)) {
