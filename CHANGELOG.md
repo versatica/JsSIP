@@ -2,7 +2,8 @@
 
 ### NEXT
 
-- Subscriber: Add 'response' to 'terminated' event and unsubscribe upon UA.stop(). Thanks to @neutrino38.
+- Subscriber: Add 'response' to 'terminated' event and unsubscribe upon UA.stop() (#978). Thanks to @neutrino38.
+- ReferSubscriber: Fix, Replaces generation on Refer-To header field (#992). Thanks to @michele-lunardi-vianova.
 
 ### 3.13.9
 
