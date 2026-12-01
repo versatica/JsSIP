@@ -3,7 +3,8 @@ import { calculateMD5, createRandomToken } from './Utils';
 
 const logger = new Logger('DigestAuthentication');
 
-/* NOTE: All of them are nullable because they come straight from the UA
+/**
+ * NOTE: All of them are nullable because they come straight from the UA
  * configuration, whose defaults are `null`.
  */
 export type DigestCredentials = {

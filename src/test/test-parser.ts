@@ -434,9 +434,8 @@ P-Preferred-Identity: "Cullen Jennings" <sip:fluffy@cisco.com>\r\n\r\n';
 			})
 		);
 
-		/* A started UA does satisfy UALike, but no exported type says so: see the
-		 * TODO on 'Configuration', which UA mutates after loading it.
-		 */
+		// A started UA does satisfy UALike, but no exported type says so: see the
+		// TODO on 'Configuration', which UA mutates after loading it.
 		const message = Parser.parseMessage(data, ua as unknown as UALike);
 
 		if (!message) {

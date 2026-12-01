@@ -68,7 +68,7 @@ export type TransportDataEvent = {
 	message: string;
 };
 
-/*
+/**
  * Manages one or multiple JsSIP.Socket instances.
  * Is reponsible for transport recovery logic among all socket instances.
  *

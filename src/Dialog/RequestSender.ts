@@ -90,12 +90,11 @@ export class DialogRequestSender {
 
 		const clientTransaction = request_sender.clientTransaction;
 
-		/* RFC3261 14.2 Modifying an Existing Session -UAC BEHAVIOR-.
-		 *
-		 * NOTE: `send()` always creates the client transaction, and the `'state'
-		 * in` check just narrows out `AckClientTransaction` (the only one with no
-		 * state), which the method check already makes impossible here.
-		 */
+		// RFC3261 14.2 Modifying an Existing Session -UAC BEHAVIOR-.
+		//
+		// NOTE: `send()` always creates the client transaction, and the `'state'
+		// in` check just narrows out `AckClientTransaction` (the only one with no
+		// state), which the method check already makes impossible here.
 		if (
 			(this.#request.method === JsSIP_C.INVITE ||
 				(this.#request.method === JsSIP_C.UPDATE && this.#request.body)) &&
@@ -131,9 +130,8 @@ export class DialogRequestSender {
 			if (this.#reattempt) {
 				this.#eventHandlers.onErrorResponse(response);
 			} else {
-				/* NOTE: The dialog always has a local sequence number here, since
-				 * `Dialog.sendRequest()` created the request being retried.
-				 */
+				// NOTE: The dialog always has a local sequence number here, since
+				// `Dialog.sendRequest()` created the request being retried.
 				const local_seqnum = (this.#dialog.local_seqnum ?? 0) + 1;
 
 				this.#dialog.local_seqnum = local_seqnum;

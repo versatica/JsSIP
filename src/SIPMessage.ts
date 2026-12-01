@@ -76,15 +76,13 @@ export type OutgoingRequestParams = {
 	route_set?: OutgoingHeaderValue[];
 };
 
-/*
- * TODO: The `*Like` types below are structural views of modules that are still
- * JavaScript. They are declared here so that this module stays a leaf of the
- * TypeScript migration. The real classes satisfy them structurally, so each one
- * must be replaced with a plain type import once its module is ported.
- *
- * Note that importing those modules only for their types does not create a
- * runtime require cycle, since type imports are erased.
- */
+// TODO: The `*Like` types below are structural views of modules that are still
+// JavaScript. They are declared here so that this module stays a leaf of the
+// TypeScript migration. The real classes satisfy them structurally, so each one
+// must be replaced with a plain type import once its module is ported.
+//
+// Note that importing those modules only for their types does not create a
+// runtime require cycle, since type imports are erased.
 
 /**
  * The client transaction an outgoing INVITE is bound to.
@@ -166,7 +164,8 @@ export class OutgoingRequest {
 	call_id: string;
 	cseq: number;
 
-	/* NOTE: `declare`d (and so not emitted) because the original implementation
+	/**
+	 * NOTE: `declare`d (and so not emitted) because the original implementation
 	 * does not create these own properties in the constructor. `sdp` is created
 	 * by `parseSDP()` and `transaction` is assigned by `Transactions.js` when
 	 * the request is sent.
@@ -213,8 +212,7 @@ export class OutgoingRequest {
 			this.setHeader('route', `<${ua.transport.sip_uri};lr>`);
 		}
 
-		// Via.
-		// Empty Via header. Will be filled by the client transaction.
+		// Via. Empty header, will be filled by the client transaction.
 		this.setHeader('via', '');
 
 		// Max-Forwards.
@@ -465,7 +463,8 @@ export class OutgoingRequest {
 }
 
 export class InitialOutgoingInviteRequest extends OutgoingRequest {
-	/* NOTE: Unlike in `OutgoingRequest`, this is a real (emitted) field because
+	/**
+	 * NOTE: Unlike in `OutgoingRequest`, this is a real (emitted) field because
 	 * the original implementation does assign it in the constructor.
 	 */
 	override transaction: ClientTransactionLike | null = null;
@@ -519,7 +518,8 @@ export type IncomingMessageParams = {
 	call_id?: string;
 	cseq?: number;
 	from: NameAddrHeader;
-	/* NOTE: `null` when the tag parameter is present but valueless (`;tag`),
+	/**
+	 * NOTE: `null` when the tag parameter is present but valueless (`;tag`),
 	 * `undefined` when it is absent altogether.
 	 */
 	from_tag?: string | null;
@@ -544,12 +544,11 @@ export type IncomingResponseParams = IncomingMessageParams & {
 };
 
 export class IncomingMessage {
-	/* Header store operations.
-	 *
-	 * They are static so that `IncomingMessageBuilder` can collect and parse
-	 * header fields before any `IncomingMessage` exists. The instance methods
-	 * of the same name delegate to them.
-	 */
+	// Header store operations.
+	//
+	// They are static so that `IncomingMessageBuilder` can collect and parse
+	// header fields before any `IncomingMessage` exists. The instance methods
+	// of the same name delegate to them.
 
 	/**
 	 * Insert a header of the given name and value into the last position of the
@@ -851,10 +850,9 @@ export class IncomingRequest extends IncomingMessage {
 		onFailure?: () => void
 	): void {
 		const supported: string[] = [];
-		/* NOTE: `getHeader()` may return undefined, but a To header field is
-		 * guaranteed here: `IncomingMessageBuilder` refuses to build a message
-		 * whose To header field is missing or unparseable.
-		 */
+		// NOTE: `getHeader()` may return undefined, but a To header field is
+		// guaranteed here: `IncomingMessageBuilder` refuses to build a message
+		// whose To header field is missing or unparseable.
 		let to = this.getHeader('To');
 
 		// NOTE: `code` is normalized into a local (instead of onto the parameter
@@ -1003,10 +1001,9 @@ export class IncomingRequest extends IncomingMessage {
 			response += `Via: ${via}\r\n`;
 		}
 
-		/* NOTE: `getHeader()` may return undefined, but a To header field is
-		 * guaranteed here: `IncomingMessageBuilder` refuses to build a message
-		 * whose To header field is missing or unparseable.
-		 */
+		// NOTE: `getHeader()` may return undefined, but a To header field is
+		// guaranteed here: `IncomingMessageBuilder` refuses to build a message
+		// whose To header field is missing or unparseable.
 		let to = this.getHeader('To');
 
 		if (!this.to_tag && code > 100) {

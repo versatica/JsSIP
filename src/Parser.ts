@@ -40,9 +40,8 @@ export const parseMessage = (
 
 	let headerStart = headerEnd + 2;
 
-	/* Loop over every line in data. Detect the end of each header and parse
-	 * it or simply add to the headers collection.
-	 */
+	// Loop over every line in data. Detect the end of each header and parse
+	// it or simply add to the headers collection.
 
 	while (true) {
 		headerEnd = getHeader(data, headerStart);
@@ -70,10 +69,8 @@ export const parseMessage = (
 		headerStart = headerEnd + 2;
 	}
 
-	/* RFC3261 18.3.
-	 * If there are additional bytes in the transport packet
-	 * beyond the end of the body, they MUST be discarded.
-	 */
+	// RFC3261 18.3. If there are additional bytes in the transport packet
+	// beyond the end of the body, they MUST be discarded.
 	let body;
 
 	if (builder.hasHeader('content-length')) {
@@ -93,9 +90,8 @@ export const parseMessage = (
 		);
 	}
 
-	/* RFC 3261 8.2.2.1. The grammar accepts any absoluteURI as Request-URI but
-	 * only turns a SIP one into a `URI`, so anything else cannot be handled.
-	 */
+	// RFC 3261 8.2.2.1. The grammar accepts any absoluteURI as Request-URI but
+	// only turns a SIP one into a `URI`, so anything else cannot be handled.
 	if (!parsed.uri) {
 		logger.warn(
 			`parseMessage() | unsupported Request-URI scheme in "${firstLine}"`

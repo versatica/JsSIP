@@ -180,9 +180,8 @@ function assemble(
 		fields.push(`Content-Type: ${options.contentType}`);
 	}
 
-	/* JsSIP's parser reads the body as data.substr(start, Content-Length), so
-	 * this counts characters rather than bytes.
-	 */
+	// JsSIP's parser reads the body as data.substr(start, Content-Length), so
+	// this counts characters rather than bytes.
 	fields.push(`Content-Length: ${payload.length}`);
 
 	return [firstLine, ...fields, '', payload].join(CRLF);

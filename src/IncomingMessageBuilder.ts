@@ -28,13 +28,15 @@ export class IncomingMessageBuilder {
 	#via_branch?: string;
 	#call_id?: string;
 	#cseq?: number;
-	/* NOTE: The method as given by the CSeq header field. A response takes its
+	/**
+	 * NOTE: The method as given by the CSeq header field. A response takes its
 	 * `method` from here, a request takes it from the request line.
 	 */
 	#cseq_method?: string;
 	#from?: NameAddrHeader;
 	#to?: NameAddrHeader;
-	/* NOTE: `null` when the tag parameter is present but valueless (`;tag`),
+	/**
+	 * NOTE: `null` when the tag parameter is present but valueless (`;tag`),
 	 * `undefined` when it is absent altogether.
 	 */
 	#from_tag?: string | null;
@@ -185,10 +187,9 @@ export class IncomingMessageBuilder {
 				if (parsed) {
 					this.#cseq = parsed.value;
 
-					/* NOTE: Only a response uses it, but it is recorded
-					 * unconditionally so that the builder does not need to know
-					 * which kind of message is being built.
-					 */
+					// NOTE: Only a response uses it, but it is recorded
+					// unconditionally so that the builder does not need to know
+					// which kind of message is being built.
 					this.#cseq_method = parsed.method;
 				}
 				break;

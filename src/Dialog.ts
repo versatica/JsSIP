@@ -156,7 +156,8 @@ export class Dialog {
 	#incoming_ack_seqnum: number | null = null;
 	#outgoing_ack_seqnum: number | null = null;
 
-	/* NOTE: Only set while there is a sequence number to remember.
+	/**
+	 * NOTE: Only set while there is a sequence number to remember.
 	 * `#local_seqnum` is lazily initialized by `#createRequest()` on dialogs
 	 * created by an incoming request.
 	 */
@@ -190,9 +191,8 @@ export class Dialog {
 			state = message.status_code < 200 ? Status.EARLY : Status.CONFIRMED;
 		}
 
-		/* NOTE: The non-null assertions below mirror the original implementation,
-		 * which throws if a mandatory header field is missing or unparseable.
-		 */
+		// NOTE: The non-null assertions below mirror the original implementation,
+		// which throws if a mandatory header field is missing or unparseable.
 		const contact = message.parseHeader<NameAddrHeader>('contact')!;
 
 		// RFC 3261 12.1.1.
@@ -295,9 +295,8 @@ export class Dialog {
 
 		// Increase the local CSeq on authentication.
 		eventHandlers.onAuthenticated = _request => {
-			/* NOTE: `#createRequest()` above made sure there is a local sequence
-			 * number.
-			 */
+			// NOTE: `#createRequest()` above made sure there is a local sequence
+			// number.
 			this.#local_seqnum = (this.#local_seqnum ?? 0) + 1;
 
 			// In case of re-INVITE store outgoing ack_seqnum for its CANCEL or ACK.
@@ -383,9 +382,8 @@ export class Dialog {
 
 	// RFC 3261 12.2.2.
 	#checkInDialogRequest(request: IncomingRequest): boolean {
-		/* NOTE: CSeq is a mandatory header field, so `sanityCheck` already dropped
-		 * the request if it had none.
-		 */
+		// NOTE: CSeq is a mandatory header field, so `sanityCheck` already
+		// dropped the request if it had none.
 		const cseq = request.cseq!;
 
 		if (!this.#remote_seqnum) {
@@ -409,9 +407,8 @@ export class Dialog {
 			this.#remote_seqnum = cseq;
 		}
 
-		/* NOTE: An in-dialog request always reaches the dialog through its server
-		 * transaction, which the `UA` creates before routing it.
-		 */
+		// NOTE: An in-dialog request always reaches the dialog through its server
+		// transaction, which the `UA` creates before routing it.
 		const server_transaction = request.server_transaction!;
 
 		// RFC3261 14.2 Modifying an Existing Session -UAS BEHAVIOR-.

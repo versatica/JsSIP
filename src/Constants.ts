@@ -74,7 +74,8 @@ export enum DTMF_TRANSPORT {
 	RFC2833 = 'RFC2833',
 }
 
-/* SIP Response Reasons
+/**
+ * SIP Response Reasons
  * DOC: https://www.iana.org/assignments/sip-parameters
  * Copied from https://github.com/versatica/OverSIP/blob/master/lib/oversip/sip/constants.rb#L7
  */

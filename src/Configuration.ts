@@ -30,7 +30,8 @@ export type Configuration = {
 	authorization_jwt: string | null;
 
 	// SIP account.
-	/* NOTE: A number because `UA` allows a `0` to be given, which it then turns
+	/**
+	 * NOTE: A number because `UA` allows a `0` to be given, which it then turns
 	 * into '0'.
 	 */
 	display_name: string | number | null;
@@ -63,13 +64,14 @@ export type Configuration = {
 	// Global extra headers, to be added to every request and response
 	extra_headers: string[] | null;
 
-	/*
-	 * Host address.
-	 * Value to be set in Via sent_by and host part of Contact FQDN.
+	/**
+	 * Host address. Value to be set in Via sent_by and host part of Contact
+	 * FQDN.
 	 */
 	via_host: string;
 
-	/* NOTE: Optional because, unlike every other parameter, it has no default
+	/**
+	 * NOTE: Optional because, unlike every other parameter, it has no default
 	 * below. It only exists once the application configures it.
 	 */
 	user_agent?: string;
@@ -115,10 +117,8 @@ export const DEFAULT_CONFIGURATION: Configuration = {
 	// Global extra headers, to be added to every request and response
 	extra_headers: null,
 
-	/*
-	 * Host address.
-	 * Value to be set in Via sent_by and host part of Contact FQDN.
-	 */
+	// Host address. Value to be set in Via sent_by and host part of
+	// Contact FQDN.
 	via_host: `${createRandomToken(12)}.invalid`,
 };
 
@@ -134,7 +134,8 @@ type MandatoryParam = 'uri' | 'sockets';
  */
 type OptionalParam = Exclude<keyof Configuration, MandatoryParam | 'via_host'>;
 
-/* NOTE: A check receives whatever the application passed, hence `unknown`.
+/**
+ * NOTE: A check receives whatever the application passed, hence `unknown`.
  * Its return type is tied to the configuration parameter it populates, so a
  * check can neither skip validating its input nor produce a value that
  * parameter would not accept.
@@ -150,12 +151,11 @@ const checks: {
 } = {
 	mandatory: {
 		sockets(sockets) {
-			/* Allow defining sockets parameter as:
-			 *  Socket: socket
-			 *  Array of Socket: [socket1, socket2]
-			 *  Array of Objects: [{socket: socket1, weight:1}, {socket: Socket2, weight:0}]
-			 *  Array of Objects and Socket: [{socket: socket1}, socket2]
-			 */
+			// Allow defining sockets parameter as:
+			//  Socket: socket
+			//  Array of Socket: [socket1, socket2]
+			//  Array of Objects: [{socket: socket1, weight:1}, {socket: Socket2, weight:0}]
+			//  Array of Objects and Socket: [{socket: socket1}, socket2]
 			const _sockets: WeightedSocket[] = [];
 
 			if (isSocket(sockets)) {
@@ -179,9 +179,8 @@ const checks: {
 		},
 
 		uri(value) {
-			/* NOTE: Coerced rather than rejected, since the regular expression and
-			 * the template below used to coerce it anyway.
-			 */
+			// NOTE: Coerced rather than rejected, since the regular expression and
+			// the template below used to coerce it anyway.
 			let uri = String(value);
 
 			if (!/^sip:/i.test(uri)) {
@@ -260,10 +259,9 @@ const checks: {
 			return undefined;
 		},
 
-		/* NOTE: A number is accepted because `UA` turns a `0` into '0'. Anything
-		 * else used to be accepted too, only to fail later on when building a
-		 * `NameAddrHeader`.
-		 */
+		// NOTE: A number is accepted because `UA` turns a `0` into '0'. Anything
+		// else used to be accepted too, only to fail later on when building a
+		// `NameAddrHeader`.
 		display_name(value) {
 			if (typeof value === 'string' || typeof value === 'number') {
 				return value;
@@ -360,9 +358,8 @@ const checks: {
 
 		register_from_tag_trail(value) {
 			if (typeof value === 'function') {
-				/* NOTE: Whether it really takes no argument and returns a string
-				 * cannot be verified at runtime.
-				 */
+				// NOTE: Whether it really takes no argument and returns a string
+				// cannot be verified at runtime.
 				return value as () => string;
 			}
 
@@ -413,7 +410,8 @@ const checks: {
 	},
 };
 
-/* NOTE: `dst[key] = value` cannot be expressed when `key` is a union, as
+/**
+ * NOTE: `dst[key] = value` cannot be expressed when `key` is a union, as
  * TypeScript then requires the value to satisfy every member at once. The
  * check that matters, that a check returns what its setting accepts, is
  * already enforced by `ConfigCheck`.
@@ -451,9 +449,8 @@ export const load = (
 		if (Object.prototype.hasOwnProperty.call(src, parameter)) {
 			const value = src[parameter];
 
-			/* If the parameter value is null, empty string, undefined, empty array
-			 * or it's a number with NaN value, then apply its default value.
-			 */
+			// If the parameter value is null, empty string, undefined, empty array
+			// or it's a number with NaN value, then apply its default value.
 			if (isEmpty(value)) {
 				continue;
 			}

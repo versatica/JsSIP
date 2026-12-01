@@ -21,7 +21,8 @@ const config = require('./Configuration');
 
 const logger = new Logger('UA');
 
-/* How long stop() waits for the transactions pending at that moment, so that
+/**
+ * How long stop() waits for the transactions pending at that moment, so that
  * the requests it sends (un-REGISTER, BYE, un-SUBSCRIBE) get a chance to be
  * answered before the transport goes away.
  */
@@ -354,9 +355,8 @@ module.exports = class UA extends EventEmitter {
 
 		this._status = C.STATUS_USER_CLOSED;
 
-		/* Give some time for the requests sent above to be answered. _mayClose()
-		 * closes as soon as they are.
-		 */
+		// Give some time for the requests sent above to be answered. _mayClose()
+		// closes as soon as they are.
 		this._closeTimer = setTimeout(() => this._close(), CLOSE_TIMEOUT);
 
 		this._mayClose();
@@ -622,11 +622,10 @@ module.exports = class UA extends EventEmitter {
 			/* eslint-enable no-new */
 		}
 
-		/* RFC3261 12.2.2
-		 * Requests that do not change in any way the state of a dialog may be
-		 * received within a dialog (for example, an OPTIONS request).
-		 * They are processed as if they had been received outside the dialog.
-		 */
+		// RFC3261 12.2.2
+		// Requests that do not change in any way the state of a dialog may be
+		// received within a dialog (for example, an OPTIONS request).
+		// They are processed as if they had been received outside the dialog.
 		if (method === JsSIP_C.OPTIONS) {
 			if (this.listeners('newOptions').length === 0) {
 				request.reply(200);
@@ -714,10 +713,9 @@ module.exports = class UA extends EventEmitter {
 					break;
 				}
 				case JsSIP_C.ACK: {
-					/* Absorb it.
-					 * ACK request without a corresponding Invite Transaction
-					 * and without To tag.
-					 */
+					// Absorb it.
+					// ACK request without a corresponding Invite Transaction
+					// and without To tag.
 					break;
 				}
 				case JsSIP_C.NOTIFY: {
@@ -772,11 +770,10 @@ module.exports = class UA extends EventEmitter {
 					}
 				}
 			} else if (method !== JsSIP_C.ACK) {
-				/* RFC3261 12.2.2
-				 * Request with to tag, but no matching dialog found.
-				 * Exception: ACK for an Invite request for which a dialog has not
-				 * been created.
-				 */
+				// RFC3261 12.2.2
+				// Request with to tag, but no matching dialog found.
+				// Exception: ACK for an Invite request for which a dialog has not
+				// been created.
 				request.reply(481);
 			}
 		}
@@ -837,17 +834,15 @@ module.exports = class UA extends EventEmitter {
 			return true;
 		}
 
-		/* The registrar is free to choose how the GRUUs it grants look (RFC
-		 * 5627, Appendix A), and this UA advertises them in the Contact header
-		 * of its outgoing requests, so requests targeted at them point to us.
-		 */
+		// The registrar is free to choose how the GRUUs it grants look (RFC
+		// 5627, Appendix A), and this UA advertises them in the Contact header
+		// of its outgoing requests, so requests targeted at them point to us.
 		for (const gruu of [this._contact.pub_gruu, this._contact.temp_gruu]) {
 			const uri = gruu ? URI.parse(gruu) : undefined;
 
-			/* Compare AORs plus the 'gr' parameter, which is what identifies the
-			 * instance (RFC 5627, Section 3.1). Any other parameter a proxy may
-			 * have added on the way takes no part in the match.
-			 */
+			// Compare AORs plus the 'gr' parameter, which is what identifies the
+			// instance (RFC 5627, Section 3.1). Any other parameter a proxy may
+			// have added on the way takes no part in the match.
 			if (
 				uri &&
 				uri.toAor() === ruri.toAor() &&
@@ -1170,10 +1165,9 @@ function onTransportData(data) {
 		message.transport = transport;
 		this.receiveRequest(message);
 	} else if (message instanceof SIPMessage.IncomingResponse) {
-		/* Unike stated in 18.1.2, if a response does not match
-		 * any transaction, it is discarded here and no passed to the core
-		 * in order to be discarded there.
-		 */
+		// Unike stated in 18.1.2, if a response does not match
+		// any transaction, it is discarded here and no passed to the core
+		// in order to be discarded there.
 
 		let transaction;
 

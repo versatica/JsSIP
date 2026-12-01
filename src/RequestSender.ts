@@ -57,7 +57,8 @@ const DEFAULT_EVENT_HANDLERS: RequestSenderEventHandlers = {
 };
 
 export class RequestSender {
-	/* NOTE: Not set by the constructor. Set by `send()`, which every applicant
+	/**
+	 * NOTE: Not set by the constructor. Set by `send()`, which every applicant
 	 * calls right after construction.
 	 */
 	clientTransaction?: ClientTransaction;
@@ -79,9 +80,8 @@ export class RequestSender {
 		this.#method = request.method;
 		this.#request = request;
 
-		/* NOTE: Fills the given object in place, as the original implementation
-		 * does, so the applicant sees the defaults too.
-		 */
+		// NOTE: Fills the given object in place, as the original implementation
+		// does, so the applicant sees the defaults too.
 		this.#eventHandlers = Object.assign(eventHandlers, {
 			onRequestTimeout:
 				eventHandlers.onRequestTimeout ||
@@ -171,10 +171,8 @@ export class RequestSender {
 		let authorization_header_name: string;
 		const status_code = response.status_code;
 
-		/*
-		 * Authentication
-		 * Authenticate once. _challenged_ flag used to avoid infinite authentications.
-		 */
+		// Authentication. Authenticate once, the _challenged_ flag is used to
+		// avoid infinite authentications.
 		if (
 			(status_code === 401 || status_code === 407) &&
 			(this.#ua.configuration.password !== null ||

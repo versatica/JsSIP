@@ -18,9 +18,8 @@ const REMOTE = '<sip:bob@example.com>';
 const CONTACT = 'Contact: <sip:bob@abcdefabcdef.invalid;transport=ws>';
 
 describe('Dialog.Create()', () => {
-	/* The dialogs below are never used, so the owner only has to carry the `ua`
-	 * that `Create()` registers them with.
-	 */
+	// The dialogs below are never used, so the owner only has to carry the `ua`
+	// that `Create()` registers them with.
 	const dialogs: Dialog[] = [];
 
 	const owner = {
@@ -53,9 +52,8 @@ describe('Dialog.Create()', () => {
 			extraHeaders: ['Event: weather', 'Expires: 3600', ...fields],
 		});
 
-		/* A started UA does satisfy UALike, but no exported type says so: see
-		 * the TODO on 'Configuration', which UA mutates after loading it.
-		 */
+		// A started UA does satisfy UALike, but no exported type says so: see
+		// the TODO on 'Configuration', which UA mutates after loading it.
 		const message = Parser.parseMessage(data, ua as unknown as UALike);
 
 		if (!message) {
@@ -140,10 +138,9 @@ async function subscribeStatus(fields: string[]): Promise<number | undefined> {
 
 	await delay(50);
 
-	/* A notifier that got its dialog arms an expires timer, and `UA.stop()`
-	 * does not terminate notifiers the way it does sessions and subscribers,
-	 * so the timer would outlive the test.
-	 */
+	// A notifier that got its dialog arms an expires timer, and `UA.stop()`
+	// does not terminate notifiers the way it does sessions and subscribers,
+	// so the timer would outlive the test.
 	if (notifier?.id) {
 		notifier.terminate();
 	}
@@ -154,10 +151,9 @@ async function subscribeStatus(fields: string[]): Promise<number | undefined> {
 }
 
 describe('notifier receiving a SUBSCRIBE that cannot establish a dialog', () => {
-	/* Not 400: `Notifier.checkSubscribe()` rejects a SUBSCRIBE with no Contact
-	 * before the UA even emits 'newSubscribe', so `Dialog.Create()` never sees
-	 * it. Asserted so that the earlier gate is not removed unnoticed.
-	 */
+	// Not 400: `Notifier.checkSubscribe()` rejects a SUBSCRIBE with no Contact
+	// before the UA even emits 'newSubscribe', so `Dialog.Create()` never sees
+	// it. Asserted so that the earlier gate is not removed unnoticed.
 	test('answers a SUBSCRIBE with no Contact', async () => {
 		await expect(
 			subscribeStatus([`From: ${REMOTE};tag=remotetag`])
