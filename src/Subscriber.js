@@ -250,10 +250,9 @@ module.exports = class Subscriber extends EventEmitter {
 			return;
 		}
 
-		/* The dialog is created by an incoming request, so it has no local
-		 * sequence number yet. Continue the sequence of the initial SUBSCRIBE,
-		 * otherwise the refresh would use a random (possibly lower) CSeq.
-		 */
+		// The dialog is created by an incoming request, so it has no local
+		// sequence number yet. Continue the sequence of the initial SUBSCRIBE,
+		// otherwise the refresh would use a random (possibly lower) CSeq.
 		dialog.local_seqnum = this._initial_cseq;
 
 		this._dialog = dialog;
@@ -643,19 +642,17 @@ module.exports = class Subscriber extends EventEmitter {
 	}
 
 	_scheduleSubscribe(expires) {
-		/*
-      If the expires time is less than 140 seconds we do not support Chrome intensive timer throttling mode.
-      In this case, the re-subcribe is sent 5 seconds before the subscription expiration.
-
-      When Chrome is in intensive timer throttling mode, in the worst case,
-	  the timer will be 60 seconds late.
-      We give the server 10 seconds to make sure it will execute the command even if it is heavily loaded.
-      As a result, we order the time no later than 70 seconds before the subscription expiration.
-      Resulting time calculated as half time interval + (half interval - 70) * random.
-
-      E.g. expires is 140, re-subscribe will be ordered to send in 70 seconds.
-	       expires is 600, re-subscribe will be ordered to send in 300 + (0 .. 230) seconds.
-	 */
+		// If the expires time is less than 140 seconds we do not support Chrome intensive timer throttling mode.
+		// In this case, the re-subcribe is sent 5 seconds before the subscription expiration.
+		//
+		// When Chrome is in intensive timer throttling mode, in the worst case,
+		// the timer will be 60 seconds late.
+		// We give the server 10 seconds to make sure it will execute the command even if it is heavily loaded.
+		// As a result, we order the time no later than 70 seconds before the subscription expiration.
+		// Resulting time calculated as half time interval + (half interval - 70) * random.
+		//
+		// E.g. expires is 140, re-subscribe will be ordered to send in 70 seconds.
+		//      expires is 600, re-subscribe will be ordered to send in 300 + (0 .. 230) seconds.
 
 		const timeout =
 			expires >= 140

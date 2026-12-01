@@ -89,7 +89,8 @@ export class NonInviteClientTransaction extends EventEmitter {
 	request: SIPMessage.OutgoingRequest;
 	eventHandlers: ClientTransactionEventHandlers;
 
-	/* NOTE: Not set by the constructor. `state` is set by `stateChanged()` and
+	/**
+	 * NOTE: Not set by the constructor. `state` is set by `stateChanged()` and
 	 * the timer handles when their timers are armed.
 	 */
 	state?: Status;
@@ -205,7 +206,8 @@ export class InviteClientTransaction extends EventEmitter {
 	request: SIPMessage.OutgoingRequest;
 	eventHandlers: ClientTransactionEventHandlers;
 
-	/* NOTE: Not set by the constructor. `state` is set by `stateChanged()` and
+	/**
+	 * NOTE: Not set by the constructor. `state` is set by `stateChanged()` and
 	 * the timer handles when their timers are armed.
 	 */
 	state?: Status;
@@ -299,10 +301,8 @@ export class InviteClientTransaction extends EventEmitter {
 	}
 
 	sendACK(response: SIPMessage.IncomingResponse): void {
-		/* NOTE: The non-null assertions below just reproduce the original
-		 * behaviour: the header getters are typed as possibly `undefined` but
-		 * their value is forwarded unconditionally.
-		 */
+		// NOTE: The header getters are typed as possibly `undefined`, but their
+		// value is forwarded unconditionally.
 		const ack = new SIPMessage.OutgoingRequest(
 			JsSIP_C.ACK,
 			this.request.ruri,
@@ -449,7 +449,8 @@ export class NonInviteServerTransaction extends EventEmitter {
 	last_response: string;
 	state: Status;
 
-	/* NOTE: Not set by the constructor. `transportError` is set by
+	/**
+	 * NOTE: Not set by the constructor. `transportError` is set by
 	 * `onTransportError()` and `J` when its timer is armed.
 	 */
 	transportError?: boolean;
@@ -507,11 +508,8 @@ export class NonInviteServerTransaction extends EventEmitter {
 		onFailure?: () => void
 	): void {
 		if (status_code === 100) {
-			/* RFC 4320 4.1
-			 * 'A SIP element MUST NOT
-			 * send any provisional response with a
-			 * Status-Code other than 100 to a non-INVITE request.'
-			 */
+			// RFC 4320 4.1 'A SIP element MUST NOT send any provisional response
+			// with a Status-Code other than 100 to a non-INVITE request.'
 			switch (this.state) {
 				case Status.TRYING: {
 					this.stateChanged(Status.PROCEEDING);
@@ -570,7 +568,8 @@ export class InviteServerTransaction extends EventEmitter {
 	state: Status;
 	resendProvisionalTimer: ReturnType<typeof setInterval> | null;
 
-	/* NOTE: Not set by the constructor. `transportError` is set by
+	/**
+	 * NOTE: Not set by the constructor. `transportError` is set by
 	 * `onTransportError()` and the timer handles when their timers are armed.
 	 */
 	transportError?: boolean;
@@ -692,12 +691,10 @@ export class InviteServerTransaction extends EventEmitter {
 				}, Timers.PROVISIONAL_RESPONSE_INTERVAL);
 			}
 		} else if (status_code >= 200 && status_code <= 299) {
-			/* NOTE: The original implementation lets the `Status.PROCEEDING`
-			 * case fall through into the `Status.ACCEPTED` one. TypeScript's
-			 * `noFallthroughCasesInSwitch` forbids that, so the proceeding part
-			 * is guarded by the state read before entering the switch, which is
-			 * exactly when the original evaluates the switch discriminant.
-			 */
+			// NOTE: `noFallthroughCasesInSwitch` forbids falling from the
+			// `Status.PROCEEDING` case into the `Status.ACCEPTED` one, so the
+			// proceeding part is guarded by the state read before entering the
+			// switch.
 			const was_proceeding = this.state === Status.PROCEEDING;
 
 			switch (this.state) {
@@ -779,10 +776,8 @@ export function checkTransaction(
 	{ _transactions }: { _transactions: TransactionRegistry },
 	request: SIPMessage.IncomingRequest
 ): boolean | undefined {
-	/* NOTE: The original implementation uses a single `let tr` declared before
-	 * the switch. It is declared per case here so that each one gets the
-	 * matching transaction type; the variable was never read across cases.
-	 */
+	// NOTE: `tr` is declared per case so that each one gets the matching
+	// transaction type.
 	switch (request.method) {
 		case JsSIP_C.INVITE: {
 			const tr = _transactions.ist[request.via_branch!];

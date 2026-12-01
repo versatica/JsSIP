@@ -14,7 +14,8 @@ const PEER_URI = 'sip:bob@example.com';
 const PEER_CONTACT = 'sip:bob@192.0.2.1:5060';
 const PEER_TAG = 'peertag';
 
-/* The session events worth logging. 'failed' is among them so that a call
+/**
+ * The session events worth logging. 'failed' is among them so that a call
  * that goes wrong shows up in the log instead of as a timeout.
  */
 enum EVENT {
@@ -139,10 +140,9 @@ describe('RTCSession', () => {
 
 		await ended;
 
-		/* This costs the whole UA close timeout: the INVITE client transaction
-		 * stays in 'accepted' for Timer M (RFC 6026, Section 7.2), so the UA
-		 * never looks idle.
-		 */
+		// This costs the whole UA close timeout: the INVITE client transaction
+		// stays in 'accepted' for Timer M (RFC 6026, Section 7.2), so the UA
+		// never looks idle.
 		await stopUA(ua);
 
 		expect(events).toEqual([

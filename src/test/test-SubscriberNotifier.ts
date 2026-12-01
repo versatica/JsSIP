@@ -76,7 +76,8 @@ describe('subscriber/notifier communication', () => {
 	};
 
 	type Result = {
-		/* The subscriber, which is where the termination codes live: they are
+		/**
+		 * The subscriber, which is where the termination codes live: they are
 		 * a plain object in the implementation, not reachable statically.
 		 */
 		subscriber: Subscriber;
