@@ -1,12 +1,10 @@
 import './include/common';
 
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const JsSIP = require('../JsSIP.js');
-const { URI } = JsSIP;
+import { URI } from '../JsSIP';
 
 describe('URI', () => {
 	test('new URI', () => {
-		const uri = new URI(null, 'alice', 'jssip.net', 6060);
+		const uri = new URI(undefined, 'alice', 'jssip.net', 6060);
 
 		expect(uri.scheme).toBe('sip');
 		expect(uri.user).toBe('alice');
@@ -30,17 +28,18 @@ describe('URI', () => {
 		uri.user = '%61lice';
 		expect(uri.toAor()).toBe('sip:alice@jssip.net');
 
-		uri.user = null;
-		expect(uri.user).toBeNull();
+		uri.user = undefined;
+		expect(uri.user).toBeUndefined();
 		expect(uri.toAor()).toBe('sip:jssip.net');
 		uri.user = 'alice';
 
+		// What an untyped JavaScript caller can still pass.
 		expect(() => {
-			uri.host = null;
+			uri.host = null as unknown as string;
 		}).toThrow(TypeError);
 
 		expect(() => {
-			uri.host = { bar: 'foo' };
+			uri.host = { bar: 'foo' } as unknown as string;
 		}).toThrow(TypeError);
 
 		expect(uri.host).toBe('jssip.net');

@@ -125,6 +125,9 @@ function lint(fix = false) {
 function test() {
 	logInfo('test()');
 
+	// NOTE: ts-jest does not type check (`isolatedModules`), so do it here.
+	executeCmd('tsc --noEmit');
+
 	executeCmd(`jest --silent false --detectOpenHandles ${taskArgs}`);
 }
 
@@ -203,8 +206,12 @@ function buildTypescript() {
 
 	deleteLib();
 
+	// Type check everything, tests included, without generating anything.
+	executeCmd('tsc --noEmit');
+
 	// Generate .js CommonJS files in lib/.
-	executeCmd(`tsc ${taskArgs}`);
+	// NOTE: tsconfig.build.json excludes the tests, so they don't end in lib/.
+	executeCmd(`tsc -p tsconfig.build.json ${taskArgs}`);
 
 	// Copy manual .d.ts files to lib/ until code is moved to TS and declaration files
 	// are automatically created.

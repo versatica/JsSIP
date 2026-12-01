@@ -1,29 +1,41 @@
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export const SOCKET_DESCRIPTION: Record<string, any> = {
+import type { UAConfiguration } from '../../UA';
+
+export const SOCKET_DESCRIPTION = {
 	via_transport: 'WS',
 	sip_uri: 'sip:localhost:12345;transport=ws',
 	url: 'ws://localhost:12345',
 };
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export const UA_CONFIGURATION: Record<string, any> = {
-	uri: 'sip:f%61keUA@jssip.net',
-	password: '1234ññññ',
-	display_name: 'Fake UA ð→€ł !!!',
-	authorization_user: 'fakeUA',
-	instance_id: 'uuid:8f1fa16a-1165-4a96-8341-785b1ef24f12',
-	registrar_server: 'registrar.jssip.NET:6060;TRansport=TCP',
-	register_expires: 600,
-	register: false,
-	connection_recovery_min_interval: 2,
-	connection_recovery_max_interval: 30,
-	use_preloaded_route: true,
-	no_answer_timeout: 60000,
-	session_timers: true,
-};
+/**
+ * What the application configures. A function, so that each test gets its own
+ * object to hand to a UA, which mutates the configuration it is given.
+ */
+export function uaConfiguration(
+	overrides: Partial<UAConfiguration> & Pick<UAConfiguration, 'sockets'>
+): UAConfiguration {
+	return {
+		uri: 'sip:f%61keUA@jssip.net',
+		password: '1234ññññ',
+		display_name: 'Fake UA ð→€ł !!!',
+		authorization_user: 'fakeUA',
+		instance_id: 'uuid:8f1fa16a-1165-4a96-8341-785b1ef24f12',
+		registrar_server: 'registrar.jssip.NET:6060;TRansport=TCP',
+		register_expires: 600,
+		register: false,
+		connection_recovery_min_interval: 2,
+		connection_recovery_max_interval: 30,
+		use_preloaded_route: true,
+		no_answer_timeout: 60000,
+		session_timers: true,
+		...overrides,
+	};
+}
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export const UA_CONFIGURATION_AFTER_START: Record<string, any> = {
+/**
+ * What the UA makes of the configuration above once started. Values the UA
+ * turns into objects are compared as strings.
+ */
+export const UA_CONFIGURATION_AFTER_START = {
 	uri: 'sip:fakeUA@jssip.net',
 	password: '1234ññññ',
 	display_name: 'Fake UA ð→€ł !!!',
@@ -37,18 +49,8 @@ export const UA_CONFIGURATION_AFTER_START: Record<string, any> = {
 	session_timers: true,
 };
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export const UA_TRANSPORT_AFTER_START: Record<string, any> = {
-	sockets: [
-		{
-			socket: {
-				via_transport: 'WS',
-				sip_uri: 'sip:localhost:12345;transport=ws',
-				url: 'ws://localhost:12345',
-			},
-			weight: 0,
-		},
-	],
+export const UA_TRANSPORT_AFTER_START = {
+	sockets: [{ socket: SOCKET_DESCRIPTION, weight: 0 }],
 	recovery_options: {
 		min_interval: 2,
 		max_interval: 30,

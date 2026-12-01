@@ -1,7 +1,6 @@
 import './include/common';
 
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const ReferSubscriber = require('../RTCSession/ReferSubscriber.js');
+import ReferSubscriber = require('../RTCSession/ReferSubscriber');
 
 const TARGET = 'sip:bob@example.com';
 const CALL_ID = 'a84b4c76e66710';
