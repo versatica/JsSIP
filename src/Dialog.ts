@@ -157,7 +157,7 @@ export class Dialog {
 	#outgoing_ack_seqnum: number | null = null;
 
 	/**
-	 * NOTE: Only set while there is a sequence number to remember.
+	 * Only set while there is a sequence number to remember.
 	 * `#local_seqnum` is lazily initialized by `#createRequest()` on dialogs
 	 * created by an incoming request.
 	 */
@@ -172,7 +172,7 @@ export class Dialog {
 	#route_set: string[];
 
 	/**
-	 * NOTE: Private so that a dialog can only be built through `Create()`, which
+	 * Private so that a dialog can only be built through `Create()`, which
 	 * is the one that rejects a message that cannot establish one. That is what
 	 * lets every field above be definitely assigned.
 	 */
@@ -229,7 +229,7 @@ export class Dialog {
 	}
 
 	/**
-	 * NOTE: `Dialog/RequestSender` reads it.
+	 * `Dialog/RequestSender` reads it.
 	 */
 	get ua(): DialogUA {
 		return this.#ua;

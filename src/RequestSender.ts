@@ -58,7 +58,7 @@ const DEFAULT_EVENT_HANDLERS: RequestSenderEventHandlers = {
 
 export class RequestSender {
 	/**
-	 * NOTE: Not set by the constructor. Set by `send()`, which every applicant
+	 * Not set by the constructor. Set by `send()`, which every applicant
 	 * calls right after construction.
 	 */
 	clientTransaction?: ClientTransaction;

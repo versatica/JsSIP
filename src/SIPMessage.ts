@@ -68,8 +68,9 @@ export type SDP = {
 /**
  * A header value as stored by an `OutgoingRequest`.
  *
- * NOTE: It is not just `string` because `Max-Forwards` is stored as the
- * `JsSIP_C.MAX_FORWARDS` number.
+ * @remarks
+ * - It is not just `string` because `Max-Forwards` is stored as the
+ *   {@link Constants.MAX_FORWARDS} number.
  */
 export type OutgoingHeaderValue = string | number;
 
@@ -251,7 +252,7 @@ export class OutgoingRequest {
 	cseq: number;
 
 	/**
-	 * NOTE: `declare` makes TypeScript generate no field declaration for
+	 * `declare` makes TypeScript generate no field declaration for
 	 * these, so they do not become own properties set to `undefined` on every
 	 * instance, which is what `useDefineForClassFields` would otherwise do.
 	 * `sdp` is created by `parseSDP()` and `transaction` is assigned by
@@ -583,7 +584,7 @@ export class OutgoingRequest {
  */
 export class InitialOutgoingInviteRequest extends OutgoingRequest {
 	/**
-	 * NOTE: Unlike in `OutgoingRequest`, declared normally, so every instance
+	 * Unlike in `OutgoingRequest`, declared normally, so every instance
 	 * gets it as an own property initialized to `null`.
 	 */
 	override transaction: ClientTransactionLike | null = null;

@@ -29,14 +29,14 @@ export class IncomingMessageBuilder {
 	#call_id?: string;
 	#cseq?: number;
 	/**
-	 * NOTE: The method as given by the CSeq header field. A response takes its
+	 * The method as given by the CSeq header field. A response takes its
 	 * `method` from here, a request takes it from the request line.
 	 */
 	#cseq_method?: string;
 	#from?: NameAddrHeader;
 	#to?: NameAddrHeader;
 	/**
-	 * NOTE: `null` when the tag parameter is present but valueless (`;tag`),
+	 * `null` when the tag parameter is present but valueless (`;tag`),
 	 * `undefined` when it is absent altogether.
 	 */
 	#from_tag?: string | null;

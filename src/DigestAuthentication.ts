@@ -4,7 +4,7 @@ import { calculateMD5, createRandomToken } from './Utils';
 const logger = new Logger('DigestAuthentication');
 
 /**
- * NOTE: All of them are nullable because they come straight from the UA
+ * All of them are nullable because they come straight from the UA
  * configuration, whose defaults are `null`.
  */
 export type DigestCredentials = {
@@ -55,7 +55,8 @@ export class DigestAuthentication {
 	/**
 	 * Get the generated Digest "response" value.
 	 *
-	 * NOTE: Exposed for testing purposes only.
+	 * @remarks
+	 * - Exposed for testing purposes only.
 	 */
 	get response(): string | undefined {
 		return this.#response;

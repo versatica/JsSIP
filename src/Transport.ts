@@ -50,7 +50,7 @@ export type TransportConnectingEvent = {
 };
 
 /**
- * NOTE: `socket` holds the `Transport` itself, not the underlying socket.
+ * `socket` holds the `Transport` itself, not the underlying socket.
  */
 export type TransportConnectedEvent = {
 	socket: Transport;

@@ -115,7 +115,9 @@ export const escapeUser = (user: string): string =>
 
 /**
  * Normalize SIP URI.
- * NOTE: It does not allow a SIP URI without username.
+ *
+ * @remarks
+ * - It does not allow a SIP URI without username.
  * Accepts 'sip', 'sips' and 'tel' URIs and convert them into 'sip'.
  * Detects the domain part (if given) and properly hex-escapes the user portion.
  * If the user portion has only 'tel' number symbols the user portion is clean of 'tel' visual separators.

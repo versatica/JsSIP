@@ -90,7 +90,7 @@ export class NonInviteClientTransaction extends EventEmitter {
 	eventHandlers: ClientTransactionEventHandlers;
 
 	/**
-	 * NOTE: Not set by the constructor. `state` is set by `stateChanged()` and
+	 * Not set by the constructor. `state` is set by `stateChanged()` and
 	 * the timer handles when their timers are armed.
 	 */
 	state?: Status;
@@ -207,7 +207,7 @@ export class InviteClientTransaction extends EventEmitter {
 	eventHandlers: ClientTransactionEventHandlers;
 
 	/**
-	 * NOTE: Not set by the constructor. `state` is set by `stateChanged()` and
+	 * Not set by the constructor. `state` is set by `stateChanged()` and
 	 * the timer handles when their timers are armed.
 	 */
 	state?: Status;
@@ -450,7 +450,7 @@ export class NonInviteServerTransaction extends EventEmitter {
 	state: Status;
 
 	/**
-	 * NOTE: Not set by the constructor. `transportError` is set by
+	 * Not set by the constructor. `transportError` is set by
 	 * `onTransportError()` and `J` when its timer is armed.
 	 */
 	transportError?: boolean;
@@ -569,7 +569,7 @@ export class InviteServerTransaction extends EventEmitter {
 	resendProvisionalTimer: ReturnType<typeof setInterval> | null;
 
 	/**
-	 * NOTE: Not set by the constructor. `transportError` is set by
+	 * Not set by the constructor. `transportError` is set by
 	 * `onTransportError()` and the timer handles when their timers are armed.
 	 */
 	transportError?: boolean;

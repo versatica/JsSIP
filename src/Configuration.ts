@@ -314,7 +314,7 @@ type MandatoryParam = 'uri' | 'sockets';
 type OptionalParam = Exclude<keyof Configuration, MandatoryParam | 'via_host'>;
 
 /**
- * NOTE: A check receives whatever the application passed, hence `unknown`.
+ * A check receives whatever the application passed, hence `unknown`.
  * Its return type is tied to the configuration parameter it populates, so a
  * check can neither skip validating its input nor produce a value that
  * parameter would not accept.
@@ -590,7 +590,7 @@ const checks: {
 };
 
 /**
- * NOTE: `dst[key] = value` cannot be expressed when `key` is a union, as
+ * `dst[key] = value` cannot be expressed when `key` is a union, as
  * TypeScript then requires the value to satisfy every member at once. The
  * check that matters, that a check returns what its setting accepts, is
  * already enforced by `ConfigCheck`.

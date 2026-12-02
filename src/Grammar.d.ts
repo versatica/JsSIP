@@ -98,8 +98,9 @@ export type StatusLine = {
 /**
  * Result of the `Request_Response` start rule when it matches a `Request_Line`.
  *
- * NOTE: `uri` is only set when the Request-URI is a SIP URI. `Request_URI` also
- * accepts an `absoluteURI`, which the grammar does not turn into a `URI`.
+ * @remarks
+ * - `uri` is only set when the Request-URI is a SIP URI. `Request_URI` also
+ *   accepts an `absoluteURI`, which the grammar does not turn into a `URI`.
  */
 export type RequestLine = {
 	method: string;
