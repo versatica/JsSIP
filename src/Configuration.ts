@@ -12,72 +12,251 @@ import type { WeightedSocket } from './Socket';
 import { createRandomToken, isDecimal, isEmpty } from './Utils';
 import URI = require('./URI');
 
+// TODO: `UA` mutates this object in ways this type cannot express: it deletes
+// `sockets`, adds `jssip_id` and `hostport_params`, and rewrites
+// `no_answer_timeout` from seconds into milliseconds. It should derive its own
+// value from this one instead of mutating it.
+
 /**
- * The working configuration of a `UA`, as built from the defaults below and
- * the values given by the application.
+ * What a UA is configured with.
  *
- * TODO: `UA` then mutates this object in ways this type cannot express: it
- * deletes `sockets`, adds `jssip_id` and `hostport_params`, and rewrites
- * `no_answer_timeout` from seconds into milliseconds. It should derive its own
- * value from this one instead of mutating it.
+ * Only {@link Configuration.uri} and {@link Configuration.sockets} are
+ * mandatory. Every other parameter falls back to the default documented on
+ * it.
+ *
+ * @example
+ * ```ts
+ * const ua = new JsSIP.UA({
+ *   uri: 'sip:alice@example.com',
+ *   sockets: new JsSIP.WebSocketInterface('wss://sip.example.com'),
+ *   password: 'secret',
+ * });
+ * ```
  */
 export type Configuration = {
-	// SIP authentication.
+	/**
+	 * Username used to authenticate, when it differs from the user part of
+	 * {@link Configuration.uri}.
+	 *
+	 * @defaultValue `null`
+	 */
 	authorization_user: string | null;
+	/**
+	 * The plain SIP authentication password.
+	 *
+	 * @defaultValue `null`
+	 *
+	 * @remarks
+	 * - It is deleted from memory after the first successful authentication,
+	 *   the resulting {@link Configuration.ha1} and {@link Configuration.realm}
+	 *   being stored instead.
+	 */
 	password: string | null;
+	/**
+	 * SIP authentication realm.
+	 *
+	 * @defaultValue `null`
+	 *
+	 * @remarks
+	 * - Only useful when the plain {@link Configuration.password} is not
+	 *   given, in which case {@link Configuration.ha1} is required too.
+	 */
 	realm: string | null;
+	/**
+	 * `HA1` hash of the credentials, for Digest authentication.
+	 *
+	 * @defaultValue `null`
+	 *
+	 * @remarks
+	 * - When given, and the plain {@link Configuration.password} is not,
+	 *   {@link Configuration.realm} is required too. Authentication is not
+	 *   feasible otherwise.
+	 */
 	ha1: string | null;
+	/**
+	 * Token used as authentication credential. Every outgoing request carries
+	 * an Authorization header field with the Bearer scheme and this value.
+	 *
+	 * @defaultValue `null`
+	 */
 	authorization_jwt: string | null;
 
-	// SIP account.
 	/**
-	 * NOTE: A number because `UA` allows a `0` to be given, which it then turns
-	 * into '0'.
+	 * Descriptive name shown to the called party when calling or sending
+	 * messages.
+	 *
+	 * @defaultValue `null`
+	 *
+	 * @remarks
+	 * - It must NOT be enclosed between double quotes, even when it contains
+	 *   multi-byte symbols. The library always encloses it.
+	 * - A number is accepted because a `0` is a legitimate display name, which
+	 *   `UA` turns into `'0'`.
 	 */
 	display_name: string | number | null;
+	/**
+	 * Address of record of the UA, so its SIP address. The only mandatory
+	 * parameter together with {@link Configuration.sockets}.
+	 *
+	 * @defaultValue `null`
+	 */
 	uri: URI | null;
+	/**
+	 * URI to be used in the Contact header field.
+	 *
+	 * @defaultValue `null`
+	 *
+	 * @remarks
+	 * - Its host becomes {@link Configuration.via_host}. When it is not given,
+	 *   the Contact is built out of `via_host` instead.
+	 */
 	contact_uri: URI | null;
 
-	// SIP instance id (GRUU).
+	/**
+	 * UUID identifying this UA instance when using GRUU, announced in the
+	 * `+sip.instance` Contact parameter.
+	 *
+	 * @defaultValue `null`
+	 *
+	 * @remarks
+	 * - Accepted with or without the `uuid:` prefix.
+	 * - A random UUID is used when it is not given.
+	 */
 	instance_id: string | null;
 
-	// Preloaded SIP Route header field.
+	/**
+	 * Whether every initial request carries a Route header field with the SIP
+	 * URI of the server. Some SIP outbound proxies require it.
+	 *
+	 * @defaultValue `false`
+	 */
 	use_preloaded_route: boolean;
 
-	// Session parameters.
+	/**
+	 * Whether to run the session timers of
+	 * [RFC 4028](https://datatracker.ietf.org/doc/html/rfc4028), which keep a
+	 * session alive by refreshing it.
+	 *
+	 * @defaultValue `true`
+	 */
 	session_timers: boolean;
+	/**
+	 * Request method used to refresh a session, either `UPDATE` or `INVITE`.
+	 *
+	 * @defaultValue `'UPDATE'`
+	 */
 	session_timers_refresh_method: string;
+	/**
+	 * Whether to force being the refresher of the session timers of outgoing
+	 * calls, which adds the `refresher=uac` parameter to the Session-Expires
+	 * header field of the initial INVITE.
+	 *
+	 * @defaultValue `false`
+	 */
 	session_timers_force_refresher: boolean;
+	/**
+	 * Time (in seconds) after which an incoming call is rejected if not
+	 * answered.
+	 *
+	 * @defaultValue `60`
+	 */
 	no_answer_timeout: number;
 
-	// Registration parameters.
+	/**
+	 * Whether to register as soon as the UA starts.
+	 *
+	 * @defaultValue `true`
+	 */
 	register: boolean;
+	/**
+	 * How long (in seconds) a registration lasts before the UA refreshes it.
+	 *
+	 * @defaultValue `600`
+	 */
 	register_expires: number;
+	/**
+	 * Trail added to the tag of the From header field of each REGISTER
+	 * request, either a static string or a function returning one.
+	 *
+	 * @defaultValue `''`
+	 */
 	register_from_tag_trail: string | (() => string);
+	/**
+	 * URI of the registrar, which must be a SIP URI without username.
+	 *
+	 * @defaultValue `null`
+	 *
+	 * @remarks
+	 * - When not given it is taken from {@link Configuration.uri} by removing
+	 *   its username.
+	 */
 	registrar_server: URI | null;
 
-	// Connection options.
+	/**
+	 * Transports the UA connects through. The only mandatory parameter
+	 * together with {@link Configuration.uri}.
+	 *
+	 * @defaultValue `null`
+	 *
+	 * @remarks
+	 * - A single {@link Socket}, an array of them, or an array of
+	 *   {@link WeightedSocket} to give each one a preference.
+	 */
 	sockets: WeightedSocket[] | null;
+	/**
+	 * Maximum interval (in seconds) between transport reconnection attempts.
+	 *
+	 * @defaultValue `30`
+	 */
 	connection_recovery_max_interval: number;
+	/**
+	 * Minimum interval (in seconds) between transport reconnection attempts.
+	 *
+	 * @defaultValue `2`
+	 */
 	connection_recovery_min_interval: number;
 
-	// Global extra headers, to be added to every request and response
+	/**
+	 * Custom SIP header fields added to every request and response.
+	 *
+	 * @defaultValue `null`
+	 */
 	extra_headers: string[] | null;
 
 	/**
-	 * Host address. Value to be set in Via sent_by and host part of Contact
-	 * FQDN.
+	 * Host announced in the `sent-by` of the Via header field and in the host
+	 * part of the Contact.
+	 *
+	 * @defaultValue A random `.invalid` host name
+	 *
+	 * @remarks
+	 * - Overwritten by the host of {@link Configuration.contact_uri} when that
+	 *   one is given.
 	 */
 	via_host: string;
 
 	/**
-	 * NOTE: Optional because, unlike every other parameter, it has no default
-	 * below. It only exists once the application configures it.
+	 * Value of the User-Agent header field present in SIP messages. By
+	 * default `JsSIP` followed by the code version, as
+	 * {@link Constants.USER_AGENT} gives it.
+	 *
+	 * @remarks
+	 * - Optional because, unlike every other parameter, it has no default. It
+	 *   only exists once the application configures it.
 	 */
 	user_agent?: string;
 };
 
-// Default values.
+/**
+ * The value every {@link Configuration} parameter takes when the application
+ * does not give one.
+ *
+ * @remarks
+ * - The defaults are documented on each parameter of {@link Configuration}.
+ *   This object is the one `UA` starts from.
+ *
+ * @internal
+ */
 export const DEFAULT_CONFIGURATION: Configuration = {
 	// SIP authentication.
 	authorization_user: null,
@@ -424,6 +603,20 @@ function assign<K extends keyof Configuration>(
 	(dst as Record<K, Configuration[K]>)[key] = value;
 }
 
+/**
+ * Validate what the application configured and copy it into the working
+ * configuration of the UA.
+ *
+ * @param dst - The working configuration, which starts as a copy of
+ *   {@link DEFAULT_CONFIGURATION} and is filled in place.
+ * @param src - What the application gave to the UA.
+ *
+ * @throws
+ * - `ConfigurationError` if a mandatory parameter is missing or any given
+ *   parameter is invalid.
+ *
+ * @internal
+ */
 export const load = (
 	dst: Configuration,
 	src: Record<string, unknown>

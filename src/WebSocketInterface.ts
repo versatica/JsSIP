@@ -4,21 +4,69 @@ import type { Socket } from './Socket';
 
 const logger = new Logger('WebSocketInterface');
 
+/**
+ * Built-in {@link Socket} implementation for browser environments, as defined
+ * by [RFC 7118](https://datatracker.ietf.org/doc/html/rfc7118).
+ *
+ * @remarks
+ * - The underlying WebSocket is negotiated with the `sip` subprotocol, so the
+ *   server must support it.
+ *
+ * @example
+ * ```ts
+ * const socket = new JsSIP.WebSocketInterface('wss://sip.example.com');
+ * const ua = new JsSIP.UA({ sockets: socket, uri: 'sip:alice@example.com' });
+ *
+ * ua.start();
+ * ```
+ */
 export class WebSocketInterface implements Socket {
 	#url: string;
 	#sip_uri: string;
 	#via_transport: string;
 	#ws: WebSocket | null;
 
-	// NOTE: These are assigned by `Transport` once the socket is in use.
+	/**
+	 * Called once the WebSocket is open.
+	 *
+	 * @remarks
+	 * - Assigned by the library. The application must not call it.
+	 */
 	declare onconnect: () => void;
+
+	/**
+	 * Called once the WebSocket is closed, cleanly or not.
+	 *
+	 * @remarks
+	 * - Assigned by the library. The application must not call it.
+	 */
 	declare ondisconnect: (
 		error: boolean,
 		code?: number,
 		reason?: string
 	) => void;
+
+	/**
+	 * Called for every message received over the WebSocket.
+	 *
+	 * @remarks
+	 * - Assigned by the library. The application must not call it.
+	 */
 	declare ondata: (data: string | ArrayBuffer) => void;
 
+	/**
+	 * @param url - WebSocket URI of the SIP server, whose scheme must be `ws`
+	 *   or `wss`.
+	 *
+	 * @throws
+	 * - `TypeError` if the URI is malformed or its scheme is neither `ws` nor
+	 *   `wss`.
+	 *
+	 * @example
+	 * ```ts
+	 * const socket = new JsSIP.WebSocketInterface('wss://sip.example.com:8443/ws');
+	 * ```
+	 */
 	constructor(url: string) {
 		logger.debug('new() [url:"%s"]', url);
 
@@ -39,6 +87,12 @@ export class WebSocketInterface implements Socket {
 		}
 	}
 
+	/**
+	 * The transport announced in the Via header field of outgoing requests,
+	 * derived from the scheme of the given URI. Always uppercase.
+	 *
+	 * @example `WSS`
+	 */
 	get via_transport(): string {
 		return this.#via_transport;
 	}
@@ -47,14 +101,29 @@ export class WebSocketInterface implements Socket {
 		this.#via_transport = value.toUpperCase();
 	}
 
+	/**
+	 * The SIP URI of the server, derived from the host and port of the given
+	 * WebSocket URI.
+	 *
+	 * @example `sip:sip.example.com:8443;transport=ws`
+	 */
 	get sip_uri(): string {
 		return this.#sip_uri;
 	}
 
+	/**
+	 * The WebSocket URI given to the constructor.
+	 */
 	get url(): string {
 		return this.#url;
 	}
 
+	/**
+	 * Open the WebSocket.
+	 *
+	 * @remarks
+	 * - Does nothing if it is already open or opening.
+	 */
 	connect(): void {
 		logger.debug('connect()');
 
@@ -88,6 +157,12 @@ export class WebSocketInterface implements Socket {
 		}
 	}
 
+	/**
+	 * Close the WebSocket.
+	 *
+	 * @remarks
+	 * - Does nothing if there is none open.
+	 */
 	disconnect(): void {
 		logger.debug('disconnect()');
 
@@ -103,6 +178,12 @@ export class WebSocketInterface implements Socket {
 		}
 	}
 
+	/**
+	 * Send a SIP message over the WebSocket.
+	 *
+	 * @returns Whether the message was handed to the WebSocket, so `false` if
+	 *   it is not open.
+	 */
 	send(message: string | ArrayBufferLike | Blob | ArrayBufferView): boolean {
 		logger.debug('send()');
 
@@ -117,17 +198,21 @@ export class WebSocketInterface implements Socket {
 		}
 	}
 
+	/**
+	 * Whether the WebSocket is open.
+	 */
 	isConnected(): boolean {
 		return this.#ws !== null && this.#ws.readyState === this.#ws.OPEN;
 	}
 
+	/**
+	 * Whether the WebSocket is still opening.
+	 */
 	isConnecting(): boolean {
 		return this.#ws !== null && this.#ws.readyState === this.#ws.CONNECTING;
 	}
 
-	/**
-	 * WebSocket Event Handlers
-	 */
+	// WebSocket event handlers.
 
 	#onOpen(): void {
 		logger.debug(`WebSocket ${this.#url} connected`);

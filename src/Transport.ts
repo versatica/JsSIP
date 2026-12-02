@@ -69,10 +69,9 @@ export type TransportDataEvent = {
 };
 
 /**
- * Manages one or multiple JsSIP.Socket instances.
- * Is reponsible for transport recovery logic among all socket instances.
- *
- * @socket JsSIP::Socket instance
+ * Manages the {@link Socket} instances the UA is configured with and recovers
+ * the transport when the one in use goes down, falling back to the others by
+ * weight.
  */
 export class Transport {
 	#status: number;

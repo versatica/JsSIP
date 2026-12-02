@@ -29,8 +29,18 @@ const logger = new Logger('SIPMessage');
  * A single media description of a parsed SDP.
  */
 export type SDPMediaDescription = {
+	/**
+	 * Media type, such as `audio` or `video`.
+	 */
 	type: string;
+	/**
+	 * Direction attribute of the media description, such as `sendrecv` or
+	 * `inactive`. Only set when the media description carries one.
+	 */
 	direction?: string;
+	/**
+	 * Every other attribute, as `sdp-transform` returns it.
+	 */
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any
 	[key: string]: any;
 };
@@ -39,8 +49,18 @@ export type SDPMediaDescription = {
  * An SDP as returned by `sdp-transform`'s `parse()`.
  */
 export type SDP = {
+	/**
+	 * Media descriptions of the session, one per `m=` line.
+	 */
 	media: SDPMediaDescription[];
+	/**
+	 * Direction attribute of the session, only set when the session level
+	 * carries one.
+	 */
 	direction?: string;
+	/**
+	 * Every other attribute, as `sdp-transform` returns it.
+	 */
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any
 	[key: string]: any;
 };
@@ -57,7 +77,14 @@ export type OutgoingHeaderValue = string | number;
  * A header entry as stored by an `IncomingMessage`.
  */
 export type IncomingHeader = {
+	/**
+	 * Value of the header field, as it arrived on the wire.
+	 */
 	raw: string;
+	/**
+	 * Parsed value, only set once the header field has been read through
+	 * {@link IncomingMessage.parseHeader}.
+	 */
 	parsed?: Grammar.Grammar;
 };
 
@@ -65,14 +92,42 @@ export type IncomingHeader = {
  * Parameters that take priority over the `ua.configuration` ones.
  */
 export type OutgoingRequestParams = {
+	/**
+	 * Sequence number of the CSeq header field. A random one when not given.
+	 */
 	cseq?: number;
+	/**
+	 * Value of the Call-ID header field. A random one when not given.
+	 */
 	call_id?: string;
+	/**
+	 * Address of the From header field. The one the UA is configured with when
+	 * not given.
+	 */
 	from_uri?: URI;
+	/**
+	 * Tag parameter of the From header field. A random one when not given.
+	 */
 	from_tag?: string;
+	/**
+	 * Display name of the From header field.
+	 */
 	from_display_name?: string;
+	/**
+	 * Address of the To header field. The Request-URI when not given.
+	 */
 	to_uri?: URI;
+	/**
+	 * Tag parameter of the To header field.
+	 */
 	to_tag?: string;
+	/**
+	 * Display name of the To header field.
+	 */
 	to_display_name?: string;
+	/**
+	 * Values of the Route header field, in the order they are written.
+	 */
 	route_set?: OutgoingHeaderValue[];
 };
 
@@ -89,6 +144,8 @@ export type OutgoingRequestParams = {
  *
  * TODO: Replace with `import type { InviteClientTransaction } from
  * './Transactions'` once `Transactions` is ported to TypeScript.
+ *
+ * @internal
  */
 export interface ClientTransactionLike {
 	cancel(reason?: string): void;
@@ -101,6 +158,8 @@ export interface ClientTransactionLike {
  * union from './Transactions'. Only `state` is typed from there for now, since
  * importing the classes themselves (and not just their types) would create a
  * runtime require cycle.
+ *
+ * @internal
  */
 export interface ServerTransactionLike extends EventEmitter {
 	state: TransactionStatus;
@@ -124,6 +183,8 @@ export interface ServerTransactionLike extends EventEmitter {
  * TODO: The `configuration` shape below is `Config.Configuration` plus the
  * `jssip_id` that `UA` adds, so it can only be replaced once `UA` is ported.
  * Note it is not the `UAConfiguration` input type declared in `UA.d.ts`.
+ *
+ * @internal
  */
 export interface UALike {
 	readonly configuration: {
@@ -143,25 +204,50 @@ export interface UALike {
 }
 
 /**
- * -param {String} method request method
- * -param {String} ruri request uri
- * -param {UA} ua
- * -param {Object} params parameters that will have priority over ua.configuration parameters:
- * <br>
- *  - cseq, call_id, from_tag, from_uri, from_display_name, to_uri, to_tag, route_set
- * -param {Object} [headers] extra headers
- * -param {String} [body]
+ * Holds a SIP request to be sent.
  */
 export class OutgoingRequest {
+	/**
+	 * The UA that sends the request.
+	 */
 	ua: UALike;
+	/**
+	 * Header fields set by the library, indexed by their capitalized name. A
+	 * header field may appear several times, hence the array.
+	 */
 	headers: Record<string, OutgoingHeaderValue[]>;
+	/**
+	 * Request method, such as `INVITE` or `BYE`.
+	 */
 	method: string;
+	/**
+	 * The request target URI.
+	 */
 	ruri: URI;
+	/**
+	 * Body of the request, `undefined` when it carries none.
+	 */
 	body?: string;
+	/**
+	 * Header fields the application added through the `extraHeaders` option,
+	 * each a whole `Name: value` line written as given.
+	 */
 	extraHeaders: string[];
+	/**
+	 * Value of the To header field.
+	 */
 	to: NameAddrHeader;
+	/**
+	 * Value of the From header field.
+	 */
 	from: NameAddrHeader;
+	/**
+	 * Value of the Call-ID header field.
+	 */
 	call_id: string;
+	/**
+	 * The CSeq number.
+	 */
 	cseq: number;
 
 	/**
@@ -172,8 +258,24 @@ export class OutgoingRequest {
 	 * `Transactions` when the request is sent.
 	 */
 	declare sdp?: SDP;
+	/**
+	 * Client transaction the request is sent over, assigned once it is sent.
+	 */
 	declare transaction?: ClientTransactionLike | null;
 
+	/**
+	 * @param method - Request method, such as `INVITE` or `BYE`.
+	 * @param ruri - Request-URI, so the address the request is sent to.
+	 * @param ua - The UA that sends the request.
+	 * @param params - Values that take priority over the ones the UA is
+	 *   configured with.
+	 * @param extraHeaders - Whole `Name: value` header field lines to add to
+	 *   the request.
+	 * @param body - Body of the request, if any.
+	 *
+	 * @throws
+	 * - `TypeError` if `method`, `ruri` or `ua` is not given.
+	 */
 	constructor(
 		method: string,
 		ruri: URI,
@@ -268,9 +370,16 @@ export class OutgoingRequest {
 	}
 
 	/**
-	 * Replace the the given header by the given value.
-	 * -param {String} name header name
-	 * -param {String | Array} value header value
+	 * Replace the given header field by the given value.
+	 *
+	 * @param name - Header field name, which gets capitalized as it is written
+	 *   in SIP messages.
+	 * @param value - A single value or several of them, one per header field
+	 *   line.
+	 *
+	 * @remarks
+	 * - Any header field of the same name previously added through the
+	 *   `extraHeaders` option is removed first.
 	 */
 	setHeader(
 		name: string,
@@ -289,9 +398,13 @@ export class OutgoingRequest {
 	}
 
 	/**
-	 * Get the value of the given header name at the given position.
-	 * -param {String} name header name
-	 * -returns {String|undefined} Returns the specified header, null if header doesn't exist.
+	 * Get the value of the first header field of the given name.
+	 *
+	 * @returns `undefined` if the request has no such header field.
+	 *
+	 * @remarks
+	 * - Looks in `extraHeaders` too when the library did not set the header
+	 *   field itself.
 	 */
 	getHeader(name: string): OutgoingHeaderValue | undefined {
 		const headers = this.headers[headerize(name)];
@@ -314,9 +427,9 @@ export class OutgoingRequest {
 	}
 
 	/**
-	 * Get the header/s of the given name.
-	 * -param {String} name header name
-	 * -returns {Array} Array with all the headers of the specified name.
+	 * Get the values of every header field of the given name.
+	 *
+	 * @returns An empty array if the request has no such header field.
 	 */
 	getHeaders(name: string): OutgoingHeaderValue[] {
 		const headers = this.headers[headerize(name)];
@@ -342,9 +455,7 @@ export class OutgoingRequest {
 	}
 
 	/**
-	 * Verify the existence of the given header.
-	 * -param {String} name header name
-	 * -returns {boolean} true if header with given name exists, false otherwise
+	 * Whether the request carries a header field of the given name.
 	 */
 	hasHeader(name: string): boolean {
 		if (this.headers[headerize(name)]) {
@@ -363,11 +474,10 @@ export class OutgoingRequest {
 	}
 
 	/**
-	 * Parse the current body as a SDP and store the resulting object
-	 * into this.sdp.
-	 * -param {Boolean} force: Parse even if this.sdp already exists.
+	 * Parse the body of the request as a session description and cache the
+	 * result in {@link OutgoingRequest.sdp}.
 	 *
-	 * Returns this.sdp.
+	 * @param force - Parse again even if the body was already parsed.
 	 */
 	parseSDP(force?: boolean): SDP {
 		if (!force && this.sdp) {
@@ -379,6 +489,9 @@ export class OutgoingRequest {
 		}
 	}
 
+	/**
+	 * The request as it travels on the wire.
+	 */
 	toString(): string {
 		let msg = `${this.method} ${this.ruri} SIP/2.0\r\n`;
 
@@ -442,6 +555,10 @@ export class OutgoingRequest {
 		return msg;
 	}
 
+	/**
+	 * A copy of the request whose header fields can be modified without
+	 * affecting the original.
+	 */
 	clone(): OutgoingRequest {
 		const request = new OutgoingRequest(this.method, this.ruri, this.ua);
 
@@ -460,6 +577,10 @@ export class OutgoingRequest {
 	}
 }
 
+/**
+ * Holds the INVITE request that starts an outgoing session, which can be
+ * cancelled before it is answered.
+ */
 export class InitialOutgoingInviteRequest extends OutgoingRequest {
 	/**
 	 * NOTE: Unlike in `OutgoingRequest`, declared normally, so every instance
@@ -477,10 +598,19 @@ export class InitialOutgoingInviteRequest extends OutgoingRequest {
 		super(JsSIP_C.INVITE, ruri, ua, params, extraHeaders, body);
 	}
 
+	/**
+	 * Cancel the INVITE, so that the session is given up before the peer
+	 * answers it.
+	 *
+	 * @param reason - Value of the Reason header field of the CANCEL.
+	 */
 	cancel(reason?: string): void {
 		this.transaction!.cancel(reason);
 	}
 
+	/**
+	 * A copy of the request that is bound to the same client transaction.
+	 */
 	override clone(): InitialOutgoingInviteRequest {
 		const request = new InitialOutgoingInviteRequest(this.ruri, this.ua);
 
@@ -501,46 +631,130 @@ export class InitialOutgoingInviteRequest extends OutgoingRequest {
 	}
 }
 
+/**
+ * The header fields of an `IncomingMessage`, indexed by their capitalized
+ * name. A header field may appear several times, hence the array.
+ */
 export type IncomingHeaders = Record<string, IncomingHeader[]>;
 
 /**
  * Everything needed to build an `IncomingMessage`.
+ *
+ * @remarks
+ * - Every member that is optional is so because the corresponding header
+ *   field may be missing or unparseable.
  */
 export type IncomingMessageParams = {
+	/**
+	 * The message as it arrived on the wire.
+	 */
 	data: string;
+	/**
+	 * Header fields of the message.
+	 */
 	headers: IncomingHeaders;
+	/**
+	 * Request method. For a response, the method of the request it answers.
+	 */
 	method: string;
-	// Undefined when the corresponding header field is missing or unparseable.
+	/**
+	 * Value of the topmost Via header field.
+	 */
 	via?: Grammar.ViaHeader;
+	/**
+	 * Branch parameter of the topmost Via header field.
+	 */
 	via_branch?: string;
+	/**
+	 * Value of the Call-ID header field.
+	 */
 	call_id?: string;
+	/**
+	 * Sequence number of the CSeq header field.
+	 */
 	cseq?: number;
+	/**
+	 * Value of the From header field.
+	 */
 	from: NameAddrHeader;
 	/**
-	 * NOTE: `null` when the tag parameter is present but valueless (`;tag`),
-	 * `undefined` when it is absent altogether.
+	 * Tag parameter of the From header field.
+	 *
+	 * @remarks
+	 * - `null` when the tag parameter is present but valueless (`;tag`),
+	 *   `undefined` when it is absent altogether.
 	 */
 	from_tag?: string | null;
+	/**
+	 * Value of the To header field.
+	 */
 	to: NameAddrHeader;
+	/**
+	 * Tag parameter of the To header field, with the same distinction between
+	 * `null` and `undefined` as {@link IncomingMessageParams.from_tag}.
+	 */
 	to_tag?: string | null;
+	/**
+	 * Body of the message, an empty string when it carries none.
+	 */
 	body: string;
+	/**
+	 * Interval (in seconds) of the Session-Expires header field.
+	 */
 	session_expires?: number;
+	/**
+	 * Refresher parameter of the Session-Expires header field.
+	 */
 	session_expires_refresher?: string;
+	/**
+	 * Value of the Refer-To header field.
+	 */
 	refer_to?: Grammar.ReferToHeader;
+	/**
+	 * Value of the Replaces header field.
+	 */
 	replaces?: Grammar.ReplacesHeader;
+	/**
+	 * Value of the Event header field.
+	 */
 	event?: Grammar.EventHeader;
 };
 
+/**
+ * Everything needed to build an `IncomingRequest`.
+ */
 export type IncomingRequestParams = IncomingMessageParams & {
+	/**
+	 * The UA that received the request.
+	 */
 	ua: UALike;
+	/**
+	 * Request-URI, so the address the request was sent to.
+	 */
 	ruri: URI;
 };
 
+/**
+ * Everything needed to build an `IncomingResponse`.
+ */
 export type IncomingResponseParams = IncomingMessageParams & {
+	/**
+	 * Status code of the response, between 100 and 699.
+	 */
 	status_code: number;
+	/**
+	 * Reason phrase of the response, as the peer wrote it.
+	 */
 	reason_phrase: string;
 };
 
+/**
+ * Holds a received SIP request or response.
+ *
+ * @remarks
+ * - The application gets an {@link IncomingRequest} or an
+ *   {@link IncomingResponse} rather than this class.
+ */
 export class IncomingMessage {
 	// Header store operations.
 	//
@@ -670,25 +884,86 @@ export class IncomingMessage {
 		}
 	}
 
+	/**
+	 * The message as it arrived on the wire.
+	 */
 	data: string;
+	/**
+	 * Header fields of the message, indexed by their capitalized name. Each
+	 * entry keeps the raw value and, once read, its parsed form.
+	 */
 	headers: IncomingHeaders;
+	/**
+	 * Method of the incoming SIP message. For a response, the method of the
+	 * request it answers.
+	 */
 	method: string;
+	/**
+	 * Value of the topmost Via header field.
+	 */
 	via?: Grammar.ViaHeader;
+	/**
+	 * Branch parameter of the topmost Via header field, which identifies the
+	 * transaction.
+	 */
 	via_branch?: string;
+	/**
+	 * Value of the Call-ID header field.
+	 */
 	call_id?: string;
+	/**
+	 * Sequence number of the CSeq header field.
+	 */
 	cseq?: number;
+	/**
+	 * Value of the From header field of the incoming SIP message.
+	 */
 	from: NameAddrHeader;
+	/**
+	 * Tag parameter of the From header field.
+	 */
 	from_tag?: string | null;
+	/**
+	 * Value of the To header field of the incoming SIP message.
+	 */
 	to: NameAddrHeader;
+	/**
+	 * Tag parameter of the To header field.
+	 */
 	to_tag?: string | null;
+	/**
+	 * Body of the SIP message, an empty string when it carries none.
+	 */
 	body: string;
+	/**
+	 * Body parsed as a session description, `null` until
+	 * {@link IncomingMessage.parseSDP} is called.
+	 */
 	sdp: SDP | null;
 
-	// Only set when the corresponding header field is present.
+	/**
+	 * Interval (in seconds) of the Session-Expires header field, only set when
+	 * the message carries one.
+	 */
 	session_expires?: number;
+	/**
+	 * Refresher parameter of the Session-Expires header field, so which side
+	 * refreshes the session. Only set when the message carries one.
+	 */
 	session_expires_refresher?: string;
+	/**
+	 * Value of the Refer-To header field, only set when the message carries
+	 * one.
+	 */
 	refer_to?: Grammar.ReferToHeader;
+	/**
+	 * Value of the Replaces header field, only set when the message carries
+	 * one.
+	 */
 	replaces?: Grammar.ReplacesHeader;
+	/**
+	 * Value of the Event header field, only set when the message carries one.
+	 */
 	event?: Grammar.EventHeader;
 
 	constructor({
@@ -760,45 +1035,51 @@ export class IncomingMessage {
 	}
 
 	/**
-	 * Parse the given header on the given index.
-	 * -param {String} name header name
-	 * -param {Number} [idx=0] header index
-	 * -returns {Object|undefined} Parsed header object, undefined if the header
-	 *  is not present or in case of a parsing error.
+	 * Parse the header field of the given name at the given position.
+	 *
+	 * @param name - Header field name.
+	 * @param idx - Position among the header fields of that name.
+	 *
+	 * @returns `undefined` if the message has no such header field or it
+	 *   cannot be parsed.
+	 *
+	 * @remarks
+	 * - The result is cached, so parsing the same header field again is cheap.
+	 *
+	 * @example
+	 * ```ts
+	 * const event = message.parseHeader<EventHeader>('event');
+	 * ```
 	 */
 	parseHeader<T = unknown>(name: string, idx = 0): T | undefined {
 		return IncomingMessage.parseHeader<T>(this.headers, name, idx);
 	}
 
 	/**
-	 * Message Header attribute selector. Alias of parseHeader.
-	 * -param {String} name header name
-	 * -param {Number} [idx=0] header index
-	 * -returns {Object|undefined} Parsed header object, undefined if the header
-	 *  is not present or in case of a parsing error.
+	 * Alias of {@link IncomingMessage.parseHeader}.
 	 *
-	 * -example
-	 * message.s('via',3).port
+	 * @example
+	 * ```ts
+	 * message.s('via', 3).port;
+	 * ```
 	 */
 	s<T = unknown>(name: string, idx?: number): T | undefined {
 		return this.parseHeader<T>(name, idx);
 	}
 
 	/**
-	 * Replace the value of the given header by the value.
-	 * -param {String} name header name
-	 * -param {String} value header value
+	 * Replace every header field of the given name by a single one with the
+	 * given value.
 	 */
 	setHeader(name: string, value: string): void {
 		IncomingMessage.setHeader(this.headers, name, value);
 	}
 
 	/**
-	 * Parse the current body as a SDP and store the resulting object
-	 * into this.sdp.
-	 * -param {Boolean} force: Parse even if this.sdp already exists.
+	 * Parse the body of the message as a session description and cache the
+	 * result in {@link IncomingMessage.sdp}.
 	 *
-	 * Returns this.sdp.
+	 * @param force - Parse again even if the body was already parsed.
 	 */
 	parseSDP(force?: boolean): SDP {
 		if (!force && this.sdp) {
@@ -810,15 +1091,34 @@ export class IncomingMessage {
 		}
 	}
 
+	/**
+	 * The message as it arrived on the wire.
+	 */
 	toString(): string {
 		return this.data;
 	}
 }
 
+/**
+ * Holds a received SIP request.
+ */
 export class IncomingRequest extends IncomingMessage {
+	/**
+	 * The UA that received the request.
+	 */
 	ua: UALike;
+	/**
+	 * Request URI of the SIP message.
+	 */
 	ruri: URI;
+	/**
+	 * Transport the request arrived through, `null` until the UA routes it.
+	 */
 	transport: Transport | null;
+	/**
+	 * Server transaction the request belongs to, `null` until the UA creates
+	 * it.
+	 */
 	server_transaction: ServerTransactionLike | null;
 
 	constructor({ ua, ruri, ...params }: IncomingRequestParams) {
@@ -831,13 +1131,26 @@ export class IncomingRequest extends IncomingMessage {
 	}
 
 	/**
-	 * Stateful reply.
-	 * -param {Number} code status code
-	 * -param {String} reason reason phrase
-	 * -param {Object} headers extra headers
-	 * -param {String} body body
-	 * -param {Function} [onSuccess] onSuccess callback
-	 * -param {Function} [onFailure] onFailure callback
+	 * Answer the request through its server transaction, so that the response
+	 * is retransmitted as the transaction requires.
+	 *
+	 * @param code - Status code of the response, between 100 and 699.
+	 * @param reason - Reason phrase. The one
+	 *   {@link Constants.REASON_PHRASE} gives for the status code when not
+	 *   given.
+	 * @param extraHeaders - Whole `Name: value` header field lines to add to
+	 *   the response.
+	 * @param body - Body of the response, if any.
+	 * @param onSuccess - Called once the response has been sent.
+	 * @param onFailure - Called if the response could not be sent.
+	 *
+	 * @throws
+	 * - `TypeError` if `code` is not between 100 and 699.
+	 *
+	 * @example
+	 * ```ts
+	 * request.reply(486); // Busy Here
+	 * ```
 	 */
 	reply(
 		code: number,
@@ -970,9 +1283,20 @@ export class IncomingRequest extends IncomingMessage {
 	}
 
 	/**
-	 * Stateless reply.
-	 * -param {Number} code status code
-	 * -param {String} reason reason phrase
+	 * Answer the request straight over the transport, without a server
+	 * transaction, so the response is sent once and never retransmitted.
+	 *
+	 * @param code - Status code of the response, between 100 and 699.
+	 * @param reason - Reason phrase. The one
+	 *   {@link Constants.REASON_PHRASE} gives for the status code when not
+	 *   given.
+	 *
+	 * @throws
+	 * - `TypeError` if `code` is not between 100 and 699.
+	 *
+	 * @remarks
+	 * - Used for requests the UA rejects before creating a transaction for
+	 *   them, such as those that fail the sanity checks.
 	 */
 	reply_sl(code: number | null = null, reason: string | null = null): void {
 		const vias = this.getHeaders('via');
@@ -1026,8 +1350,17 @@ export class IncomingRequest extends IncomingMessage {
 	}
 }
 
+/**
+ * Holds a received SIP response.
+ */
 export class IncomingResponse extends IncomingMessage {
+	/**
+	 * Status code of the response, between 100 and 699.
+	 */
 	status_code: number;
+	/**
+	 * Reason phrase of the response, as the peer wrote it.
+	 */
 	reason_phrase: string;
 
 	constructor({
