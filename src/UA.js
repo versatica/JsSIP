@@ -8,7 +8,7 @@ const RTCSession = require('./RTCSession');
 const Subscriber = require('./Subscriber');
 const Notifier = require('./Notifier');
 const { Message } = require('./Message');
-const Options = require('./Options');
+const { Options } = require('./Options');
 const Transactions = require('./Transactions');
 const { Transport } = require('./Transport');
 const Utils = require('./Utils');
@@ -514,6 +514,13 @@ module.exports = class UA extends EventEmitter {
 	 */
 	destroyMessage(message) {
 		delete this._applicants[message];
+	}
+
+	/**
+	 *  Options destroyed.
+	 */
+	destroyOptions(options) {
+		delete this._applicants[options];
 	}
 
 	/**

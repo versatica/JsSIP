@@ -14,6 +14,7 @@ import {
 	OutgoingRequest,
 } from './SIPMessage';
 import { Message, SendMessageOptions } from './Message';
+import { Options, SendOptionsOptions } from './Options';
 import { Registrator } from './Registrator';
 import { Notifier } from './Notifier';
 import { Subscriber } from './Subscriber';
@@ -120,11 +121,13 @@ export interface OutgoingMessageEvent {
 
 export interface IncomingOptionsEvent {
 	originator: Originator.REMOTE;
+	message: Options;
 	request: IncomingRequest;
 }
 
 export interface OutgoingOptionsEvent {
 	originator: Originator.LOCAL;
+	message: Options;
 	request: OutgoingRequest;
 }
 
@@ -268,6 +271,12 @@ export class UA extends EventEmitter {
 		body: string,
 		options?: SendMessageOptions
 	): Message;
+
+	sendOptions(
+		target: string | URI,
+		body?: string,
+		options?: SendOptionsOptions
+	): Options;
 
 	subscribe(
 		target: string,
