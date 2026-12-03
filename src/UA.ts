@@ -1208,15 +1208,27 @@ export class UA extends EventEmitter<UAEventMap> {
 	 * here with none of its own once its dialog is confirmed. Subscribers and
 	 * applicants are not: each is destroyed while handling the response to its
 	 * last request, a tick before the transaction that carried it.
+	 *
+	 * A transaction only counts while {@link Transactions.isPending} says it
+	 * is still waiting for its answer. A usage with something left to send
+	 * keeps itself registered instead, which the session check covers.
 	 */
 	#isIdle(): boolean {
-		return (
-			Object.keys(this.#sessions).length === 0 &&
-			Object.keys(this.transactions.nict).length === 0 &&
-			Object.keys(this.transactions.nist).length === 0 &&
-			Object.keys(this.transactions.ict).length === 0 &&
-			Object.keys(this.transactions.ist).length === 0
-		);
+		if (Object.keys(this.#sessions).length !== 0) {
+			return false;
+		}
+
+		for (const table of Object.values(this.transactions)) {
+			for (const transaction of Object.values<Transactions.Transaction>(
+				table
+			)) {
+				if (Transactions.isPending(transaction)) {
+					return false;
+				}
+			}
+		}
+
+		return true;
 	}
 
 	/**

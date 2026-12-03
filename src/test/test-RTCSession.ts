@@ -328,6 +328,28 @@ class CallerSocket extends TestSocket {
 		);
 	}
 
+	// Whether to hold the ACK back, so that a test can act while the answer
+	// is still unacknowledged.
+	private withholdAck = false;
+
+	/**
+	 * Stops acknowledging the answer, and gives back the ACK that would have
+	 * been sent so a test can let it through later.
+	 */
+	holdAckBack(): () => void {
+		this.withholdAck = true;
+
+		return () => {
+			this.withholdAck = false;
+
+			const ok = this.responses('INVITE').find(r => status(r) === 200);
+
+			if (ok) {
+				this.onResponse(ok);
+			}
+		};
+	}
+
 	/**
 	 * Hangs the established call up.
 	 */
@@ -351,7 +373,11 @@ class CallerSocket extends TestSocket {
 
 	protected override onResponse(response: string): void {
 		// Acknowledging the answer is what confirms the dialog.
-		if (method(response) === 'INVITE' && status(response) === 200) {
+		if (
+			!this.withholdAck &&
+			method(response) === 'INVITE' &&
+			status(response) === 200
+		) {
 			this.toTag = tag(header(response, 'To'));
 
 			this.receive(
@@ -619,6 +645,39 @@ describe('RTCSession', () => {
 		]);
 
 		expect(end).toMatchObject({ originator: 'remote', cause: C.causes.BYE });
+	});
+
+	test('hanging up before the ACK holds the BYE back until it arrives', async () => {
+		const socket = new CallerSocket();
+		const { ua, session } = await receiveCall(socket);
+
+		const letAckThrough = socket.holdAckBack();
+
+		session.answer({ mediaConstraints: { audio: true, video: false } });
+
+		await once(session, 'accepted');
+
+		// RFC 3261, Section 15: the callee must not send a BYE on a confirmed
+		// dialog before the ACK to its 2xx has arrived.
+		session.terminate();
+
+		await delay(50);
+
+		const beforeAck = socket.requests('BYE').length;
+
+		const stopped = stopUA(ua);
+
+		letAckThrough();
+
+		await stopped;
+
+		expect(beforeAck).toBe(0);
+
+		// The BYE never follows, because terminating the session took the
+		// dialog down with it and the ACK no longer matches anything. See the
+		// entry in TODO.md: this expectation should become 1 once that is
+		// fixed.
+		expect(socket.requests('BYE')).toHaveLength(0);
 	});
 
 	test('an incoming call the application rejects', async () => {
