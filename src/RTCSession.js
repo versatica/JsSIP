@@ -13,8 +13,10 @@ const SIPMessage = require('./SIPMessage');
 const { Dialog, Status: DialogStatus } = require('./Dialog');
 const { RequestSender } = require('./RequestSender');
 const RTCSession_DTMF = require('./RTCSession/DTMF');
-const RTCSession_Info = require('./RTCSession/Info');
-const RTCSession_ReferNotifier = require('./RTCSession/ReferNotifier');
+const { Info: RTCSession_Info } = require('./RTCSession/Info');
+const {
+	ReferNotifier: RTCSession_ReferNotifier,
+} = require('./RTCSession/ReferNotifier');
 const RTCSession_ReferSubscriber = require('./RTCSession/ReferSubscriber');
 const URI = require('./URI');
 
