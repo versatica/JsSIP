@@ -12,10 +12,14 @@ const Timers = require('./Timers');
 const SIPMessage = require('./SIPMessage');
 const { Dialog, Status: DialogStatus } = require('./Dialog');
 const { RequestSender } = require('./RequestSender');
-const RTCSession_DTMF = require('./RTCSession/DTMF');
-const RTCSession_Info = require('./RTCSession/Info');
-const RTCSession_ReferNotifier = require('./RTCSession/ReferNotifier');
-const RTCSession_ReferSubscriber = require('./RTCSession/ReferSubscriber');
+const { DTMF: RTCSession_DTMF, C: DTMF_C } = require('./RTCSession/DTMF');
+const { Info: RTCSession_Info } = require('./RTCSession/Info');
+const {
+	ReferNotifier: RTCSession_ReferNotifier,
+} = require('./RTCSession/ReferNotifier');
+const {
+	ReferSubscriber: RTCSession_ReferSubscriber,
+} = require('./RTCSession/ReferSubscriber');
 const URI = require('./URI');
 
 const logger = new Logger('RTCSession');
@@ -39,7 +43,7 @@ const C = {
  */
 const holdMediaTypes = ['audio', 'video'];
 
-module.exports = class RTCSession extends EventEmitter {
+class RTCSession extends EventEmitter {
 	/**
 	 * Expose C object.
 	 */
@@ -53,7 +57,7 @@ module.exports = class RTCSession extends EventEmitter {
 		super();
 
 		this._id = null;
-		this._ua = ua;
+		this.ua = ua;
 		this._status = C.STATUS_NULL;
 		this._dialog = null;
 		this._earlyDialogs = {};
@@ -118,8 +122,8 @@ module.exports = class RTCSession extends EventEmitter {
 
 		// Session Timers (RFC 4028).
 		this._sessionTimers = {
-			enabled: this._ua.configuration.session_timers,
-			refreshMethod: this._ua.configuration.session_timers_refresh_method,
+			enabled: this.ua.configuration.session_timers,
+			refreshMethod: this.ua.configuration.session_timers_refresh_method,
 			defaultExpires: JsSIP_C.SESSION_EXPIRES,
 			currentExpires: null,
 			running: false,
@@ -283,7 +287,7 @@ module.exports = class RTCSession extends EventEmitter {
 		}
 
 		// Check target validity.
-		target = this._ua.normalizeTarget(target);
+		target = this.ua.normalizeTarget(target);
 		if (!target) {
 			throw new TypeError(`Invalid target: ${originalTarget}`);
 		}
@@ -314,7 +318,7 @@ module.exports = class RTCSession extends EventEmitter {
 
 		const requestParams = { from_tag: this._from_tag };
 
-		this._contact = this._ua.contact.toString({
+		this._contact = this.ua.contact.toString({
 			anonymous,
 			outbound: true,
 		});
@@ -324,18 +328,18 @@ module.exports = class RTCSession extends EventEmitter {
 			requestParams.from_uri = new URI('sip', 'anonymous', 'anonymous.invalid');
 
 			extraHeaders.push(
-				`P-Preferred-Identity: ${this._ua.configuration.uri.toString()}`
+				`P-Preferred-Identity: ${this.ua.configuration.uri.toString()}`
 			);
 			extraHeaders.push('Privacy: id');
 		} else if (options.fromUserName) {
 			requestParams.from_uri = new URI(
 				'sip',
 				options.fromUserName,
-				this._ua.configuration.uri.host
+				this.ua.configuration.uri.host
 			);
 
 			extraHeaders.push(
-				`P-Preferred-Identity: ${this._ua.configuration.uri.toString()}`
+				`P-Preferred-Identity: ${this.ua.configuration.uri.toString()}`
 			);
 		}
 
@@ -347,13 +351,13 @@ module.exports = class RTCSession extends EventEmitter {
 		extraHeaders.push('Content-Type: application/sdp');
 		if (this._sessionTimers.enabled) {
 			extraHeaders.push(
-				`Session-Expires: ${this._sessionTimers.defaultExpires}${this._ua.configuration.session_timers_force_refresher ? ';refresher=uac' : ''}`
+				`Session-Expires: ${this._sessionTimers.defaultExpires}${this.ua.configuration.session_timers_force_refresher ? ';refresher=uac' : ''}`
 			);
 		}
 
 		this._request = new SIPMessage.InitialOutgoingInviteRequest(
 			target,
-			this._ua,
+			this.ua,
 			requestParams,
 			extraHeaders
 		);
@@ -402,7 +406,7 @@ module.exports = class RTCSession extends EventEmitter {
 		this._from_tag = request.from_tag;
 		this._id = request.call_id + this._from_tag;
 		this._request = request;
-		this._contact = this._ua.contact.toString();
+		this._contact = this.ua.contact.toString();
 
 		// Get the Expires header value if exists.
 		if (request.hasHeader('expires')) {
@@ -437,7 +441,7 @@ module.exports = class RTCSession extends EventEmitter {
 		this._timers.userNoAnswerTimer = setTimeout(() => {
 			request.reply(408);
 			this._failed('local', null, JsSIP_C.causes.NO_ANSWER);
-		}, this._ua.configuration.no_answer_timeout);
+		}, this.ua.configuration.no_answer_timeout);
 
 		// Set expiresTimer
 		// RFC3261 13.3.1
@@ -886,7 +890,7 @@ module.exports = class RTCSession extends EventEmitter {
 					this._dialog = dialog;
 
 					// Restore the dialog into 'ua' so the ACK can reach 'this' session.
-					this._ua.newDialog(dialog);
+					this.ua.newDialog(dialog);
 				} else {
 					this.sendRequest(JsSIP_C.BYE, {
 						extraHeaders,
@@ -945,17 +949,17 @@ module.exports = class RTCSession extends EventEmitter {
 		if (duration && !Utils.isDecimal(duration)) {
 			throw new TypeError(`Invalid tone duration: ${duration}`);
 		} else if (!duration) {
-			duration = RTCSession_DTMF.C.DEFAULT_DURATION;
-		} else if (duration < RTCSession_DTMF.C.MIN_DURATION) {
+			duration = DTMF_C.DEFAULT_DURATION;
+		} else if (duration < DTMF_C.MIN_DURATION) {
 			logger.debug(
-				`"duration" value is lower than the minimum allowed, setting it to ${RTCSession_DTMF.C.MIN_DURATION} milliseconds`
+				`"duration" value is lower than the minimum allowed, setting it to ${DTMF_C.MIN_DURATION} milliseconds`
 			);
-			duration = RTCSession_DTMF.C.MIN_DURATION;
-		} else if (duration > RTCSession_DTMF.C.MAX_DURATION) {
+			duration = DTMF_C.MIN_DURATION;
+		} else if (duration > DTMF_C.MAX_DURATION) {
 			logger.debug(
-				`"duration" value is greater than the maximum allowed, setting it to ${RTCSession_DTMF.C.MAX_DURATION} milliseconds`
+				`"duration" value is greater than the maximum allowed, setting it to ${DTMF_C.MAX_DURATION} milliseconds`
 			);
-			duration = RTCSession_DTMF.C.MAX_DURATION;
+			duration = DTMF_C.MAX_DURATION;
 		} else {
 			duration = Math.abs(duration);
 		}
@@ -965,12 +969,12 @@ module.exports = class RTCSession extends EventEmitter {
 		if (interToneGap && !Utils.isDecimal(interToneGap)) {
 			throw new TypeError(`Invalid interToneGap: ${interToneGap}`);
 		} else if (!interToneGap) {
-			interToneGap = RTCSession_DTMF.C.DEFAULT_INTER_TONE_GAP;
-		} else if (interToneGap < RTCSession_DTMF.C.MIN_INTER_TONE_GAP) {
+			interToneGap = DTMF_C.DEFAULT_INTER_TONE_GAP;
+		} else if (interToneGap < DTMF_C.MIN_INTER_TONE_GAP) {
 			logger.debug(
-				`"interToneGap" value is lower than the minimum allowed, setting it to ${RTCSession_DTMF.C.MIN_INTER_TONE_GAP} milliseconds`
+				`"interToneGap" value is lower than the minimum allowed, setting it to ${DTMF_C.MIN_INTER_TONE_GAP} milliseconds`
 			);
-			interToneGap = RTCSession_DTMF.C.MIN_INTER_TONE_GAP;
+			interToneGap = DTMF_C.MIN_INTER_TONE_GAP;
 		} else {
 			interToneGap = Math.abs(interToneGap);
 		}
@@ -1293,7 +1297,7 @@ module.exports = class RTCSession extends EventEmitter {
 		}
 
 		// Check target validity.
-		target = this._ua.normalizeTarget(target);
+		target = this.ua.normalizeTarget(target);
 		if (!target) {
 			throw new TypeError(`Invalid target: ${originalTarget}`);
 		}
@@ -1667,7 +1671,7 @@ module.exports = class RTCSession extends EventEmitter {
 			}
 		}
 
-		this._ua.destroyRTCSession(this);
+		this.ua.destroyRTCSession(this);
 	}
 
 	/**
@@ -2290,7 +2294,7 @@ module.exports = class RTCSession extends EventEmitter {
 				return false;
 			}
 
-			const session = new RTCSession(this._ua);
+			const session = new RTCSession(this.ua);
 
 			session.on('progress', ({ response }) => {
 				notifier.notify(response.status_code, response.reason_phrase);
@@ -2388,7 +2392,7 @@ module.exports = class RTCSession extends EventEmitter {
 				return false;
 			}
 
-			const session = new RTCSession(this._ua);
+			const session = new RTCSession(this.ua);
 
 			// Terminate the current session when the new one is confirmed.
 			session.on('confirmed', () => {
@@ -2419,7 +2423,7 @@ module.exports = class RTCSession extends EventEmitter {
 	 * Initial Request Sender
 	 */
 	_sendInitialRequest(mediaConstraints, rtcOfferConstraints, mediaStream) {
-		const request_sender = new RequestSender(this._ua, this._request, {
+		const request_sender = new RequestSender(this.ua, this._request, {
 			onRequestTimeout: () => {
 				this.onRequestTimeout();
 			},
@@ -3232,7 +3236,7 @@ module.exports = class RTCSession extends EventEmitter {
 	_newRTCSession(originator, request) {
 		logger.debug('newRTCSession()');
 
-		this._ua.newRTCSession(this, {
+		this.ua.newRTCSession(this, {
 			originator,
 			session: this,
 			request,
@@ -3374,4 +3378,6 @@ module.exports = class RTCSession extends EventEmitter {
 			video,
 		});
 	}
-};
+}
+
+module.exports = { RTCSession };

@@ -1,0 +1,195 @@
+import { EventEmitter } from 'events';
+
+import * as JsSIP_C from '../Constants';
+import type { Direction, Originator } from '../Constants';
+import type { DialogSendRequestOptions } from '../Dialog';
+import { InvalidStateError } from '../Exceptions';
+import type { IncomingRequest, IncomingResponse } from '../SIPMessage';
+import * as Utils from '../Utils';
+
+/**
+ * Reported when the INFO got a final response.
+ */
+export type InfoEvent = {
+	originator: Originator;
+	response: IncomingResponse;
+};
+
+/**
+ * The events an {@link Info} emits.
+ */
+export type InfoEventMap = {
+	succeeded: (event: InfoEvent) => void;
+	failed: (event: InfoEvent) => void;
+};
+
+/**
+ * Options accepted by `send()`.
+ */
+export type SendInfoOptions = {
+	/**
+	 * Whole `Name: value` header field lines to add to the INFO.
+	 */
+	extraHeaders?: string[] | null;
+};
+
+/**
+ * The `RTCSession` surface an info depends on.
+ *
+ * TODO: Replace with `import type { RTCSession } from '../RTCSession'` once
+ * `RTCSession` is ported to TypeScript.
+ */
+export interface InfoSession {
+	readonly status: number;
+	readonly C: {
+		STATUS_CONFIRMED: number;
+		STATUS_WAITING_FOR_ACK: number;
+	};
+
+	sendRequest(method: string, options?: DialogSendRequestOptions): void;
+	newInfo(data: {
+		originator: Originator;
+		info: Info;
+		request: IncomingRequest | undefined;
+	}): void;
+	onTransportError(): void;
+	onRequestTimeout(): void;
+	onDialogError(): void;
+}
+
+/**
+ * Sends and receives SIP INFO requests within a session, so application data
+ * carried along an established call.
+ */
+export class Info extends EventEmitter {
+	#session: InfoSession;
+	#direction: Direction | null;
+	#contentType?: string;
+	#body?: string;
+
+	/**
+	 * The received INFO request, only set on an incoming one.
+	 */
+	request?: IncomingRequest;
+
+	constructor(session: InfoSession) {
+		super();
+
+		this.#session = session;
+		this.#direction = null;
+	}
+
+	/**
+	 * Whether the INFO was sent or received.
+	 */
+	get direction(): Direction | null {
+		return this.#direction;
+	}
+
+	/**
+	 * Value of the Content-Type header field.
+	 */
+	get contentType(): string | undefined {
+		return this.#contentType;
+	}
+
+	/**
+	 * Body of the INFO.
+	 */
+	get body(): string | undefined {
+		return this.#body;
+	}
+
+	/**
+	 * Send an INFO request within the session.
+	 *
+	 * @throws
+	 * - `TypeError` if `contentType` is not given.
+	 * - {@link InvalidStateError} if the session is neither confirmed nor
+	 *   waiting for the ACK.
+	 */
+	send(
+		contentType: string,
+		body?: string,
+		options: SendInfoOptions = {}
+	): void {
+		this.#direction = 'outgoing';
+
+		if (contentType === undefined) {
+			throw new TypeError('Not enough arguments');
+		}
+
+		// Check RTCSession Status.
+		if (
+			this.#session.status !== this.#session.C.STATUS_CONFIRMED &&
+			this.#session.status !== this.#session.C.STATUS_WAITING_FOR_ACK
+		) {
+			throw new InvalidStateError(this.#session.status);
+		}
+
+		this.#contentType = contentType;
+		this.#body = body;
+
+		const extraHeaders = Utils.cloneArray(options.extraHeaders);
+
+		extraHeaders.push(`Content-Type: ${contentType}`);
+
+		this.#session.newInfo({
+			originator: 'local',
+			info: this,
+			request: this.request,
+		});
+
+		this.#session.sendRequest(JsSIP_C.INFO, {
+			extraHeaders,
+			eventHandlers: {
+				onSuccessResponse: response => {
+					this.emit('succeeded', {
+						originator: 'remote',
+						response,
+					});
+				},
+				onErrorResponse: response => {
+					this.emit('failed', {
+						originator: 'remote',
+						response,
+					});
+				},
+				onTransportError: () => {
+					this.#session.onTransportError();
+				},
+				onRequestTimeout: () => {
+					this.#session.onRequestTimeout();
+				},
+				onDialogError: () => {
+					this.#session.onDialogError();
+				},
+			},
+			body,
+		});
+	}
+
+	/**
+	 * Take over a received INFO request, answering it with a 200.
+	 *
+	 * @remarks
+	 * - Called by the `RTCSession`. The application must not call it.
+	 */
+	init_incoming(request: IncomingRequest): void {
+		this.#direction = 'incoming';
+		this.request = request;
+
+		request.reply(200);
+
+		this.#contentType = request.hasHeader('Content-Type')
+			? request.getHeader('Content-Type')!.toLowerCase()
+			: undefined;
+		this.#body = request.body;
+
+		this.#session.newInfo({
+			originator: 'remote',
+			info: this,
+			request,
+		});
+	}
+}

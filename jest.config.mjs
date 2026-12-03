@@ -3,7 +3,7 @@ const config = {
 	verbose: true,
 	preset: 'ts-jest',
 	testEnvironment: 'node',
-	testRegex: 'src/test/test-.*\\.ts',
+	testRegex: 'src/test/(.*/)?test-.*\\.ts',
 	transform: {
 		// NOTE: Since tsconfig.json has `isolatedModules: true`, ts-jest
 		// transpiles each file on its own without type checking it, so a TS error

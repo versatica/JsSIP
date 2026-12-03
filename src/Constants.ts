@@ -21,6 +21,19 @@ export const SIP = 'sip';
 export const SIPS = 'sips';
 
 /**
+ * Which side caused what an event reports.
+ *
+ * @remarks
+ * - `system` is the library itself, for instance when a request times out.
+ */
+export type Originator = 'local' | 'remote' | 'system';
+
+/**
+ * Whether a session or a message was received or sent.
+ */
+export type Direction = 'incoming' | 'outgoing';
+
+/**
  * Why a session, a registration or a message ended or failed.
  *
  * Reported in the `cause` field of the `failed` and `ended` events, together

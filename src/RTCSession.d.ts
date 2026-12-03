@@ -7,7 +7,7 @@ import {
 } from './SIPMessage';
 import NameAddrHeader = require('./NameAddrHeader');
 import URI = require('./URI');
-import { UA } from './UA';
+import { CallOptions, UA } from './UA';
 import { causes, DTMF_TRANSPORT } from './Constants';
 
 interface RTCPeerConnectionDeprecated extends RTCPeerConnection {
@@ -256,6 +256,34 @@ declare enum SessionStatus {
 export class RTCSession extends EventEmitter {
 	constructor(ua: UA);
 
+	/**
+	 * The UA the session belongs to, which `Dialog` reads out of its owner.
+	 *
+	 * @internal
+	 */
+	readonly ua: UA;
+
+	/**
+	 * Places the call. Called by `UA.call()`.
+	 *
+	 * @internal
+	 */
+	connect(target: string | URI, options?: CallOptions): void;
+
+	/**
+	 * Takes over an incoming INVITE. Called by `UA.receiveRequest()`.
+	 *
+	 * @internal
+	 */
+	init_incoming(request: IncomingRequest): void;
+
+	/**
+	 * Takes over an in-dialog request. Called by `Dialog` and by `UA`.
+	 *
+	 * @internal
+	 */
+	receiveRequest(request: IncomingRequest): void;
+
 	static get C(): typeof SessionStatus;
 
 	get C(): typeof SessionStatus;
@@ -265,7 +293,7 @@ export class RTCSession extends EventEmitter {
 	get id(): string;
 
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any
-	set data(_data: any);
+	set data(data: any);
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any
 	get data(): any;
 

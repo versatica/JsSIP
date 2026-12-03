@@ -773,14 +773,14 @@ export class InviteServerTransaction extends EventEmitter {
  *  _false_ new request
  */
 export function checkTransaction(
-	{ _transactions }: { _transactions: TransactionRegistry },
+	{ transactions }: { transactions: TransactionRegistry },
 	request: SIPMessage.IncomingRequest
 ): boolean | undefined {
 	// NOTE: `tr` is declared per case so that each one gets the matching
 	// transaction type.
 	switch (request.method) {
 		case JsSIP_C.INVITE: {
-			const tr = _transactions.ist[request.via_branch!];
+			const tr = transactions.ist[request.via_branch!];
 
 			if (tr) {
 				switch (tr.state) {
@@ -801,7 +801,7 @@ export function checkTransaction(
 			break;
 		}
 		case JsSIP_C.ACK: {
-			const tr = _transactions.ist[request.via_branch!];
+			const tr = transactions.ist[request.via_branch!];
 
 			// RFC 6026 7.1.
 			if (tr) {
@@ -823,7 +823,7 @@ export function checkTransaction(
 			break;
 		}
 		case JsSIP_C.CANCEL: {
-			const tr = _transactions.ist[request.via_branch!];
+			const tr = transactions.ist[request.via_branch!];
 
 			if (tr) {
 				request.reply_sl(200);
@@ -840,7 +840,7 @@ export function checkTransaction(
 		}
 		default: {
 			// Non-INVITE Server Transaction RFC 3261 17.2.2.
-			const tr = _transactions.nist[request.via_branch!];
+			const tr = transactions.nist[request.via_branch!];
 
 			if (tr) {
 				switch (tr.state) {
