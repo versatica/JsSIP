@@ -1,22 +1,12 @@
+import type { UA } from './UA';
 import * as JsSIP_C from './Constants';
 import { Logger } from './Logger';
 import { IncomingRequest, IncomingResponse } from './SIPMessage';
-import type { IncomingMessage, UALike } from './SIPMessage';
-import type { TransactionRegistry } from './Transactions';
+import type { IncomingMessage } from './SIPMessage';
 import type { Transport } from './Transport';
 import * as Utils from './Utils';
 
 const logger = new Logger('sanityCheck');
-
-/**
- * The `UA` surface the sanity checks depend on.
- *
- * TODO: Replace with `import type { UA } from './UA'` once `UA` is ported to
- * TypeScript.
- */
-export interface SanityCheckUA extends UALike {
-	readonly transactions: TransactionRegistry;
-}
 
 /**
  * A single check. Returns `false` to drop the message, `true` to let it
@@ -25,7 +15,7 @@ export interface SanityCheckUA extends UALike {
 type Check<M extends IncomingMessage> = (
 	message: M,
 	transport: Transport,
-	ua: SanityCheckUA
+	ua: UA
 ) => boolean;
 
 // Checks for requests and responses.
@@ -47,7 +37,7 @@ const responses: Check<IncomingResponse>[] = [
 
 export const sanityCheck = (
 	message: IncomingRequest | IncomingResponse,
-	ua: SanityCheckUA,
+	ua: UA,
 	transport: Transport
 ): boolean => {
 	for (const check of all) {
@@ -108,7 +98,7 @@ function rfc3261_8_2_2_1(
 function rfc3261_16_3_4(
 	message: IncomingRequest,
 	transport: Transport,
-	ua: SanityCheckUA
+	ua: UA
 ): boolean {
 	if (!message.to_tag) {
 		if (message.call_id?.substring(0, 5) === ua.configuration.jssip_id) {
@@ -140,7 +130,7 @@ function rfc3261_18_3_request(
 function rfc3261_8_2_2_2(
 	message: IncomingRequest,
 	transport: Transport,
-	ua: SanityCheckUA
+	ua: UA
 ): boolean {
 	const fromTag = message.from_tag;
 	const call_id = message.call_id;

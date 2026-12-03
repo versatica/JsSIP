@@ -1,3 +1,4 @@
+import type { UA } from './UA';
 import { EventEmitter } from 'events';
 
 import * as JsSIP_C from './Constants';
@@ -5,7 +6,6 @@ import type { Direction, Originator } from './Constants';
 import { NotSupportedError } from './Exceptions';
 import { Logger } from './Logger';
 import { RequestSender } from './RequestSender';
-import type { RequestSenderUA } from './RequestSender';
 import * as SIPMessage from './SIPMessage';
 import type { IncomingRequest, IncomingResponse } from './SIPMessage';
 import * as Utils from './Utils';
@@ -95,27 +95,6 @@ export type RejectOptions = {
 };
 
 /**
- * The `UA` surface an OPTIONS applicant depends on.
- *
- * TODO: Replace with `import type { UA } from './UA'` once `UA` is ported to
- * TypeScript.
- */
-export interface OptionsUA extends RequestSenderUA {
-	normalizeTarget(target: string | URI): URI | undefined;
-
-	newOptions(
-		options: Options,
-		data: {
-			originator: Originator;
-			message: Options;
-			request: SIPMessage.OutgoingRequest | IncomingRequest;
-		}
-	): void;
-
-	destroyOptions(options: Options): void;
-}
-
-/**
  * SIP OPTIONS capabilities querying.
  *
  * @example
@@ -129,7 +108,7 @@ export interface OptionsUA extends RequestSenderUA {
  * ```
  */
 export class Options extends EventEmitter<OptionsEventMap> {
-	#ua: OptionsUA;
+	#ua: UA;
 	#request: SIPMessage.OutgoingRequest | IncomingRequest | null;
 	#closed: boolean;
 	#direction: Direction | null;
@@ -143,7 +122,7 @@ export class Options extends EventEmitter<OptionsEventMap> {
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any
 	#data: any;
 
-	constructor(ua: OptionsUA) {
+	constructor(ua: UA) {
 		super();
 
 		this.#ua = ua;

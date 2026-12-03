@@ -1,3 +1,4 @@
+import type { UA } from './UA';
 import { EventEmitter } from 'events';
 
 import * as JsSIP_C from './Constants';
@@ -5,7 +6,6 @@ import type { Direction, Originator } from './Constants';
 import { NotSupportedError } from './Exceptions';
 import { Logger } from './Logger';
 import { RequestSender } from './RequestSender';
-import type { RequestSenderUA } from './RequestSender';
 import * as SIPMessage from './SIPMessage';
 import type {
 	IncomingRequest,
@@ -108,26 +108,6 @@ export type RejectOptions = {
 };
 
 /**
- * The `UA` surface a message depends on.
- *
- * TODO: Replace with `import type { UA } from './UA'` once `UA` is ported to
- * TypeScript.
- */
-export interface MessageUA extends RequestSenderUA {
-	normalizeTarget(target: string | URI): URI | undefined;
-
-	newMessage(
-		message: Message,
-		data: {
-			originator: Originator;
-			message: Message;
-			request: SIPMessage.OutgoingRequest | IncomingRequest;
-		}
-	): void;
-	destroyMessage(message: Message): void;
-}
-
-/**
  * Sends and receives SIP MESSAGE requests, so instant messages outside of a
  * session.
  *
@@ -142,7 +122,7 @@ export interface MessageUA extends RequestSenderUA {
  * ```
  */
 export class Message extends EventEmitter<MessageEventMap> {
-	#ua: MessageUA;
+	#ua: UA;
 	#request: SIPMessage.OutgoingRequest | IncomingRequest | null;
 	#closed: boolean;
 	#direction: Direction | null;
@@ -156,7 +136,7 @@ export class Message extends EventEmitter<MessageEventMap> {
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any
 	#data: any;
 
-	constructor(ua: MessageUA) {
+	constructor(ua: UA) {
 		super();
 
 		this.#ua = ua;

@@ -46,6 +46,7 @@ const config = {
 	intentionallyNotExported: [
 		// Ported but not documented yet.
 		'Transport',
+		'UA',
 		// Declared in the hand written `Grammar.d.ts`, which is excluded above.
 		'Grammar',
 		'ViaHeader',

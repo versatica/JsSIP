@@ -1,3 +1,4 @@
+import type { UA } from './UA';
 import { EventEmitter } from 'events';
 
 import * as JsSIP_C from './Constants';
@@ -64,27 +65,10 @@ export interface TransactionRegistry {
 	ist: Record<string, InviteServerTransaction>;
 }
 
-/**
- * The `UA` surface transactions depend on.
- *
- * TODO: Replace with `import type { UA } from './UA'` once `UA` is ported to
- * TypeScript. It is declared structurally (on top of the `UALike` that
- * `SIPMessage` already needs) so that this module does not depend on the
- * still JavaScript `UA` module.
- */
-export interface TransactionUA extends SIPMessage.UALike {
-	readonly configuration: SIPMessage.UALike['configuration'] & {
-		via_host: string;
-	};
-
-	newTransaction(transaction: Transaction): void;
-	destroyTransaction(transaction: Transaction): void;
-}
-
 export class NonInviteClientTransaction extends EventEmitter {
 	type: Type;
 	id: string;
-	ua: TransactionUA;
+	ua: UA;
 	transport: Transport;
 	request: SIPMessage.OutgoingRequest;
 	eventHandlers: ClientTransactionEventHandlers;
@@ -98,7 +82,7 @@ export class NonInviteClientTransaction extends EventEmitter {
 	K?: ReturnType<typeof setTimeout>;
 
 	constructor(
-		ua: TransactionUA,
+		ua: UA,
 		transport: Transport,
 		request: SIPMessage.OutgoingRequest,
 		eventHandlers: ClientTransactionEventHandlers
@@ -201,7 +185,7 @@ export class NonInviteClientTransaction extends EventEmitter {
 export class InviteClientTransaction extends EventEmitter {
 	type: Type;
 	id: string;
-	ua: TransactionUA;
+	ua: UA;
 	transport: Transport;
 	request: SIPMessage.OutgoingRequest;
 	eventHandlers: ClientTransactionEventHandlers;
@@ -216,7 +200,7 @@ export class InviteClientTransaction extends EventEmitter {
 	M?: ReturnType<typeof setTimeout>;
 
 	constructor(
-		ua: TransactionUA,
+		ua: UA,
 		transport: Transport,
 		request: SIPMessage.OutgoingRequest,
 		eventHandlers: ClientTransactionEventHandlers
@@ -409,7 +393,7 @@ export class AckClientTransaction extends EventEmitter {
 	eventHandlers: ClientTransactionEventHandlers;
 
 	constructor(
-		ua: TransactionUA,
+		ua: UA,
 		transport: Transport,
 		request: SIPMessage.OutgoingRequest,
 		eventHandlers: ClientTransactionEventHandlers
@@ -443,7 +427,7 @@ export class AckClientTransaction extends EventEmitter {
 export class NonInviteServerTransaction extends EventEmitter {
 	type: Type;
 	id: string;
-	ua: TransactionUA;
+	ua: UA;
 	transport: Transport;
 	request: SIPMessage.IncomingRequest;
 	last_response: string;
@@ -457,7 +441,7 @@ export class NonInviteServerTransaction extends EventEmitter {
 	J?: ReturnType<typeof setTimeout>;
 
 	constructor(
-		ua: TransactionUA,
+		ua: UA,
 		transport: Transport,
 		request: SIPMessage.IncomingRequest
 	) {
@@ -561,7 +545,7 @@ export class NonInviteServerTransaction extends EventEmitter {
 export class InviteServerTransaction extends EventEmitter {
 	type: Type;
 	id: string;
-	ua: TransactionUA;
+	ua: UA;
 	transport: Transport;
 	request: SIPMessage.IncomingRequest;
 	last_response: string;
@@ -578,7 +562,7 @@ export class InviteServerTransaction extends EventEmitter {
 	L?: ReturnType<typeof setTimeout>;
 
 	constructor(
-		ua: TransactionUA,
+		ua: UA,
 		transport: Transport,
 		request: SIPMessage.IncomingRequest
 	) {

@@ -1,3 +1,4 @@
+import type { UA } from './UA';
 import { Logger } from './Logger';
 import * as Grammar from './Grammar';
 import NameAddrHeader = require('./NameAddrHeader');
@@ -7,7 +8,6 @@ import {
 	IncomingMessageParams,
 	IncomingRequest,
 	IncomingResponse,
-	UALike,
 } from './SIPMessage';
 import type { IncomingHeaders } from './SIPMessage';
 
@@ -275,7 +275,7 @@ export class IncomingMessageBuilder {
 	 * missing.
 	 */
 	buildRequest(
-		ua: UALike,
+		ua: UA,
 		data: string,
 		method: string,
 		ruri: URI,

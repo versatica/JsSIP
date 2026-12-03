@@ -1,8 +1,11 @@
+import type { Notifier } from './Notifier';
+import type { RTCSession } from './RTCSession';
+import type { Subscriber } from './Subscriber';
+import type { UA } from './UA';
 import * as JsSIP_C from './Constants';
 import { DialogRequestSender } from './Dialog/RequestSender';
 import type { DialogRequestSenderEventHandlers } from './Dialog/RequestSender';
 import { Logger } from './Logger';
-import type { RequestSenderUA } from './RequestSender';
 import * as SIPMessage from './SIPMessage';
 import type { IncomingMessage, IncomingRequest } from './SIPMessage';
 import * as Transactions from './Transactions';
@@ -62,27 +65,14 @@ export type DialogId = {
 };
 
 /**
- * The `UA` surface a dialog depends on.
- *
- * TODO: Replace with `import type { UA } from './UA'` once `UA` is ported to
- * TypeScript.
- */
-export interface DialogUA extends RequestSenderUA {
-	newDialog(dialog: Dialog): void;
-	destroyDialog(dialog: Dialog): void;
-}
-
-/**
  * The dialog usage that owns the dialog and gets its in-dialog requests.
  *
- * TODO: Replace with a `RTCSession | Subscriber | Notifier` union once those
- * modules are ported to TypeScript.
+ * @remarks
+ * - The three of them expose `ua` publicly only so that the dialog can read
+ *   it back out of its owner, which the event based rework removes the need
+ *   for. See TODO.md.
  */
-export interface DialogOwner {
-	readonly ua: DialogUA;
-
-	receiveRequest(request: IncomingRequest): void;
-}
+export type DialogOwner = RTCSession | Subscriber | Notifier;
 
 /**
  * Options accepted by `sendRequest()`.
@@ -148,7 +138,7 @@ export class Dialog {
 	}
 
 	#owner: DialogOwner;
-	#ua: DialogUA;
+	#ua: UA;
 
 	#uac_pending_reply = false;
 	#uas_pending_reply = false;
@@ -231,7 +221,7 @@ export class Dialog {
 	/**
 	 * `Dialog/RequestSender` reads it.
 	 */
-	get ua(): DialogUA {
+	get ua(): UA {
 		return this.#ua;
 	}
 

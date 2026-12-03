@@ -1,16 +1,46 @@
 import './include/common';
 
-import { name, version } from '../JsSIP';
+import * as JsSIP from '../JsSIP';
 
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const pkg = require('../../package.json');
-
-describe('Properties', () => {
-	test('should have a name property', () => {
-		expect(name).toEqual(pkg.title);
+describe('the JsSIP module', () => {
+	/* NOTE: `name` and `version` are placeholders in the sources, which the
+	 * build writes the `package.json` values into. Only their presence can be
+	 * checked here; that the values arrive is checked by the build itself,
+	 * which fails when a placeholder reaches no built file.
+	 */
+	test('exposes everything an application reaches for', () => {
+		expect(Object.keys(JsSIP).sort()).toEqual([
+			'C',
+			'Exceptions',
+			'Grammar',
+			'NameAddrHeader',
+			'RTCSession',
+			'UA',
+			'URI',
+			'Utils',
+			'WebSocketInterface',
+			'debug',
+			'name',
+			'version',
+		]);
 	});
 
-	test('should have a version property', () => {
-		expect(version).toEqual(pkg.version);
+	test('the classes are constructible and the namespaces filled', () => {
+		expect(typeof JsSIP.UA).toBe('function');
+		expect(typeof JsSIP.RTCSession).toBe('function');
+		expect(typeof JsSIP.WebSocketInterface).toBe('function');
+
+		expect(new JsSIP.URI('sip', 'alice', 'example.com').toString()).toBe(
+			'sip:alice@example.com'
+		);
+
+		expect(JsSIP.C.causes.BUSY).toBe('Busy');
+		expect(typeof JsSIP.Grammar.parse).toBe('function');
+		expect(typeof JsSIP.Utils.newTag).toBe('function');
+		expect(typeof JsSIP.Exceptions.InvalidStateError).toBe('function');
+
+		// The `debug` factory itself, so that an application can turn the
+		// logging on.
+		expect(typeof JsSIP.debug.enable).toBe('function');
 	});
 });

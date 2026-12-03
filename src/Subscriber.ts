@@ -1,8 +1,9 @@
+import type { UA } from './UA';
 import { EventEmitter } from 'events';
 
 import * as JsSIP_C from './Constants';
 import { Dialog } from './Dialog';
-import type { DialogId, DialogOwner, DialogUA } from './Dialog';
+import type { DialogId } from './Dialog';
 import { InvalidStateError } from './Exceptions';
 import * as Grammar from './Grammar';
 import { Logger } from './Logger';
@@ -156,22 +157,6 @@ export type SubscriberOptions = {
 	extraHeaders?: string[] | null;
 };
 
-/**
- * The `UA` surface a subscriber depends on.
- *
- * TODO: Replace with `import type { UA } from './UA'` once `UA` is ported to
- * TypeScript.
- */
-export interface SubscriberUA extends DialogUA {
-	readonly contact: DialogUA['contact'] & {
-		toString(): string;
-	};
-
-	normalizeTarget(target: string | URI): URI | undefined;
-	newSubscriber(subscriber: Subscriber): void;
-	destroySubscriber(subscriber: Subscriber): void;
-}
-
 // A SUBSCRIBE held back until the dialog exists.
 type QueuedSubscribe = {
 	body: string | null;
@@ -187,10 +172,7 @@ type QueuedSubscribe = {
  * - Applications get one from `UA.subscribe()`, and nothing is sent until
  *   {@link Subscriber.subscribe} is called.
  */
-export class Subscriber
-	extends EventEmitter<SubscriberEventMap>
-	implements DialogOwner
-{
+export class Subscriber extends EventEmitter<SubscriberEventMap> {
 	/**
 	 * The constants above, reachable without the instance.
 	 */
@@ -203,7 +185,7 @@ export class Subscriber
 	 *
 	 * @internal
 	 */
-	readonly ua: SubscriberUA;
+	readonly ua: UA;
 
 	#target: URI;
 	#expires: number;
@@ -249,7 +231,7 @@ export class Subscriber
 	 *   is not a valid target.
 	 */
 	constructor(
-		ua: SubscriberUA,
+		ua: UA,
 		target: string | URI,
 		eventName: string,
 		accept: string,

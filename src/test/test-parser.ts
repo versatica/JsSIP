@@ -4,7 +4,6 @@ import * as consts from './include/consts';
 import { Grammar, NameAddrHeader, UA, URI, WebSocketInterface } from '../JsSIP';
 import * as Parser from '../Parser';
 import { expectDefined } from './include/expect';
-import type { UALike } from '../SIPMessage';
 
 describe('parser', () => {
 	test('parse URI', () => {
@@ -434,9 +433,7 @@ P-Preferred-Identity: "Cullen Jennings" <sip:fluffy@cisco.com>\r\n\r\n';
 			})
 		);
 
-		// A started UA does satisfy UALike, but no exported type says so: see the
-		// TODO on 'Configuration', which UA mutates after loading it.
-		const message = Parser.parseMessage(data, ua as unknown as UALike);
+		const message = Parser.parseMessage(data, ua);
 
 		if (!message) {
 			throw new Error('parseMessage() did not return a message');

@@ -1,7 +1,7 @@
+import type { UA } from './UA';
 import * as JsSIP_C from './Constants';
 import { Logger } from './Logger';
 import { RequestSender } from './RequestSender';
-import type { RequestSenderUA } from './RequestSender';
 import * as SIPMessage from './SIPMessage';
 import type { IncomingResponse } from './SIPMessage';
 import * as Utils from './Utils';
@@ -49,40 +49,13 @@ export type UnregisteredEvent = {
 };
 
 /**
- * The `UA` surface a registrator depends on.
- *
- * TODO: Replace with `import type { UA } from './UA'` once `UA` is ported to
- * TypeScript.
- */
-export interface RegistratorUA extends RequestSenderUA {
-	readonly configuration: RequestSenderUA['configuration'] & {
-		registrar_server: URI;
-		register_expires: number;
-		instance_id: string | null;
-		register_from_tag_trail: string | (() => string);
-	};
-	readonly contact: RequestSenderUA['contact'] & {
-		uri: URI;
-		toString(): string;
-	};
-
-	listeners(event: string): unknown[];
-	emit(event: string): boolean;
-
-	registered(data: RegisteredEvent): void;
-	registrationRefreshed(data: RegisteredEvent): void;
-	registrationFailed(data: UnregisteredEvent): void;
-	unregistered(data: UnregisteredEvent): void;
-}
-
-/**
  * Manages the UA registration procedures.
  *
  * @remarks
  * - Reachable through `ua.registrator`. Applications do not build one.
  */
 export class Registrator {
-	#ua: RegistratorUA;
+	#ua: UA;
 	#registrar: URI;
 	#expires: number;
 	#call_id: string;
@@ -99,7 +72,7 @@ export class Registrator {
 	// Forced to 1.
 	readonly #reg_id = 1;
 
-	constructor(ua: RegistratorUA) {
+	constructor(ua: UA) {
 		this.#ua = ua;
 
 		this.#registrar = ua.configuration.registrar_server;

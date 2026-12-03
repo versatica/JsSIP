@@ -1,8 +1,9 @@
+import type { UA } from './UA';
 import { EventEmitter } from 'events';
 
 import * as JsSIP_C from './Constants';
 import { Dialog } from './Dialog';
-import type { DialogId, DialogOwner, DialogUA } from './Dialog';
+import type { DialogId } from './Dialog';
 import { InvalidStateError } from './Exceptions';
 import { Logger } from './Logger';
 import type { IncomingRequest } from './SIPMessage';
@@ -114,18 +115,6 @@ export type NotifierOptions = {
 };
 
 /**
- * The `UA` surface a notifier depends on.
- *
- * TODO: Replace with `import type { UA } from './UA'` once `UA` is ported to
- * TypeScript.
- */
-export interface NotifierUA extends DialogUA {
-	readonly contact: DialogUA['contact'] & {
-		toString(): string;
-	};
-}
-
-/**
  * Accepts a subscription and reports the event the peer asked about, per
  * [RFC 6665](https://datatracker.ietf.org/doc/html/rfc6665).
  *
@@ -135,10 +124,7 @@ export interface NotifierUA extends DialogUA {
  * - Register the listeners first and call {@link Notifier.start} last, since
  *   `start()` reports the SUBSCRIBE that created the notifier.
  */
-export class Notifier
-	extends EventEmitter<NotifierEventMap>
-	implements DialogOwner
-{
+export class Notifier extends EventEmitter<NotifierEventMap> {
 	/**
 	 * Answer a SUBSCRIBE the UA cannot dispatch to an existing dialog,
 	 * invoking the callback when it is one a notifier could serve.
@@ -211,7 +197,7 @@ export class Notifier
 	 *
 	 * @internal
 	 */
-	readonly ua: NotifierUA;
+	readonly ua: UA;
 
 	#initial_subscribe: IncomingRequest;
 	#dialog: Dialog | null = null;
@@ -236,7 +222,7 @@ export class Notifier
 	 *   not pass {@link Notifier.checkSubscribe}.
 	 */
 	constructor(
-		ua: NotifierUA,
+		ua: UA,
 		subscribe: IncomingRequest,
 		contentType: string,
 		{ extraHeaders, allowEvents, pending, defaultExpires }: NotifierOptions = {}

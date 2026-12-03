@@ -1,5 +1,6 @@
+import type { UA } from '../UA';
 import * as JsSIP_C from '../Constants';
-import type { Dialog, DialogUA } from '../Dialog';
+import type { Dialog } from '../Dialog';
 import { RequestSender } from '../RequestSender';
 import type { IncomingResponse, OutgoingRequest } from '../SIPMessage';
 import * as Transactions from '../Transactions';
@@ -29,7 +30,7 @@ const DEFAULT_EVENT_HANDLERS: DialogRequestSenderEventHandlers = {
 
 export class DialogRequestSender {
 	#dialog: Dialog;
-	#ua: DialogUA;
+	#ua: UA;
 	#request: OutgoingRequest;
 	#eventHandlers: DialogRequestSenderEventHandlers;
 

@@ -1,3 +1,4 @@
+import type { UA } from './UA';
 import * as JsSIP_C from './Constants';
 import { DigestAuthentication } from './DigestAuthentication';
 import type { DigestChallenge } from './DigestAuthentication';
@@ -6,26 +7,6 @@ import type { IncomingResponse, OutgoingRequest } from './SIPMessage';
 import * as Transactions from './Transactions';
 
 const logger = new Logger('RequestSender');
-
-/**
- * The `UA` surface a request sender depends on.
- *
- * TODO: Replace with `import type { UA } from './UA'` once `UA` is ported to
- * TypeScript.
- */
-export interface RequestSenderUA extends Transactions.TransactionUA {
-	readonly C: { STATUS_USER_CLOSED: number };
-	readonly status: number;
-	readonly configuration: Transactions.TransactionUA['configuration'] & {
-		authorization_user: string | null;
-		password: string | null;
-		realm: string | null;
-		ha1: string | null;
-		authorization_jwt: string | null;
-	};
-
-	set(parameter: string, value: unknown): boolean;
-}
 
 /**
  * The callbacks a request sender reports to the applicant. Every one of them is
@@ -63,7 +44,7 @@ export class RequestSender {
 	 */
 	clientTransaction?: ClientTransaction;
 
-	#ua: RequestSenderUA;
+	#ua: UA;
 	#eventHandlers: RequestSenderEventHandlers;
 	#method: string;
 	#request: OutgoingRequest;
@@ -72,7 +53,7 @@ export class RequestSender {
 	#staled = false;
 
 	constructor(
-		ua: RequestSenderUA,
+		ua: UA,
 		request: OutgoingRequest,
 		eventHandlers: Partial<RequestSenderEventHandlers>
 	) {

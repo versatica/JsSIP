@@ -1096,8 +1096,11 @@ export class UA extends EventEmitter<UAEventMap> {
 								replaces.from_tag,
 								replaces.to_tag
 							);
-							if (dialog) {
-								session = dialog.owner as RTCSession;
+							// Only a call can be replaced. A Replaces naming the
+							// dialog of a subscription is answered as the one it
+							// asks for not existing.
+							if (dialog?.owner instanceof RTCSession) {
+								session = dialog.owner;
 								if (!session.isEnded()) {
 									session.receiveRequest(request);
 								} else {

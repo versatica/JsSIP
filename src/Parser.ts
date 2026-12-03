@@ -1,7 +1,8 @@
+import type { UA } from './UA';
 import { Logger } from './Logger';
 import * as Grammar from './Grammar';
 import { IncomingMessageBuilder } from './IncomingMessageBuilder';
-import type { IncomingRequest, IncomingResponse, UALike } from './SIPMessage';
+import type { IncomingRequest, IncomingResponse } from './SIPMessage';
 
 const logger = new Logger('Parser');
 
@@ -10,7 +11,7 @@ const logger = new Logger('Parser');
  */
 export const parseMessage = (
 	data: string,
-	ua: UALike
+	ua: UA
 ): IncomingRequest | IncomingResponse | undefined => {
 	let bodyStart: number;
 	let headerEnd = data.indexOf('\r\n');

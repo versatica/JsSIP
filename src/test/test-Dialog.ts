@@ -7,11 +7,11 @@ import TestSocket from './include/TestSocket';
 import { startUA, stopUA } from './include/ua';
 
 import { Dialog, DialogError, DialogErrorReason } from '../Dialog';
-import type { DialogOwner, DialogUA } from '../Dialog';
+import type { DialogOwner } from '../Dialog';
 import { UA, WebSocketInterface } from '../JsSIP';
 import type { Notifier } from '../Notifier';
 import * as Parser from '../Parser';
-import type { IncomingMessage, UALike } from '../SIPMessage';
+import type { IncomingMessage } from '../SIPMessage';
 
 const AOR = 'sip:alice@example.com';
 const REMOTE = '<sip:bob@example.com>';
@@ -22,15 +22,15 @@ describe('Dialog.Create()', () => {
 	// that `Create()` registers them with.
 	const dialogs: Dialog[] = [];
 
-	// `satisfies` rather than a cast over the whole object, so that the
-	// members `DialogOwner` names stay checked. Only the breadth of `DialogUA`
-	// is stubbed out.
+	// `DialogOwner` is the union of the three real usages, so a stand-in has
+	// to be cast. It carries only what `Create()` reads of its owner, which
+	// is the UA to register the new dialog with. That the usages really do
+	// provide it is checked where each of them calls `Create()`.
 	const owner = {
 		ua: {
 			newDialog: (dialog: Dialog) => dialogs.push(dialog),
-		} as unknown as DialogUA,
-		receiveRequest: () => {},
-	} satisfies DialogOwner;
+		},
+	} as unknown as DialogOwner;
 
 	let ua: UA;
 
@@ -55,9 +55,7 @@ describe('Dialog.Create()', () => {
 			extraHeaders: ['Event: weather', 'Expires: 3600', ...fields],
 		});
 
-		// A started UA does satisfy UALike, but no exported type says so: see
-		// the TODO on 'Configuration', which UA mutates after loading it.
-		const message = Parser.parseMessage(data, ua as unknown as UALike);
+		const message = Parser.parseMessage(data, ua);
 
 		if (!message) {
 			throw new Error('parseMessage() did not return a message');

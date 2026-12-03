@@ -216,6 +216,66 @@ function buildTypescript() {
 	// Copy manual .d.ts files to lib/ until code is moved to TS and declaration files
 	// are automatically created.
 	executeCmd("cpx 'src/**/**.d.ts' lib/");
+
+	replacePlaceholders();
+}
+
+/**
+ * Writes what `package.json` holds into the built output, in place of the
+ * placeholders `src/JsSIP.ts` declares. This is what keeps the library from
+ * having to read the manifest at run time, which neither an ES module nor a
+ * bundle can do as easily as CommonJS can.
+ */
+function replacePlaceholders() {
+	logInfo('replacePlaceholders()');
+
+	const values = {
+		__JSSIP_NAME__: pkg.title,
+		__JSSIP_VERSION__: pkg.version,
+	};
+
+	const replaced = new Set();
+
+	const files = fs.readdirSync('lib', {
+		withFileTypes: true,
+		recursive: true,
+	});
+
+	for (const file of files) {
+		if (!file.isFile()) {
+			continue;
+		}
+
+		// NOTE: dirent.parentPath is only available in Node >= 20.
+		const filePath = path.join(file.parentPath ?? 'lib', file.name);
+		const text = fs.readFileSync(filePath, { encoding: 'utf8' });
+
+		let result = text;
+
+		for (const [placeholder, value] of Object.entries(values)) {
+			if (result.includes(placeholder)) {
+				replaced.add(placeholder);
+				result = result.split(placeholder).join(value);
+			}
+		}
+
+		if (result !== text) {
+			fs.writeFileSync(filePath, result, { encoding: 'utf8' });
+		}
+	}
+
+	// A placeholder nothing carries means it was renamed in the sources, and
+	// the built library would ship the literal text in place of the value.
+	for (const placeholder of Object.keys(values)) {
+		if (!replaced.has(placeholder)) {
+			// eslint-disable-next-line no-console
+			console.error(
+				`npm-scripts.mjs [ERROR] replacePlaceholders() | no built file carries ${placeholder}`
+			);
+
+			process.exit(1);
+		}
+	}
 }
 
 function deleteLib() {

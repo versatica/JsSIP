@@ -1,3 +1,4 @@
+import type { UA } from './UA';
 import type { EventEmitter } from 'events';
 
 import * as JsSIP_C from './Constants';
@@ -174,44 +175,13 @@ export interface ServerTransactionLike extends EventEmitter {
 }
 
 /**
- * The `UA` surface SIP messages depend on.
- *
- * TODO: Replace with `import type { UA } from './UA'` once `UA` is ported to
- * TypeScript. Note that `UA.d.ts` currently declares neither `configuration`
- * nor `transport`, even though `UA` exposes both as public getters, so that
- * gap must be closed first.
- *
- * TODO: The `configuration` shape below is `Config.Configuration` plus the
- * `jssip_id` that `UA` adds, so it can only be replaced once `UA` is ported.
- * Note it is not the `UAConfiguration` input type declared in `UA.d.ts`.
- *
- * @internal
- */
-export interface UALike {
-	readonly configuration: {
-		uri: URI;
-		display_name?: string | null;
-		jssip_id: string;
-		session_timers?: boolean;
-		use_preloaded_route?: boolean;
-		user_agent?: string | null;
-		extra_headers?: string[] | null;
-	};
-	readonly contact: {
-		pub_gruu?: string | null;
-		temp_gruu?: string | null;
-	};
-	readonly transport: Transport;
-}
-
-/**
  * Holds a SIP request to be sent.
  */
 export class OutgoingRequest {
 	/**
 	 * The UA that sends the request.
 	 */
-	ua: UALike;
+	ua: UA;
 	/**
 	 * Header fields set by the library, indexed by their capitalized name. A
 	 * header field may appear several times, hence the array.
@@ -280,7 +250,7 @@ export class OutgoingRequest {
 	constructor(
 		method: string,
 		ruri: URI,
-		ua: UALike,
+		ua: UA,
 		params?: OutgoingRequestParams | null,
 		extraHeaders?: string[] | null,
 		body?: string
@@ -591,7 +561,7 @@ export class InitialOutgoingInviteRequest extends OutgoingRequest {
 
 	constructor(
 		ruri: URI,
-		ua: UALike,
+		ua: UA,
 		params?: OutgoingRequestParams | null,
 		extraHeaders?: string[] | null,
 		body?: string
@@ -728,7 +698,7 @@ export type IncomingRequestParams = IncomingMessageParams & {
 	/**
 	 * The UA that received the request.
 	 */
-	ua: UALike;
+	ua: UA;
 	/**
 	 * Request-URI, so the address the request was sent to.
 	 */
@@ -1107,7 +1077,7 @@ export class IncomingRequest extends IncomingMessage {
 	/**
 	 * The UA that received the request.
 	 */
-	ua: UALike;
+	ua: UA;
 	/**
 	 * Request URI of the SIP message.
 	 */

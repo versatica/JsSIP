@@ -4,11 +4,7 @@ import * as sdp_transform from 'sdp-transform';
 import * as JsSIP_C from './Constants';
 import type { Direction, Originator } from './Constants';
 import { Dialog, Status as DialogStatus } from './Dialog';
-import type {
-	DialogOwner,
-	DialogSendRequestOptions,
-	DialogType,
-} from './Dialog';
+import type { DialogSendRequestOptions, DialogType } from './Dialog';
 import * as Exceptions from './Exceptions';
 import { Logger } from './Logger';
 import { RequestSender } from './RequestSender';
@@ -414,10 +410,7 @@ export type RTCSessionEventHandlers = {
 	[K in keyof RTCSessionEventMap]: (...args: RTCSessionEventMap[K]) => void;
 };
 
-export class RTCSession
-	extends EventEmitter<RTCSessionEventMap>
-	implements DialogOwner
-{
+export class RTCSession extends EventEmitter<RTCSessionEventMap> {
 	/**
 	 * The constants above, reachable without the instance.
 	 */
