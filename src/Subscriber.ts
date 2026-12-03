@@ -203,7 +203,7 @@ export class Subscriber
 	 *
 	 * @internal
 	 */
-	readonly _ua: SubscriberUA;
+	readonly ua: SubscriberUA;
 
 	#target: URI;
 	#expires: number;
@@ -287,9 +287,9 @@ export class Subscriber
 			throw new TypeError('Missing Event header field');
 		}
 
-		this._ua = ua;
+		this.ua = ua;
 
-		const normalized = this._ua.normalizeTarget(target);
+		const normalized = this.ua.normalizeTarget(target);
 
 		if (!normalized) {
 			throw new TypeError(`Invalid target: ${target.toString()}`);
@@ -310,7 +310,7 @@ export class Subscriber
 		this.#params = Utils.cloneObject(params);
 
 		if (!this.#params.from_uri) {
-			this.#params.from_uri = this._ua.configuration.uri;
+			this.#params.from_uri = this.ua.configuration.uri;
 		}
 
 		this.#params.from_tag = Utils.newTag();
@@ -339,7 +339,7 @@ export class Subscriber
 		]);
 
 		if (!this.#headers.find(header => header.startsWith('Contact'))) {
-			const contact = `Contact: ${this._ua.contact.toString()}`;
+			const contact = `Contact: ${this.ua.contact.toString()}`;
 
 			this.#headers.push(contact);
 		}
@@ -381,8 +381,8 @@ export class Subscriber
 	/**
 	 * Replaces whatever was kept along with the subscriber.
 	 */
-	set data(_data: unknown) {
-		this.#data = _data;
+	set data(data: unknown) {
+		this.#data = data;
 	}
 
 	/**
@@ -415,7 +415,7 @@ export class Subscriber
 	 */
 	matchEarlyNotify(
 		call_id: string | undefined,
-		to_tag: string | undefined
+		to_tag: string | null | undefined
 	): boolean {
 		return (
 			this.#dialog === null &&
@@ -668,7 +668,7 @@ export class Subscriber
 			this.#dialog = null;
 		}
 
-		this._ua.destroySubscriber(this);
+		this.ua.destroySubscriber(this);
 
 		logger.debug(`emit "terminated" code=${terminationCode}`);
 
@@ -687,12 +687,12 @@ export class Subscriber
 
 		this.#state = State.WAITING_NOTIFY;
 
-		this._ua.newSubscriber(this);
+		this.ua.newSubscriber(this);
 
 		const request = new SIPMessage.OutgoingRequest(
 			JsSIP_C.SUBSCRIBE,
 			this.#target,
-			this._ua,
+			this.ua,
 			this.#params,
 			headers,
 			// A request carries no body either way, but the field is typed as
@@ -702,7 +702,7 @@ export class Subscriber
 
 		this.#initial_cseq = request.cseq;
 
-		const request_sender = new RequestSender(this._ua, request, {
+		const request_sender = new RequestSender(this.ua, request, {
 			onRequestTimeout: () => {
 				this.onRequestTimeout();
 			},
@@ -821,7 +821,7 @@ export class Subscriber
 			// (RFC 6665 4.1.2.3).
 			if (this.#terminated) {
 				// A stopped UA drops every incoming request, the final NOTIFY too.
-				if (this._ua.status === this._ua.C.STATUS_USER_CLOSED) {
+				if (this.ua.status === this.ua.C.STATUS_USER_CLOSED) {
 					this.#terminateDialog(
 						TerminationCode.UA_STOPPED,
 						undefined,

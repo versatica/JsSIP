@@ -13,7 +13,6 @@ import { startUA, stopUA } from './include/ua';
 import { causes } from '../Constants';
 import { NotSupportedError } from '../Exceptions';
 import type { Message, MessageFailedEvent } from '../Message';
-import type { IncomingMessageEvent } from '../UA';
 import { UA } from '../JsSIP';
 
 const AOR = 'sip:alice@example.com';
@@ -143,7 +142,7 @@ async function receiveMessage(
 	 * anything it throws would escape into a timer instead of reaching the
 	 * test. Catch it here and report it back.
 	 */
-	ua.on('newMessage', ({ message, request }: IncomingMessageEvent) => {
+	ua.on('newMessage', ({ message, request }) => {
 		seen = request.body;
 
 		try {

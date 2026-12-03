@@ -55,7 +55,7 @@ function sendRefer(options: {
 
 	const session: ReferSubscriberSession = {
 		contact: CONTACT,
-		_ua: { configuration: { uri: LOCAL_AOR } },
+		ua: { configuration: { uri: LOCAL_AOR } },
 		sendRequest(_method, sent = {}) {
 			extraHeaders = sent.extraHeaders ?? [];
 
@@ -80,7 +80,7 @@ function referOutcome(
 
 	const session: ReferSubscriberSession = {
 		contact: CONTACT,
-		_ua: { configuration: { uri: LOCAL_AOR } },
+		ua: { configuration: { uri: LOCAL_AOR } },
 		sendRequest(_method, sent = {}) {
 			handlers = sent.eventHandlers ?? {};
 

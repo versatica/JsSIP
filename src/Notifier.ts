@@ -211,7 +211,7 @@ export class Notifier
 	 *
 	 * @internal
 	 */
-	readonly _ua: NotifierUA;
+	readonly ua: NotifierUA;
 
 	#initial_subscribe: IncomingRequest;
 	#dialog: Dialog | null = null;
@@ -253,7 +253,7 @@ export class Notifier
 
 		const eventName = subscribe.getHeader('event');
 
-		this._ua = ua;
+		this.ua = ua;
 		this.#initial_subscribe = subscribe;
 		this.#defaultExpires = defaultExpires || C.DEFAULT_EXPIRES_SEC;
 
@@ -270,7 +270,7 @@ export class Notifier
 		if (contact) {
 			this.#contact = contact;
 		} else {
-			this.#contact = `Contact: ${this._ua.contact.toString()}`;
+			this.#contact = `Contact: ${this.ua.contact.toString()}`;
 
 			this.#headers.push(this.#contact);
 		}
@@ -314,8 +314,8 @@ export class Notifier
 	/**
 	 * Replaces whatever was kept along with the notifier.
 	 */
-	set data(_data: unknown) {
-		this.#data = _data;
+	set data(data: unknown) {
+		this.#data = data;
 	}
 
 	/**

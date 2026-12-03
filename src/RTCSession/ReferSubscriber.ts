@@ -114,8 +114,7 @@ export type SendReferOptions = {
  */
 export interface ReferSubscriberSession {
 	readonly contact: string;
-	// The session exposes no accessor for the UA it belongs to.
-	readonly _ua: {
+	readonly ua: {
 		readonly configuration: { uri: URI };
 	};
 
@@ -229,7 +228,7 @@ export class ReferSubscriber extends EventEmitter {
 				header.toLowerCase().startsWith('referred-by:')
 			)
 		) {
-			const uri = this.#session._ua.configuration.uri;
+			const uri = this.#session.ua.configuration.uri;
 
 			const referredBy = `Referred-By: <${uri.scheme}:${uri.user}@${uri.host}>`;
 
@@ -256,8 +255,8 @@ export class ReferSubscriber extends EventEmitter {
 				onDialogError: () => {
 					this.#requestFailed(null, JsSIP_C.causes.DIALOG_ERROR);
 				},
-				onAuthenticated: _request => {
-					this.#id = _request.cseq;
+				onAuthenticated: authenticated_request => {
+					this.#id = authenticated_request.cseq;
 					this.emit('authenticated');
 				},
 			},

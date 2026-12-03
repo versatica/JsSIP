@@ -15,7 +15,7 @@ const logger = new Logger('sanityCheck');
  * TypeScript.
  */
 export interface SanityCheckUA extends UALike {
-	readonly _transactions: TransactionRegistry;
+	readonly transactions: TransactionRegistry;
 }
 
 /**
@@ -159,12 +159,12 @@ function rfc3261_8_2_2_2(
 		// TODO: A Via with no `branch` parameter keys on the literal string
 		// 'undefined', so two such requests look like retransmissions of each
 		// other. Kept as is to preserve behaviour.
-		if (ua._transactions.ist[String(message.via_branch)]) {
+		if (ua.transactions.ist[String(message.via_branch)]) {
 			return false;
 		}
 		// Otherwise check whether it is a merged request.
 		else {
-			for (const tr of Object.values(ua._transactions.ist)) {
+			for (const tr of Object.values(ua.transactions.ist)) {
 				if (
 					tr.request.from_tag === fromTag &&
 					tr.request.call_id === call_id &&
@@ -183,13 +183,13 @@ function rfc3261_8_2_2_2(
 	// If the branch matches the key of any NIST then assume it is a retransmission
 	// and ignore the request.
 	// TODO: we should reply the last response.
-	else if (ua._transactions.nist[String(message.via_branch)]) {
+	else if (ua.transactions.nist[String(message.via_branch)]) {
 		return false;
 	}
 
 	// Otherwise check whether it is a merged request.
 	else {
-		for (const tr of Object.values(ua._transactions.nist)) {
+		for (const tr of Object.values(ua.transactions.nist)) {
 			if (
 				tr.request.from_tag === fromTag &&
 				tr.request.call_id === call_id &&

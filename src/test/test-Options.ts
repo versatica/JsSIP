@@ -6,7 +6,6 @@ import TestSocket from './include/TestSocket';
 import { startUA, stopUA } from './include/ua';
 
 import { UA } from '../JsSIP';
-import type { IncomingOptionsEvent } from '../UA';
 
 const AOR = 'sip:alice@example.com';
 const REMOTE = 'sip:bob@example.com';
@@ -33,9 +32,7 @@ class OptionsSocket extends TestSocket {
  * NOTE: Reaches into the UA because there is no public way to observe them.
  */
 function applicants(ua: UA): unknown[] {
-	return Object.values(
-		(ua as unknown as { _applicants: Record<string, unknown> })._applicants
-	);
+	return [...ua.applicants];
 }
 
 describe('UA.destroyOptions()', () => {
@@ -92,7 +89,7 @@ describe('UA.destroyOptions()', () => {
 
 		// Without a 'newOptions' listener the UA answers the request itself and
 		// never builds an Options, so there would be nothing to destroy.
-		ua.on('newOptions', ({ message }: IncomingOptionsEvent) => {
+		ua.on('newOptions', ({ message }) => {
 			// The OPTIONS is being handled, so the UA is holding its applicant.
 			held = applicants(ua);
 

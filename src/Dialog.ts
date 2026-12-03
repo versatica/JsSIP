@@ -79,7 +79,7 @@ export interface DialogUA extends RequestSenderUA {
  * modules are ported to TypeScript.
  */
 export interface DialogOwner {
-	readonly _ua: DialogUA;
+	readonly ua: DialogUA;
 
 	receiveRequest(request: IncomingRequest): void;
 }
@@ -184,7 +184,7 @@ export class Dialog {
 		id: DialogId
 	) {
 		this.#owner = owner;
-		this.#ua = owner._ua;
+		this.#ua = owner.ua;
 		this.#id = id;
 
 		if (message instanceof SIPMessage.IncomingResponse) {
@@ -294,7 +294,7 @@ export class Dialog {
 		const onAuthenticated = eventHandlers.onAuthenticated || (() => {});
 
 		// Increase the local CSeq on authentication.
-		eventHandlers.onAuthenticated = _request => {
+		eventHandlers.onAuthenticated = authenticated_request => {
 			// NOTE: `#createRequest()` above made sure there is a local sequence
 			// number.
 			this.#local_seqnum = (this.#local_seqnum ?? 0) + 1;
@@ -304,7 +304,7 @@ export class Dialog {
 				this.#outgoing_ack_seqnum = this.#local_seqnum;
 			}
 
-			onAuthenticated(_request);
+			onAuthenticated(authenticated_request);
 		};
 
 		const request_sender = new DialogRequestSender(

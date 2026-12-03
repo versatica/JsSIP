@@ -7,7 +7,7 @@ import TestSocket from './include/TestSocket';
 import { startUA, stopUA } from './include/ua';
 
 import { Dialog, DialogError, DialogErrorReason } from '../Dialog';
-import type { DialogOwner } from '../Dialog';
+import type { DialogOwner, DialogUA } from '../Dialog';
 import { UA, WebSocketInterface } from '../JsSIP';
 import type { Notifier } from '../Notifier';
 import * as Parser from '../Parser';
@@ -22,12 +22,15 @@ describe('Dialog.Create()', () => {
 	// that `Create()` registers them with.
 	const dialogs: Dialog[] = [];
 
+	// `satisfies` rather than a cast over the whole object, so that the
+	// members `DialogOwner` names stay checked. Only the breadth of `DialogUA`
+	// is stubbed out.
 	const owner = {
-		_ua: {
+		ua: {
 			newDialog: (dialog: Dialog) => dialogs.push(dialog),
-		},
+		} as unknown as DialogUA,
 		receiveRequest: () => {},
-	} as unknown as DialogOwner;
+	} satisfies DialogOwner;
 
 	let ua: UA;
 
