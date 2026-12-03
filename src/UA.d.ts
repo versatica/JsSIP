@@ -17,7 +17,7 @@ import { Message, SendMessageOptions } from './Message';
 import { Options, SendOptionsOptions } from './Options';
 import { Registrator } from './Registrator';
 import { Notifier, NotifierOptions } from './Notifier';
-import { Subscriber } from './Subscriber';
+import { Subscriber, SubscriberOptions } from './Subscriber';
 import URI = require('./URI');
 import { causes } from './Constants';
 import { Configuration } from './Configuration';
@@ -212,15 +212,7 @@ export interface SubscriberParams {
 	to_display_name?: string;
 }
 
-export interface SubscriberOptions {
-	expires?: number;
-	contentType?: string;
-	allowEvents?: string;
-	params?: SubscriberParams;
-	extraHeaders?: string[];
-}
-
-export { NotifierOptions };
+export { NotifierOptions, SubscriberOptions };
 
 declare enum UAStatus {
 	// UA status codes.
