@@ -16,7 +16,7 @@ import {
 import { Message, SendMessageOptions } from './Message';
 import { Options, SendOptionsOptions } from './Options';
 import { Registrator } from './Registrator';
-import { Notifier } from './Notifier';
+import { Notifier, NotifierOptions } from './Notifier';
 import { Subscriber } from './Subscriber';
 import URI = require('./URI');
 import { causes } from './Constants';
@@ -220,11 +220,7 @@ export interface SubscriberOptions {
 	extraHeaders?: string[];
 }
 
-export interface NotifierOptions {
-	allowEvents?: string;
-	extraHeaders?: string[];
-	pending?: boolean;
-}
+export { NotifierOptions };
 
 declare enum UAStatus {
 	// UA status codes.
