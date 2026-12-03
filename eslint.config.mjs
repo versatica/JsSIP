@@ -1,3 +1,4 @@
+import { builtinModules } from 'node:module';
 import eslint from '@eslint/js';
 import tsEslint from 'typescript-eslint';
 import jestEslint from 'eslint-plugin-jest';
@@ -135,6 +136,10 @@ const config = tsEslint.config(
 			],
 			'@typescript-eslint/prefer-function-type': 0,
 			'@typescript-eslint/dot-notation': 0,
+			// `import X = require('./X')` is the only way to consume a module that
+			// uses `export =` while `esModuleInterop` is disabled. Bare `require()`
+			// calls remain forbidden.
+			'@typescript-eslint/no-require-imports': [2, { allowAsImport: true }],
 			'@typescript-eslint/no-unused-vars': [
 				2,
 				{
@@ -164,6 +169,43 @@ const config = tsEslint.config(
 			'@typescript-eslint/restrict-template-expressions': 0,
 			'@typescript-eslint/unbound-method': 0,
 			'@typescript-eslint/no-redundant-type-constituents': 0,
+		},
+	},
+	{
+		name: '.ts library files',
+		files: ['src/**/*.ts'],
+		ignores: ['src/test/**/*.ts'],
+		rules: {
+			// NOTE: The library must also work in the browser, so Node.js and Jest
+			// globals and Node.js modules are disallowed (except in tests).
+			'no-restricted-globals': [
+				2,
+				'Buffer',
+				'process',
+				'global',
+				'module',
+				'exports',
+				'__dirname',
+				'__filename',
+				'setImmediate',
+				'clearImmediate',
+				'describe',
+				'test',
+				'it',
+				'expect',
+				'beforeEach',
+				'afterEach',
+				'beforeAll',
+				'afterAll',
+				'jest',
+			],
+			'no-restricted-imports': [
+				2,
+				{
+					paths: builtinModules.filter(name => name !== 'events'),
+					patterns: [{ group: ['node:*'] }],
+				},
+			],
 		},
 	},
 	{

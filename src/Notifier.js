@@ -1,9 +1,9 @@
 const EventEmitter = require('events').EventEmitter;
 const Exceptions = require('./Exceptions');
-const Logger = require('./Logger');
+const { Logger } = require('./Logger');
 const JsSIP_C = require('./Constants');
 const Utils = require('./Utils');
-const Dialog = require('./Dialog');
+const { Dialog } = require('./Dialog');
 
 const logger = new Logger('Notifier');
 
@@ -186,7 +186,14 @@ module.exports = class Notifier extends EventEmitter {
 
 		// Create dialog for normal and fetch-subscribe.
 		if (!this._dialog) {
-			this._dialog = new Dialog(this, request, 'UAS');
+			try {
+				this._dialog = Dialog.Create(this, request, 'UAS');
+			} catch {
+				// The SUBSCRIBE cannot establish a dialog.
+				request.reply(400);
+
+				return;
+			}
 		}
 
 		request.reply(200, null, [`Expires: ${this._expires}`, `${this._contact}`]);
@@ -224,8 +231,9 @@ module.exports = class Notifier extends EventEmitter {
 
 		this.receiveRequest(this._initial_subscribe);
 
-		// A fetch (Expires: 0) is already over.
-		if (this._state !== C.STATE_TERMINATED) {
+		// receiveRequest() leaves no dialog when the SUBSCRIBE is a fetch
+		// (Expires: 0), already over, or when it could not establish one.
+		if (this._dialog) {
 			this._ua.newNotifier(this);
 		}
 	}

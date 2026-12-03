@@ -1,8 +1,6 @@
 import './include/common';
 
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const JsSIP = require('../JsSIP.js');
-const { URI, NameAddrHeader } = JsSIP;
+import { NameAddrHeader, URI } from '../JsSIP';
 
 describe('NameAddrHeader', () => {
 	test('new NameAddrHeader', () => {
@@ -12,7 +10,7 @@ describe('NameAddrHeader', () => {
 		expect(name.display_name).toBe('Alice æßð');
 		expect(name.toString()).toBe('"Alice æßð" <sip:alice@jssip.net>');
 
-		name.display_name = null;
+		name.display_name = undefined;
 		expect(name.toString()).toBe('<sip:alice@jssip.net>');
 
 		name.display_name = 0;

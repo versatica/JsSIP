@@ -1,5 +1,5 @@
 const EventEmitter = require('events').EventEmitter;
-const Logger = require('../Logger');
+const { Logger } = require('../Logger');
 const JsSIP_C = require('../Constants');
 const Grammar = require('../Grammar');
 const Utils = require('../Utils');
@@ -35,9 +35,19 @@ module.exports = class ReferSubscriber extends EventEmitter {
 		let replaces = null;
 
 		if (options.replaces) {
-			replaces = options.replaces._request.call_id;
-			replaces += `;to-tag=${options.replaces._to_tag}`;
-			replaces += `;from-tag=${options.replaces._from_tag}`;
+			const dialog = options.replaces._dialog;
+
+			// RFC 3891 section 3: to-tag is the remote tag and from-tag the local
+			// tag of the dialog to replace, whoever sent the initial INVITE.
+			if (dialog) {
+				replaces = dialog.id.call_id;
+				replaces += `;to-tag=${dialog.id.remote_tag}`;
+				replaces += `;from-tag=${dialog.id.local_tag}`;
+			} else {
+				replaces = options.replaces._request.call_id;
+				replaces += `;to-tag=${options.replaces._to_tag}`;
+				replaces += `;from-tag=${options.replaces._from_tag}`;
+			}
 
 			replaces = encodeURIComponent(replaces);
 		}
@@ -53,7 +63,7 @@ module.exports = class ReferSubscriber extends EventEmitter {
 				header.toLowerCase().startsWith('referred-by:')
 			)
 		) {
-			const referredBy = `Referred-By: <${this._session._ua._configuration.uri._scheme}:${this._session._ua._configuration.uri._user}@${this._session._ua._configuration.uri._host}>`;
+			const referredBy = `Referred-By: <${this._session._ua._configuration.uri.scheme}:${this._session._ua._configuration.uri.user}@${this._session._ua._configuration.uri.host}>`;
 
 			extraHeaders.push(referredBy);
 		}

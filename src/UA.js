@@ -1,7 +1,7 @@
 /* eslint-disable no-invalid-this */
 
 const EventEmitter = require('events').EventEmitter;
-const Logger = require('./Logger');
+const { Logger } = require('./Logger');
 const JsSIP_C = require('./Constants');
 const Registrator = require('./Registrator');
 const RTCSession = require('./RTCSession');
@@ -10,16 +10,23 @@ const Notifier = require('./Notifier');
 const Message = require('./Message');
 const Options = require('./Options');
 const Transactions = require('./Transactions');
-const Transport = require('./Transport');
+const { Transport } = require('./Transport');
 const Utils = require('./Utils');
 const Exceptions = require('./Exceptions');
 const URI = require('./URI');
 const Parser = require('./Parser');
 const SIPMessage = require('./SIPMessage');
-const sanityCheck = require('./sanityCheck');
-const config = require('./Config');
+const { sanityCheck } = require('./sanityCheck');
+const config = require('./Configuration');
 
 const logger = new Logger('UA');
+
+/**
+ * How long stop() waits for the transactions pending at that moment, so that
+ * the requests it sends (un-REGISTER, BYE, un-SUBSCRIBE) get a chance to be
+ * answered before the transport goes away.
+ */
+const CLOSE_TIMEOUT = 2000;
 
 const C = {
 	// UA status codes.
@@ -68,7 +75,7 @@ module.exports = class UA extends EventEmitter {
 			credentials: {},
 		};
 
-		this._configuration = Object.assign({}, config.settings);
+		this._configuration = Object.assign({}, config.DEFAULT_CONFIGURATION);
 		this._dynConfiguration = {};
 		this._dialogs = {};
 
@@ -79,6 +86,10 @@ module.exports = class UA extends EventEmitter {
 		this._applicants = {};
 
 		this._sessions = {};
+
+		// Subscriber instances with a subscription sent or established.
+		this._subscribers = new Set();
+
 		this._transport = null;
 		this._contact = null;
 		this._status = C.STATUS_INIT;
@@ -316,9 +327,6 @@ module.exports = class UA extends EventEmitter {
 		// Close registrator.
 		this._registrator.close();
 
-		// If there are session wait a bit so CANCEL/BYE can be sent and their responses received.
-		const num_sessions = Object.keys(this._sessions).length;
-
 		// Run  _terminate_ on every Session.
 		for (const session in this._sessions) {
 			if (Object.prototype.hasOwnProperty.call(this._sessions, session)) {
@@ -327,6 +335,16 @@ module.exports = class UA extends EventEmitter {
 					this._sessions[session].terminate();
 				} catch (error) {}
 			}
+		}
+
+		// Unsubscribe every subscription. The un-SUBSCRIBE must leave before
+		// the UA is closed, so that the server does not keep sending NOTIFY
+		// requests to a gone UA until the subscription expires.
+		for (const subscriber of this._subscribers) {
+			logger.debug('closing subscriber');
+			try {
+				subscriber.terminate();
+			} catch (error) {}
 		}
 
 		// Run  _close_ on every applicant.
@@ -350,20 +368,11 @@ module.exports = class UA extends EventEmitter {
 
 		this._status = C.STATUS_USER_CLOSED;
 
-		const num_transactions =
-			Object.keys(this._transactions.nict).length +
-			Object.keys(this._transactions.nist).length +
-			Object.keys(this._transactions.ict).length +
-			Object.keys(this._transactions.ist).length;
+		// Give some time for the requests sent above to be answered. _mayClose()
+		// closes as soon as they are.
+		this._closeTimer = setTimeout(() => this._close(), CLOSE_TIMEOUT);
 
-		if (num_transactions === 0 && num_sessions === 0) {
-			this._transport.disconnect();
-		} else {
-			this._closeTimer = setTimeout(() => {
-				this._closeTimer = null;
-				this._transport.disconnect();
-			}, 2000);
-		}
+		this._mayClose();
 	}
 
 	/**
@@ -479,6 +488,8 @@ module.exports = class UA extends EventEmitter {
 		this.emit('transactionDestroyed', {
 			transaction,
 		});
+
+		this._mayClose();
 	}
 
 	/**
@@ -519,6 +530,20 @@ module.exports = class UA extends EventEmitter {
 	}
 
 	/**
+	 * Subscriber sent its initial SUBSCRIBE.
+	 */
+	newSubscriber(subscriber) {
+		this._subscribers.add(subscriber);
+	}
+
+	/**
+	 * Subscriber terminated.
+	 */
+	destroySubscriber(subscriber) {
+		this._subscribers.delete(subscriber);
+	}
+
+	/**
 	 * new RTCSession
 	 */
 	newRTCSession(session, data) {
@@ -531,6 +556,8 @@ module.exports = class UA extends EventEmitter {
 	 */
 	destroyRTCSession(session) {
 		delete this._sessions[session.id];
+
+		this._mayClose();
 	}
 
 	/**
@@ -552,6 +579,13 @@ module.exports = class UA extends EventEmitter {
 	 */
 	registered(data) {
 		this.emit('registered', data);
+	}
+
+	/**
+	 * Registration Refreshed
+	 */
+	registrationRefreshed(data) {
+		this.emit('registrationRefreshed', data);
 	}
 
 	/**
@@ -579,10 +613,7 @@ module.exports = class UA extends EventEmitter {
 		const method = request.method;
 
 		// Check that request URI points to us.
-		if (
-			request.ruri.user !== this._configuration.uri.user &&
-			request.ruri.user !== this._contact.uri.user
-		) {
+		if (!this._doesRuriPointToUs(request.ruri)) {
 			logger.debug('Request-URI does not point to us');
 			if (request.method !== JsSIP_C.ACK) {
 				request.reply_sl(404);
@@ -618,11 +649,10 @@ module.exports = class UA extends EventEmitter {
 			/* eslint-enable no-new */
 		}
 
-		/* RFC3261 12.2.2
-		 * Requests that do not change in any way the state of a dialog may be
-		 * received within a dialog (for example, an OPTIONS request).
-		 * They are processed as if they had been received outside the dialog.
-		 */
+		// RFC3261 12.2.2
+		// Requests that do not change in any way the state of a dialog may be
+		// received within a dialog (for example, an OPTIONS request).
+		// They are processed as if they had been received outside the dialog.
 		if (method === JsSIP_C.OPTIONS) {
 			if (this.listeners('newOptions').length === 0) {
 				request.reply(200);
@@ -712,10 +742,9 @@ module.exports = class UA extends EventEmitter {
 					break;
 				}
 				case JsSIP_C.ACK: {
-					/* Absorb it.
-					 * ACK request without a corresponding Invite Transaction
-					 * and without To tag.
-					 */
+					// Absorb it.
+					// ACK request without a corresponding Invite Transaction
+					// and without To tag.
 					break;
 				}
 				case JsSIP_C.NOTIFY: {
@@ -754,20 +783,26 @@ module.exports = class UA extends EventEmitter {
 				dialog.receiveRequest(request);
 			} else if (method === JsSIP_C.NOTIFY) {
 				session = this._findSession(request);
+
 				if (session) {
 					session.receiveRequest(request);
 				} else {
-					logger.debug(
-						'received NOTIFY request for a non existent subscription'
-					);
-					request.reply(481, 'Subscription does not exist');
+					const subscriber = this._findEarlyNotifySubscriber(request);
+
+					if (subscriber) {
+						subscriber.receiveEarlyNotify(request);
+					} else {
+						logger.debug(
+							'received NOTIFY request for a non existent subscription'
+						);
+						request.reply(481, 'Subscription does not exist');
+					}
 				}
 			} else if (method !== JsSIP_C.ACK) {
-				/* RFC3261 12.2.2
-				 * Request with to tag, but no matching dialog found.
-				 * Exception: ACK for an Invite request for which a dialog has not
-				 * been created.
-				 */
+				// RFC3261 12.2.2
+				// Request with to tag, but no matching dialog found.
+				// Exception: ACK for an Invite request for which a dialog has not
+				// been created.
 				request.reply(481);
 			}
 		}
@@ -776,6 +811,78 @@ module.exports = class UA extends EventEmitter {
 	// =================
 	// Utils.
 	// =================
+
+	/**
+	 * Whether the UA has anything left to wait for.
+	 *
+	 * Sessions are looked at besides the transactions because a session sits
+	 * here with none of its own once its dialog is confirmed. Subscribers and
+	 * applicants are not: each is destroyed while handling the response to its
+	 * last request, a tick before the transaction that carried it.
+	 */
+	_isIdle() {
+		return (
+			Object.keys(this._sessions).length === 0 &&
+			Object.keys(this._transactions.nict).length === 0 &&
+			Object.keys(this._transactions.nist).length === 0 &&
+			Object.keys(this._transactions.ict).length === 0 &&
+			Object.keys(this._transactions.ist).length === 0
+		);
+	}
+
+	/**
+	 * Ends the shutdown begun by stop().
+	 */
+	_close() {
+		this._closeTimer = null;
+		this._transport.disconnect();
+	}
+
+	/**
+	 * Closes a stopping UA as soon as what was pending when it was stopped is
+	 * done with, instead of waiting for the whole CLOSE_TIMEOUT.
+	 */
+	_mayClose() {
+		// A close timer is only pending while the UA is stopping.
+		if (this._closeTimer === null || !this._isIdle()) {
+			return;
+		}
+
+		clearTimeout(this._closeTimer);
+		this._close();
+	}
+
+	/**
+	 * Whether the Request-URI of an incoming request addresses this UA.
+	 */
+	_doesRuriPointToUs(ruri) {
+		if (
+			ruri.user === this._configuration.uri.user ||
+			ruri.user === this._contact.uri.user
+		) {
+			return true;
+		}
+
+		// The registrar is free to choose how the GRUUs it grants look (RFC
+		// 5627, Appendix A), and this UA advertises them in the Contact header
+		// of its outgoing requests, so requests targeted at them point to us.
+		for (const gruu of [this._contact.pub_gruu, this._contact.temp_gruu]) {
+			const uri = gruu ? URI.parse(gruu) : undefined;
+
+			// Compare AORs plus the 'gr' parameter, which is what identifies the
+			// instance (RFC 5627, Section 3.1). Any other parameter a proxy may
+			// have added on the way takes no part in the match.
+			if (
+				uri &&
+				uri.toAor() === ruri.toAor() &&
+				uri.getParam('gr') === ruri.getParam('gr')
+			) {
+				return true;
+			}
+		}
+
+		return false;
+	}
 
 	/**
 	 * Get the session to which the request belongs to, if any.
@@ -793,6 +900,24 @@ module.exports = class UA extends EventEmitter {
 		} else {
 			return null;
 		}
+	}
+
+	/**
+	 * Get the subscriber whose dialog is created by the given NOTIFY, if any.
+	 *
+	 * RFC 6665 4.1.2.4: the first NOTIFY of a subscription may arrive before
+	 * the 2xx response to the initial SUBSCRIBE, so there is no dialog yet.
+	 * Only a subscriber still waiting for that first NOTIFY matches; any later
+	 * NOTIFY is routed by `_findDialog()`.
+	 */
+	_findEarlyNotifySubscriber({ call_id, to_tag }) {
+		for (const subscriber of this._subscribers) {
+			if (subscriber.matchEarlyNotify(call_id, to_tag)) {
+				return subscriber;
+			}
+		}
+
+		return null;
 	}
 
 	/**
@@ -962,7 +1087,12 @@ module.exports = class UA extends EventEmitter {
 		logger.debug('configuration parameters after validation:');
 		for (const parameter in this._configuration) {
 			// Only show the user user configurable parameters.
-			if (Object.prototype.hasOwnProperty.call(config.settings, parameter)) {
+			if (
+				Object.prototype.hasOwnProperty.call(
+					config.DEFAULT_CONFIGURATION,
+					parameter
+				)
+			) {
 				switch (parameter) {
 					case 'uri':
 					case 'registrar_server': {
@@ -1064,10 +1194,9 @@ function onTransportData(data) {
 		message.transport = transport;
 		this.receiveRequest(message);
 	} else if (message instanceof SIPMessage.IncomingResponse) {
-		/* Unike stated in 18.1.2, if a response does not match
-		 * any transaction, it is discarded here and no passed to the core
-		 * in order to be discarded there.
-		 */
+		// Unike stated in 18.1.2, if a response does not match
+		// any transaction, it is discarded here and no passed to the core
+		// in order to be discarded there.
 
 		let transaction;
 

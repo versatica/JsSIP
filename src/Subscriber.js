@@ -1,12 +1,12 @@
 const EventEmitter = require('events').EventEmitter;
 const Exceptions = require('./Exceptions');
-const Logger = require('./Logger');
+const { Logger } = require('./Logger');
 const JsSIP_C = require('./Constants');
 const Utils = require('./Utils');
 const Grammar = require('./Grammar');
 const SIPMessage = require('./SIPMessage');
-const RequestSender = require('./RequestSender');
-const Dialog = require('./Dialog');
+const { RequestSender } = require('./RequestSender');
+const { Dialog } = require('./Dialog');
 
 const logger = new Logger('Subscriber');
 
@@ -23,6 +23,7 @@ const C = {
 	UNSUBSCRIBE_TIMEOUT: 5,
 	FINAL_NOTIFY_RECEIVED: 6,
 	WRONG_NOTIFY_RECEIVED: 7,
+	UA_STOPPED: 8,
 
 	// Subscriber states.
 	STATE_PENDING: 0,
@@ -33,6 +34,9 @@ const C = {
 
 	// RFC 6665 3.1.1, default expires value.
 	DEFAULT_EXPIRES_SEC: 900,
+
+	// How long to wait for the final NOTIFY once the un-SUBSCRIBE is accepted.
+	FINAL_NOTIFY_TIMEOUT_SEC: 32,
 };
 
 /**
@@ -65,7 +69,7 @@ module.exports = class Subscriber extends EventEmitter {
 		target,
 		eventName,
 		accept,
-		{ expires, contentType, allowEvents, params, extraHeaders }
+		{ expires, contentType, allowEvents, params, extraHeaders } = {}
 	) {
 		logger.debug('new');
 
@@ -91,7 +95,11 @@ module.exports = class Subscriber extends EventEmitter {
 		}
 
 		this._ua = ua;
-		this._target = target;
+		this._target = this._ua.normalizeTarget(target);
+
+		if (!this._target) {
+			throw new TypeError(`Invalid target: ${target}`);
+		}
 
 		if (!Utils.isDecimal(expires) || expires <= 0) {
 			expires = C.DEFAULT_EXPIRES_SEC;
@@ -123,6 +131,13 @@ module.exports = class Subscriber extends EventEmitter {
 
 		// Dialog.
 		this._dialog = null;
+
+		// Whether the 2xx response to the initial SUBSCRIBE was already processed.
+		this._accepted = false;
+
+		// CSeq of the initial SUBSCRIBE. The dialog created by an early NOTIFY
+		// must continue this sequence (RFC 6665 4.1.2.4).
+		this._initial_cseq = null;
 
 		// To refresh subscription.
 		this._expires_timer = null;
@@ -197,6 +212,54 @@ module.exports = class Subscriber extends EventEmitter {
 
 	onTransportError() {
 		this._terminateDialog(C.SUBSCRIBE_TRANSPORT_ERROR);
+	}
+
+	/**
+	 * Whether this subscriber is still waiting for the NOTIFY that creates the
+	 * subscription dialog and the given NOTIFY belongs to its initial SUBSCRIBE.
+	 *
+	 * RFC 6665 4.1.2.4: the first NOTIFY may arrive before the 2xx response to
+	 * the initial SUBSCRIBE, in which case it is the one creating the dialog.
+	 *
+	 * @param {string} call_id - Call-ID of the received NOTIFY.
+	 * @param {string} to_tag - To tag of the received NOTIFY.
+	 */
+	matchEarlyNotify(call_id, to_tag) {
+		return (
+			this._dialog === null &&
+			this._state === C.STATE_WAITING_NOTIFY &&
+			call_id === this._params.call_id &&
+			to_tag === this._params.from_tag
+		);
+	}
+
+	/**
+	 * UA callback. Process the NOTIFY that arrived before the 2xx response to
+	 * the initial SUBSCRIBE. It creates the subscription dialog (RFC 6665
+	 * 4.1.2.4).
+	 */
+	receiveEarlyNotify(request) {
+		let dialog;
+
+		try {
+			dialog = Dialog.Create(this, request, 'UAS');
+		} catch {
+			// NOTIFY without Contact.
+			request.reply(400);
+
+			return;
+		}
+
+		// The dialog is created by an incoming request, so it has no local
+		// sequence number yet. Continue the sequence of the initial SUBSCRIBE,
+		// otherwise the refresh would use a random (possibly lower) CSeq.
+		dialog.local_seqnum = this._initial_cseq;
+
+		this._dialog = dialog;
+
+		logger.debug('dialog created by the NOTIFY preceding the SUBSCRIBE 2xx');
+
+		dialog.receiveRequest(request);
 	}
 
 	/**
@@ -347,6 +410,10 @@ module.exports = class Subscriber extends EventEmitter {
 		}
 		this._terminated = true;
 
+		// No refresh from now on.
+		clearTimeout(this._expires_timer);
+		this._expires_timer = null;
+
 		// Set header Expires: 0.
 		const headers = this._headers.map(header => {
 			return header.startsWith('Expires') ? 'Expires: 0' : header;
@@ -361,7 +428,8 @@ module.exports = class Subscriber extends EventEmitter {
 	_terminateDialog(
 		terminationCode,
 		reason = undefined,
-		retryAfter = undefined
+		retryAfter = undefined,
+		response = undefined
 	) {
 		// To prevent duplicate emit terminated event.
 		if (this._state === C.STATE_TERMINATED) {
@@ -378,9 +446,11 @@ module.exports = class Subscriber extends EventEmitter {
 			this._dialog = null;
 		}
 
+		this._ua.destroySubscriber(this);
+
 		logger.debug(`emit "terminated" code=${terminationCode}`);
 
-		this.emit('terminated', terminationCode, reason, retryAfter);
+		this.emit('terminated', terminationCode, reason, retryAfter, response);
 	}
 
 	_sendInitialSubscribe(body, headers) {
@@ -395,14 +465,18 @@ module.exports = class Subscriber extends EventEmitter {
 
 		this._state = C.STATE_WAITING_NOTIFY;
 
+		this._ua.newSubscriber(this);
+
 		const request = new SIPMessage.OutgoingRequest(
 			JsSIP_C.SUBSCRIBE,
-			this._ua.normalizeTarget(this._target),
+			this._target,
 			this._ua,
 			this._params,
 			headers,
 			body
 		);
+
+		this._initial_cseq = request.cseq;
 
 		const request_sender = new RequestSender(this._ua, request, {
 			onRequestTimeout: () => {
@@ -410,6 +484,14 @@ module.exports = class Subscriber extends EventEmitter {
 			},
 			onTransportError: () => {
 				this.onTransportError();
+			},
+			onAuthenticated: authenticated_request => {
+				// The SUBSCRIBE is re-sent with an increased CSeq.
+				this._initial_cseq = authenticated_request.cseq;
+
+				if (this._dialog) {
+					this._dialog.local_seqnum = this._initial_cseq;
+				}
 			},
 			onReceiveResponse: response => {
 				this._receiveSubscribeResponse(response);
@@ -470,30 +552,58 @@ module.exports = class Subscriber extends EventEmitter {
 		}
 
 		if (response.status_code >= 200 && response.status_code < 300) {
-			// Create dialog.
+			// Create dialog, unless an early NOTIFY already created it.
 			if (this._dialog === null) {
-				const dialog = new Dialog(this, response, 'UAC');
+				let dialog;
 
-				if (dialog.error) {
+				try {
+					dialog = Dialog.Create(this, response, 'UAC');
+				} catch {
 					// OK response without Contact.
-					logger.warn(dialog.error);
-					this._terminateDialog(C.SUBSCRIBE_WRONG_OK_RESPONSE);
+					this._terminateDialog(
+						C.SUBSCRIBE_WRONG_OK_RESPONSE,
+						undefined,
+						undefined,
+						response
+					);
 
 					return;
 				}
 
 				this._dialog = dialog;
+			}
+
+			// The initial SUBSCRIBE is accepted. Refreshes land here too.
+			if (!this._accepted) {
+				this._accepted = true;
 
 				logger.debug('emit "accepted"');
 
 				this.emit('accepted');
 
 				// Subsequent subscribes saved in the queue until dialog created.
-				for (const subscribe of this._queue) {
+				const queue = this._queue;
+
+				this._queue = [];
+
+				for (const subscribe of queue) {
 					logger.debug('dequeue subscribe');
 
 					this._sendSubsequentSubscribe(subscribe.body, subscribe.headers);
 				}
+			}
+
+			// Un-SUBSCRIBE accepted: no refresh, only the final NOTIFY to wait for
+			// (RFC 6665 4.1.2.3).
+			if (this._terminated) {
+				// A stopped UA drops every incoming request, the final NOTIFY too.
+				if (this._ua.status === this._ua.C.STATUS_USER_CLOSED) {
+					this._terminateDialog(C.UA_STOPPED, undefined, undefined, response);
+				} else {
+					this._scheduleFinalNotifyTimeout();
+				}
+
+				return;
 			}
 
 			// Check expires value.
@@ -515,26 +625,34 @@ module.exports = class Subscriber extends EventEmitter {
 				this._scheduleSubscribe(expires);
 			}
 		} else if (response.status_code === 401 || response.status_code === 407) {
-			this._terminateDialog(C.SUBSCRIBE_AUTHENTICATION_FAILED);
+			this._terminateDialog(
+				C.SUBSCRIBE_AUTHENTICATION_FAILED,
+				undefined,
+				undefined,
+				response
+			);
 		} else if (response.status_code >= 300) {
-			this._terminateDialog(C.SUBSCRIBE_NON_OK_RESPONSE);
+			this._terminateDialog(
+				C.SUBSCRIBE_NON_OK_RESPONSE,
+				undefined,
+				undefined,
+				response
+			);
 		}
 	}
 
 	_scheduleSubscribe(expires) {
-		/*
-      If the expires time is less than 140 seconds we do not support Chrome intensive timer throttling mode.
-      In this case, the re-subcribe is sent 5 seconds before the subscription expiration.
-
-      When Chrome is in intensive timer throttling mode, in the worst case,
-	  the timer will be 60 seconds late.
-      We give the server 10 seconds to make sure it will execute the command even if it is heavily loaded.
-      As a result, we order the time no later than 70 seconds before the subscription expiration.
-      Resulting time calculated as half time interval + (half interval - 70) * random.
-
-      E.g. expires is 140, re-subscribe will be ordered to send in 70 seconds.
-	       expires is 600, re-subscribe will be ordered to send in 300 + (0 .. 230) seconds.
-	 */
+		// If the expires time is less than 140 seconds we do not support Chrome intensive timer throttling mode.
+		// In this case, the re-subcribe is sent 5 seconds before the subscription expiration.
+		//
+		// When Chrome is in intensive timer throttling mode, in the worst case,
+		// the timer will be 60 seconds late.
+		// We give the server 10 seconds to make sure it will execute the command even if it is heavily loaded.
+		// As a result, we order the time no later than 70 seconds before the subscription expiration.
+		// Resulting time calculated as half time interval + (half interval - 70) * random.
+		//
+		// E.g. expires is 140, re-subscribe will be ordered to send in 70 seconds.
+		//      expires is 600, re-subscribe will be ordered to send in 300 + (0 .. 230) seconds.
 
 		const timeout =
 			expires >= 140
@@ -553,6 +671,15 @@ module.exports = class Subscriber extends EventEmitter {
 			this._expires_timer = null;
 			this._sendSubsequentSubscribe(null, this._headers);
 		}, timeout);
+	}
+
+	_scheduleFinalNotifyTimeout() {
+		clearTimeout(this._expires_timer);
+		this._expires_timer = setTimeout(() => {
+			this._expires_timer = null;
+			logger.debug('no final NOTIFY received after un-SUBSCRIBE');
+			this._terminateDialog(C.UNSUBSCRIBE_TIMEOUT);
+		}, C.FINAL_NOTIFY_TIMEOUT_SEC * 1000);
 	}
 
 	_parseSubscriptionState(strState) {

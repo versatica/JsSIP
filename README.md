@@ -1,5 +1,6 @@
 [![][npm-shield-jssip]][npm-jssip]
 [![][github-actions-shield-jssip]][github-actions-jssip]
+[![][github-actions-shield-docs]][github-actions-docs]
 
 <p align="center"><a href="https://jssip.net"><img src="https://jssip.net/images/jssip-banner-new.png"/></a></p>
 
@@ -10,13 +11,14 @@
 * Audio/video calls ([WebRTC](https://jssip.net/documentation/misc/webrtc)) and instant messaging
 * Lightweight!
 * Easy to use and powerful user API
-* Works with Kamailio, Asterisk. Mobicents and repro (reSIProcate) servers ([more info](https://jssip.net/documentation/misc/interoperability))
+* Works with any SIP server supporting SIP over WebSockets.
 * Written by the authors of [RFC 7118 "The WebSocket Protocol as a Transport for SIP"](https://tools.ietf.org/html/rfc7118) and [mediasoup](https://mediasoup.org)
 
 
 ## Website and Documentation
 
-[jssip.net](https://jssip.net/)
+* [jssip.net](https://jssip.net/)
+* [API documentation](https://versatica.github.io/JsSIP/)
 
 
 ## Install
@@ -69,11 +71,6 @@ var session = ua.call('sip:bob@example.com', options);
 Want to see more? Check the full documentation at https://jssip.net/documentation/.
 
 
-## Online Demo
-
-[tryit.jssip.net](https://tryit.jssip.net)
-
-
 ## Support
 
 * For questions or usage problems please use [Github discussions](https://github.com/versatica/JsSIP/discussions).
@@ -107,3 +104,5 @@ JsSIP is released under the [MIT license](https://jssip.net/license).
 [npm-jssip]: https://npmjs.org/package/jssip
 [github-actions-shield-jssip]: https://github.com/versatica/jssip/actions/workflows/jssip.yaml/badge.svg
 [github-actions-jssip]: https://github.com/versatica/jssip/actions/workflows/jssip.yaml
+[github-actions-shield-docs]: https://github.com/versatica/jssip/actions/workflows/docs.yaml/badge.svg
+[github-actions-docs]: https://github.com/versatica/jssip/actions/workflows/docs.yaml

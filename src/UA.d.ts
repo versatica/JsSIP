@@ -17,8 +17,10 @@ import { Message, SendMessageOptions } from './Message';
 import { Registrator } from './Registrator';
 import { Notifier } from './Notifier';
 import { Subscriber } from './Subscriber';
-import { URI } from './URI';
+import URI = require('./URI');
 import { causes } from './Constants';
+import { Configuration } from './Configuration';
+import { Transport } from './Transport';
 
 export interface UnRegisterOptions {
 	all?: boolean;
@@ -91,6 +93,12 @@ export interface DisconnectEvent {
 
 export interface RegisteredEvent {
 	response: IncomingResponse;
+	/**
+	 * Binding lifetime in seconds granted by the registrar, as given. JsSIP
+	 * refreshes the binding before it elapses, but a registrar that stops
+	 * answering leaves the binding to expire at this deadline.
+	 */
+	expires: number;
 }
 
 export interface UnRegisteredEvent {
@@ -124,6 +132,7 @@ export type ConnectingListener = (event: ConnectingEvent) => void;
 export type ConnectedListener = (event: ConnectedEvent) => void;
 export type DisconnectedListener = (event: DisconnectEvent) => void;
 export type RegisteredListener = (event: RegisteredEvent) => void;
+export type RegistrationRefreshedListener = RegisteredListener;
 export type UnRegisteredListener = (event: UnRegisteredEvent) => void;
 export type RegistrationFailedListener = UnRegisteredListener;
 export type RegistrationExpiringListener = () => void;
@@ -158,6 +167,7 @@ export interface UAEventMap {
 	connected: ConnectedListener;
 	disconnected: DisconnectedListener;
 	registered: RegisteredListener;
+	registrationRefreshed: RegistrationRefreshedListener;
 	unregistered: UnRegisteredListener;
 	registrationFailed: RegistrationFailedListener;
 	registrationExpiring: RegistrationExpiringListener;
@@ -176,7 +186,7 @@ export interface UAContactOptions {
 export interface UAContact {
 	pub_gruu?: string;
 	temp_gruu?: string;
-	uri?: string;
+	uri: URI;
 
 	toString(options?: UAContactOptions): string;
 }
@@ -236,6 +246,10 @@ export class UA extends EventEmitter {
 	get status(): UAStatus;
 
 	get contact(): UAContact;
+
+	get configuration(): Configuration;
+
+	get transport(): Transport;
 
 	start(): void;
 

@@ -2,7 +2,7 @@
 	"name": "jssip",
 	"title": "JsSIP",
 	"description": "The Javascript SIP library",
-	"version": "3.13.8",
+	"version": "3.14.0",
 	"homepage": "https://jssip.net",
 	"contributors": [
 		"José Luis Millán <jmillan@aliax.net> (https://github.com/jmillan)",
@@ -62,6 +62,7 @@
 		"eslint-config-prettier": "^10.1.8",
 		"eslint-plugin-jest": "^29.12.1",
 		"eslint-plugin-prettier": "^5.5.5",
+		"fake-mediastreamtrack": "^2.2.1",
 		"globals": "^17.0.0",
 		"jest": "^30.2.0",
 		"open-cli": "^8.0.0",

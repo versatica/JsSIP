@@ -3,15 +3,15 @@
 
 const EventEmitter = require('events').EventEmitter;
 const sdp_transform = require('sdp-transform');
-const Logger = require('./Logger');
+const { Logger } = require('./Logger');
 const JsSIP_C = require('./Constants');
 const Exceptions = require('./Exceptions');
 const Transactions = require('./Transactions');
 const Utils = require('./Utils');
 const Timers = require('./Timers');
 const SIPMessage = require('./SIPMessage');
-const Dialog = require('./Dialog');
-const RequestSender = require('./RequestSender');
+const { Dialog, Status: DialogStatus } = require('./Dialog');
+const { RequestSender } = require('./RequestSender');
 const RTCSession_DTMF = require('./RTCSession/DTMF');
 const RTCSession_Info = require('./RTCSession/Info');
 const RTCSession_ReferNotifier = require('./RTCSession/ReferNotifier');
@@ -409,14 +409,18 @@ module.exports = class RTCSession extends EventEmitter {
 			expires = request.getHeader('expires') * 1000;
 		}
 
-		/* Set the to_tag before
-		 * replying a response code that will create a dialog.
-		 */
+		// Set the to_tag before
+		// replying a response code that will create a dialog.
 		request.to_tag = Utils.newTag();
 
-		// An error on dialog creation will fire 'failed' event.
+		/**
+		 * A dialog creation error can only be caused by the received request,
+		 * since the To tag is set above.
+		 *
+		 * NOTE: `_createDialog()` reports it through the 'failed' event.
+		 */
 		if (!this._createDialog(request, 'UAS', true)) {
-			request.reply(500, 'Missing Contact header field');
+			request.reply(400, 'Error creating dialog');
 
 			return;
 		}
@@ -435,9 +439,8 @@ module.exports = class RTCSession extends EventEmitter {
 			this._failed('local', null, JsSIP_C.causes.NO_ANSWER);
 		}, this._ua.configuration.no_answer_timeout);
 
-		/* Set expiresTimer
-		 * RFC3261 13.3.1
-		 */
+		// Set expiresTimer
+		// RFC3261 13.3.1
 		if (expires) {
 			this._timers.expiresTimer = setTimeout(() => {
 				if (this._status === C.STATUS_WAITING_FOR_ANSWER) {
@@ -524,9 +527,14 @@ module.exports = class RTCSession extends EventEmitter {
 
 		this._status = C.STATUS_ANSWERED;
 
-		// An error on dialog creation will fire 'failed' event.
+		/**
+		 * A dialog creation error can only be caused by the received request,
+		 * since the To tag is set above.
+		 *
+		 * NOTE: `_createDialog()` reports it through the 'failed' event.
+		 */
 		if (!this._createDialog(request, 'UAS')) {
-			request.reply(500, 'Error creating dialog');
+			request.reply(400, 'Error creating dialog');
 
 			return;
 		}
@@ -833,17 +841,16 @@ module.exports = class RTCSession extends EventEmitter {
 					);
 				}
 
-				/* RFC 3261 section 15 (Terminating a session):
-				 *
-				 * "...the callee's UA MUST NOT send a BYE on a confirmed dialog
-				 * until it has received an ACK for its 2xx response or until the server
-				 * transaction times out."
-				 */
+				// RFC 3261 section 15 (Terminating a session):
+				//
+				// "...the callee's UA MUST NOT send a BYE on a confirmed dialog
+				// until it has received an ACK for its 2xx response or until the server
+				// transaction times out."
 				if (
 					this._status === C.STATUS_WAITING_FOR_ACK &&
 					this._direction === 'incoming' &&
 					this._request.server_transaction.state !==
-						Transactions.C.STATUS_TERMINATED
+						Transactions.Status.TERMINATED
 				) {
 					// Save the dialog for later restoration.
 					const dialog = this._dialog;
@@ -863,7 +870,7 @@ module.exports = class RTCSession extends EventEmitter {
 					this._request.server_transaction.on('stateChanged', () => {
 						if (
 							this._request.server_transaction.state ===
-							Transactions.C.STATUS_TERMINATED
+							Transactions.Status.TERMINATED
 						) {
 							this.sendRequest(JsSIP_C.BYE, {
 								extraHeaders,
@@ -1350,17 +1357,14 @@ module.exports = class RTCSession extends EventEmitter {
 		logger.debug('receiveRequest()');
 
 		if (request.method === JsSIP_C.CANCEL) {
-			/* RFC3261 15 States that a UAS may have accepted an invitation while a CANCEL
-			 * was in progress and that the UAC MAY continue with the session established by
-			 * any 2xx response, or MAY terminate with BYE. JsSIP does continue with the
-			 * established session. So the CANCEL is processed only if the session is not yet
-			 * established.
-			 */
+			// RFC3261 15 States that a UAS may have accepted an invitation while a CANCEL
+			// was in progress and that the UAC MAY continue with the session established by
+			// any 2xx response, or MAY terminate with BYE. JsSIP does continue with the
+			// established session. So the CANCEL is processed only if the session is not yet
+			// established.
 
-			/*
-			 * Terminate the whole session in case the user didn't accept (or yet send the answer)
-			 * nor reject the request opening the session.
-			 */
+			// Terminate the whole session in case the user didn't accept (or yet send the answer)
+			// nor reject the request opening the session.
 			if (
 				this._status === C.STATUS_WAITING_FOR_ANSWER ||
 				this._status === C.STATUS_ANSWERED
@@ -1911,19 +1915,18 @@ module.exports = class RTCSession extends EventEmitter {
 			if (early_dialog) {
 				return true;
 			} else {
-				early_dialog = new Dialog(this, message, type, Dialog.C.STATUS_EARLY);
-
-				// Dialog has been successfully created.
-				if (early_dialog.error) {
-					logger.debug(early_dialog.error);
+				try {
+					early_dialog = Dialog.Create(this, message, type, DialogStatus.EARLY);
+				} catch {
 					this._failed('remote', message, JsSIP_C.causes.INTERNAL_ERROR);
 
 					return false;
-				} else {
-					this._earlyDialogs[id] = early_dialog;
-
-					return true;
 				}
+
+				// Dialog has been successfully created.
+				this._earlyDialogs[id] = early_dialog;
+
+				return true;
 			}
 		}
 
@@ -1942,18 +1945,19 @@ module.exports = class RTCSession extends EventEmitter {
 			}
 
 			// Otherwise, create a _confirmed_ dialog.
-			const dialog = new Dialog(this, message, type);
+			let dialog;
 
-			if (dialog.error) {
-				logger.debug(dialog.error);
+			try {
+				dialog = Dialog.Create(this, message, type);
+			} catch {
 				this._failed('remote', message, JsSIP_C.causes.INTERNAL_ERROR);
 
 				return false;
-			} else {
-				this._dialog = dialog;
-
-				return true;
 			}
+
+			this._dialog = dialog;
+
+			return true;
 		}
 	}
 
@@ -2544,10 +2548,8 @@ module.exports = class RTCSession extends EventEmitter {
 			response.status_code >= 200 &&
 			response.status_code <= 299
 		) {
-			/*
-			 * If it is a retransmission from the endpoint that established
-			 * the dialog, send an ACK
-			 */
+			// If it is a retransmission from the endpoint that established
+			// the dialog, send an ACK
 			if (
 				this._dialog.id.call_id === response.call_id &&
 				this._dialog.id.local_tag === response.from_tag &&
@@ -2560,11 +2562,9 @@ module.exports = class RTCSession extends EventEmitter {
 
 			// If not, send an ACK  and terminate.
 			else {
-				const dialog = new Dialog(this, response, 'UAC');
-
-				if (dialog.error !== undefined) {
-					logger.debug(dialog.error);
-
+				try {
+					Dialog.Create(this, response, 'UAC');
+				} catch {
 					return;
 				}
 

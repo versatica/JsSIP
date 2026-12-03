@@ -2,6 +2,19 @@
 
 ### NEXT
 
+### 3.14.0
+
+- Subscriber: Add 'response' to 'terminated' event and unsubscribe upon UA.stop() (#978). Thanks to @neutrino38.
+- ReferSubscriber: Fix, Replaces generation on Refer-To header field (#992). Thanks to @michele-lunardi-vianova.
+- Subscriber: Fix, accept the initial NOTIFY arriving before the 2xx response to the SUBSCRIBE (#993). Thanks to @hyponex and @AhmedElbashier for reporting.
+- Registrator: Add 'registrationRefreshed' event and report the granted expiry in 'registered' (#994). Thanks to @hyponex for reporting.
+- UA: Fix, accept incoming requests whose Request-URI is a GRUU granted by the registrar (#844). Thanks to @mtryfoss for reporting.
+- UA: stop() closes the transport as soon as the pending transactions are done, instead of always waiting 2 seconds (#1000).
+
+### 3.13.9
+
+- Dialog: Fix, Dialog.isTerminated() never returns true (#981). Thanks to @deltapath-eric.
+
 ### 3.13.8
 
 - RTCSession: Fix, remove refer_to uri headers when creating target uri for INVITE (#971). Thanks to @karstenluedtke.

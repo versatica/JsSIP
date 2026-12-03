@@ -18,33 +18,31 @@ jobs:
       matrix:
         ci:
           - os: ubuntu-22.04
-            node: 20
+            node: 26
           - os: ubuntu-24.04
-            node: 22
-          - os: ubuntu-24.04
-            node: 24
-          - os: macos-14
-            node: 22
+            node: 26
           - os: macos-15
-            node: 24
+            node: 26
+          - os: macos-26
+            node: 26
           - os: windows-2022
-            node: 22
+            node: 26
           - os: windows-2025
-            node: 24
+            node: 26
 
     runs-on: ${{ matrix.ci.os }}
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
           node-version: ${{ matrix.ci.node }}
 
       - name: Configure cache
-        uses: actions/cache@v3
+        uses: actions/cache@v4
         with:
           path: |
             ~/.npm
@@ -60,3 +58,6 @@ jobs:
 
       - name: npm run test
         run: npm run test
+
+      - name: npm run docs:check
+        run: npm run docs:check

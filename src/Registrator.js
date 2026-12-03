@@ -1,8 +1,8 @@
-const Logger = require('./Logger');
+const { Logger } = require('./Logger');
 const Utils = require('./Utils');
 const JsSIP_C = require('./Constants');
 const SIPMessage = require('./SIPMessage');
-const RequestSender = require('./RequestSender');
+const { RequestSender } = require('./RequestSender');
 
 const logger = new Logger('Registrator');
 
@@ -209,6 +209,11 @@ module.exports = class Registrator {
 
 						expires = Number(expires);
 
+						// The binding lifetime the registrar granted, as given. The
+						// value below is clamped for the refresh timer only, so it
+						// may outlive the binding and must not be reported.
+						const granted_expires = expires;
+
 						if (expires < MIN_REGISTER_EXPIRES) {
 							expires = MIN_REGISTER_EXPIRES;
 						}
@@ -246,7 +251,16 @@ module.exports = class Registrator {
 
 						if (!this._registered) {
 							this._registered = true;
-							this._ua.registered({ response });
+							this._ua.registered({
+								response,
+								expires: granted_expires,
+							});
+						} else {
+							// The binding was renewed, not created.
+							this._ua.registrationRefreshed({
+								response,
+								expires: granted_expires,
+							});
 						}
 
 						break;

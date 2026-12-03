@@ -1,16 +1,11 @@
-// LoopSocket send message itself.
-// Used P2P logic: message call-id is modified in each leg.
-// LoopSocket.pair() links two sockets, so that two UAs talk to each other.
+// LoopSocket sends every message to its peer socket, so that two UAs talk to
+// each other. Unpaired, it talks to itself, with the Call-ID modified on each
+// leg so that the single UA sees two distinct dialogs.
 
-import type { Socket } from '../../Socket';
+import TestSocket from './TestSocket';
 
-export default class LoopSocket implements Socket {
-	url = 'ws://localhost:12345';
-	via_transport = 'WS';
-	sip_uri = 'sip:localhost:12345;transport=ws';
-
-	private peer: LoopSocket = this;
-
+export default class LoopSocket extends TestSocket {
+	// LoopSocket.pair() links two sockets, so that two UAs talk to each other.
 	static pair(): [LoopSocket, LoopSocket] {
 		const a = new LoopSocket();
 		const b = new LoopSocket();
@@ -21,38 +16,19 @@ export default class LoopSocket implements Socket {
 		return [a, b];
 	}
 
-	connect(): void {
-		setTimeout(() => {
-			this.onconnect();
-		}, 0);
+	private peer: LoopSocket = this;
+
+	protected override onRequest(message: string): void {
+		this.forward(message);
 	}
 
-	disconnect(): void {}
-
-	send(message: string): boolean {
-		const new_message = this.modifyCallId(message);
-
-		setTimeout(() => {
-			this.peer.ondata(new_message);
-		}, 0);
-
-		return true;
+	protected override onResponse(message: string): void {
+		this.forward(message);
 	}
 
-	isConnected(): boolean {
-		return true;
+	private forward(message: string): void {
+		this.peer.receive(this.modifyCallId(message));
 	}
-
-	isConnecting(): boolean {
-		return false;
-	}
-
-	onconnect(): void {}
-
-	ondisconnect(): void {}
-
-	// eslint-disable-next-line @typescript-eslint/no-unused-vars
-	ondata<T>(_event: T): void {}
 
 	// Call-ID: add or drop word '_second'.
 	private modifyCallId(message: string): string {
