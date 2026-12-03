@@ -56,6 +56,7 @@
 		"@types/events": "^3.0.3",
 		"@types/jest": "^30.0.0",
 		"@types/node": "^25.0.10",
+		"@types/sdp-transform": "^3.0.0",
 		"cpx": "^1.5.0",
 		"esbuild": "^0.27.2",
 		"eslint": "^9.39.1",

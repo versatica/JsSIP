@@ -51,6 +51,25 @@ export function sdp(sessionId: number): string {
 	].join('\r\n');
 }
 
+/**
+ * The operations a test can make fail, so that the paths handling a browser
+ * that refuses to cooperate can be driven.
+ */
+export type Failable =
+	| 'getUserMedia'
+	| 'createOffer'
+	| 'createAnswer'
+	| 'setLocalDescription'
+	| 'setRemoteDescription';
+
+let failing: Set<Failable> = new Set();
+
+function refuse<T>(operation: Failable, value: T): Promise<T> {
+	return failing.has(operation)
+		? Promise.reject(new Error(`${operation} failed`))
+		: Promise.resolve(value);
+}
+
 type Listener = (event: unknown) => void;
 
 export class MockRTCPeerConnection {
@@ -82,7 +101,7 @@ export class MockRTCPeerConnection {
 		this.signalingState =
 			description.type === 'offer' ? 'have-local-offer' : 'stable';
 
-		return Promise.resolve();
+		return refuse('setLocalDescription', undefined);
 	}
 
 	setRemoteDescription(description: Description): Promise<void> {
@@ -90,7 +109,7 @@ export class MockRTCPeerConnection {
 		this.signalingState =
 			description.type === 'offer' ? 'have-remote-offer' : 'stable';
 
-		return Promise.resolve();
+		return refuse('setRemoteDescription', undefined);
 	}
 
 	addTrack(track: FakeMediaStreamTrack): { track: FakeMediaStreamTrack } {
@@ -130,7 +149,10 @@ export class MockRTCPeerConnection {
 
 		this.created.push(description);
 
-		return Promise.resolve(description);
+		return refuse(
+			type === 'offer' ? 'createOffer' : 'createAnswer',
+			description
+		);
 	}
 }
 
@@ -139,8 +161,13 @@ let connectionCount = 0;
 /**
  * Defines the globals RTCSession reaches for. Returns the media stream that
  * getUserMedia() hands out, so that a test can check what was attached.
+ *
+ * @param fail - Operations that reject rather than succeed. Each one is the
+ *   browser refusing at a different point of setting a call up.
  */
-export function installWebRTC(): MockMediaStream {
+export function installWebRTC(fail: Failable[] = []): MockMediaStream {
+	failing = new Set(fail);
+
 	const stream = new MockMediaStream([
 		new FakeMediaStreamTrack({ kind: 'audio' }),
 	]);
@@ -164,7 +191,8 @@ export function installWebRTC(): MockMediaStream {
 	globals['navigator'] = {
 		userAgent: '',
 		mediaDevices: {
-			getUserMedia: (): Promise<MockMediaStream> => Promise.resolve(stream),
+			getUserMedia: (): Promise<MockMediaStream> =>
+				refuse('getUserMedia', stream),
 		},
 	};
 

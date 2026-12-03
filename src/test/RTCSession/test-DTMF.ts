@@ -1,4 +1,3 @@
-import type { EventEmitter } from 'events';
 import { once } from 'events';
 import { setTimeout as delay } from 'timers/promises';
 
@@ -422,18 +421,11 @@ async function hangUp(ua: UA, session: RTCSession): Promise<void> {
 
 /**
  * Collects the tones a session reports, incoming and outgoing alike.
- *
- * @remarks
- * - The hand-written declarations of `RTCSession` give 'newDTMF' a union of
- *   listener types that no single signature satisfies, so this goes through
- *   the plain `EventEmitter` until `RTCSession` is ported to TypeScript.
  */
 function collectDTMF(session: RTCSession): NewDTMFEvent[] {
 	const reported: NewDTMFEvent[] = [];
 
-	(session as EventEmitter).on('newDTMF', (event: NewDTMFEvent) =>
-		reported.push(event)
-	);
+	session.on('newDTMF', event => reported.push(event));
 
 	return reported;
 }

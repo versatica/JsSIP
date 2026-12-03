@@ -1,11 +1,25 @@
 import { once } from 'events';
+import { setTimeout as delay } from 'timers/promises';
 
 import './include/common';
 import TestSocket from './include/TestSocket';
+import type { Failable } from './include/webrtc';
 import { installWebRTC, sdp } from './include/webrtc';
 import { startUA, stopUA } from './include/ua';
-import { body, buildResponse, header, method, tag } from './include/sipMessage';
+import {
+	body,
+	buildRequest,
+	buildResponse,
+	cseq,
+	header,
+	headers,
+	method,
+	ruri,
+	status,
+	tag,
+} from './include/sipMessage';
 
+import type { RTCSession } from '../RTCSession';
 import { C, UA } from '../JsSIP';
 
 const LOCAL_URI = 'sip:alice@example.com';
@@ -13,6 +27,12 @@ const LOCAL_CONTACT = 'sip:alice@abcdefabcdef.invalid;transport=ws';
 const PEER_URI = 'sip:bob@example.com';
 const PEER_CONTACT = 'sip:bob@192.0.2.1:5060';
 const PEER_TAG = 'peertag';
+
+// The third party of an attended transfer, which calls in asking to take the
+// established dialog over.
+const REPLACING_URI = 'sip:carol@example.com';
+const REPLACING_TAG = 'replacingtag';
+const REPLACING_CALL_ID = 'the-replacing-call';
 
 /**
  * The session events worth logging. 'failed' is among them so that a call
@@ -36,6 +56,9 @@ const RINGS_AND_ANSWERS = [100, 180, 200];
  * with the given statuses, takes re-INVITEs and accepts the BYE.
  */
 class PeerSocket extends TestSocket {
+	// CSeq of the last request the peer sent within the dialog.
+	private cseq = 0;
+
 	constructor(private readonly toInvite: number[] = RINGS_AND_ANSWERS) {
 		super();
 	}
@@ -46,15 +69,172 @@ class PeerSocket extends TestSocket {
 				// A re-INVITE travels within the dialog: no ringing, just an answer.
 				const statuses = tag(header(request, 'To')) ? [200] : this.toInvite;
 
-				this.receive(...statuses.map(status => this.answer(request, status)));
+				this.receive(...statuses.map(code => this.answer(request, code)));
 				break;
 			}
 
+			case 'REFER': {
+				// RFC 3515: take the transfer on, then report how it goes through
+				// NOTIFY requests sent within the dialog.
+				this.receive(this.answer(request, 202));
+				this.notifyRefer(request, '100 Trying', 'active;expires=60');
+				this.notifyRefer(request, '200 OK', 'terminated;reason=noresource');
+				break;
+			}
+
+			// The NOTIFY requests here are the ones the UA sends when it is the
+			// one being asked to transfer.
+			case 'NOTIFY':
+			case 'INFO':
+			case 'UPDATE':
 			case 'BYE': {
 				this.receive(this.answer(request, 200));
 				break;
 			}
 		}
+	}
+
+	/**
+	 * Sends an INFO within the dialog.
+	 */
+	info(contentType: string, payload: string): void {
+		this.receive(this.inDialog('INFO', [], { contentType, body: payload }));
+	}
+
+	/**
+	 * Re-offers the call with an UPDATE, as the peer would to put it on hold.
+	 */
+	update(extraHeaders: string[] = []): void {
+		this.receive(
+			this.inDialog('UPDATE', extraHeaders, {
+				contentType: 'application/sdp',
+				body: sdp(2).replace('a=sendrecv', 'a=sendonly'),
+			})
+		);
+	}
+
+	/**
+	 * Calls in with an INVITE that asks to take the established dialog over,
+	 * which is how the third party of an attended transfer arrives.
+	 */
+	replaces(): void {
+		const invite = this.requests('INVITE')[0]!;
+
+		this.receive(
+			buildRequest('INVITE', LOCAL_CONTACT, {
+				from: `<${REPLACING_URI}>;tag=${REPLACING_TAG}`,
+				to: `<${LOCAL_URI}>`,
+				callId: REPLACING_CALL_ID,
+				cseq: 1,
+				extraHeaders: [
+					`Contact: <${PEER_CONTACT}>`,
+					// RFC 3891: the tags name the dialog as the party being
+					// replaced sees it.
+					`Replaces: ${header(invite, 'Call-ID')};from-tag=${tag(
+						header(invite, 'From')
+					)};to-tag=${PEER_TAG}`,
+				],
+				contentType: 'application/sdp',
+				body: sdp(2),
+			})
+		);
+	}
+
+	/**
+	 * Re-offers the call with a re-INVITE, the other way a peer puts it on
+	 * hold.
+	 */
+	reinvite(): void {
+		this.receive(
+			this.inDialog('INVITE', [`Contact: <${PEER_CONTACT}>`], {
+				contentType: 'application/sdp',
+				body: sdp(2).replace('a=sendrecv', 'a=sendonly'),
+			})
+		);
+	}
+
+	protected override onResponse(response: string): void {
+		// Every INVITE the peer sends, whether a re-INVITE or one replacing the
+		// call, needs its answer acknowledged from this side. The answers to
+		// the INVITEs the UA sends never reach here, since they are received
+		// rather than sent.
+		if (method(response) === 'INVITE' && status(response) === 200) {
+			this.receive(
+				buildRequest('ACK', LOCAL_CONTACT, {
+					from: header(response, 'From'),
+					to: header(response, 'To'),
+					callId: header(response, 'Call-ID'),
+					cseq: cseq(response).number,
+				})
+			);
+		}
+	}
+
+	/**
+	 * Status codes the UA answered the replacing INVITE with, in order.
+	 */
+	replacesStatuses(): number[] {
+		return this.responses()
+			.filter(response => header(response, 'Call-ID') === REPLACING_CALL_ID)
+			.map(response => status(response));
+	}
+
+	/**
+	 * Asks the UA to transfer the call to the given target.
+	 */
+	refer(target: string): void {
+		this.receive(this.inDialog('REFER', [`Refer-To: <${target}>`]));
+	}
+
+	/**
+	 * Bodies of the NOTIFY requests the UA has sent, in order.
+	 */
+	notified(): string[] {
+		return this.requests('NOTIFY').map(notify => body(notify));
+	}
+
+	/**
+	 * A NOTIFY reporting how the transfer the given REFER asked for is going.
+	 */
+	private notifyRefer(refer: string, statusLine: string, state: string): void {
+		this.receive(
+			buildRequest('NOTIFY', LOCAL_CONTACT, {
+				// The dialog as the peer sees it, which the REFER states the other
+				// way round.
+				from: header(refer, 'To'),
+				to: header(refer, 'From'),
+				callId: header(refer, 'Call-ID'),
+				cseq: ++this.cseq,
+				extraHeaders: [
+					// The subscription is the one the REFER created, named by its
+					// sequence number.
+					`Event: refer;id=${cseq(refer).number}`,
+					`Subscription-State: ${state}`,
+				],
+				contentType: 'message/sipfrag;version=2.0',
+				body: `SIP/2.0 ${statusLine}`,
+			})
+		);
+	}
+
+	/**
+	 * A request within the dialog the initial INVITE established.
+	 */
+	private inDialog(
+		name: string,
+		extraHeaders: string[] = [],
+		content: { contentType?: string; body?: string } = {}
+	): string {
+		const invite = this.requests('INVITE')[0]!;
+
+		return buildRequest(name, LOCAL_CONTACT, {
+			from: `${header(invite, 'To')};tag=${PEER_TAG}`,
+			to: header(invite, 'From'),
+			callId: header(invite, 'Call-ID'),
+			cseq: ++this.cseq,
+			extraHeaders,
+			...content,
+		});
 	}
 
 	// Media directions of the SDP offers the UA has sent, in order.
@@ -65,13 +245,16 @@ class PeerSocket extends TestSocket {
 		);
 	}
 
-	private answer(request: string, status: number): string {
-		// Only a 2xx to an INVITE carries the SDP answer.
-		const answersTheOffer = status >= 200 && status < 300 && isInvite(request);
+	private answer(request: string, code: number): string {
+		// A 2xx answers the offer, whether the INVITE or an UPDATE carried it.
+		const answersTheOffer =
+			code >= 200 &&
+			code < 300 &&
+			(isInvite(request) || body(request).startsWith('v='));
 
-		return buildResponse(request, status, {
+		return buildResponse(request, code, {
 			// A 100 Trying creates nothing, so it gets no tag of ours.
-			toTag: status > 100 ? PEER_TAG : undefined,
+			toTag: code > 100 ? PEER_TAG : undefined,
 			extraHeaders: isInvite(request) ? [`Contact: <${PEER_CONTACT}>`] : [],
 			contentType: answersTheOffer ? 'application/sdp' : undefined,
 			body: answersTheOffer ? sdp(1) : undefined,
@@ -81,6 +264,149 @@ class PeerSocket extends TestSocket {
 
 function isInvite(request: string): boolean {
 	return method(request) === 'INVITE';
+}
+
+/**
+ * Places a call through the given socket and resolves once it is confirmed.
+ */
+async function placeCall(socket: PeerSocket): Promise<[UA, RTCSession]> {
+	const ua = new UA({
+		sockets: socket,
+		uri: LOCAL_URI,
+		contact_uri: LOCAL_CONTACT,
+		register: false,
+	});
+
+	await startUA(ua);
+
+	const session = ua.call(PEER_URI, {
+		mediaConstraints: { audio: true, video: false },
+	});
+
+	await once(session, 'confirmed');
+
+	return [ua, session];
+}
+
+/**
+ * Hangs the call up and stops the UA.
+ */
+async function hangUp(ua: UA, session: RTCSession): Promise<void> {
+	// 'ended' is emitted from within terminate(), so listen before calling it.
+	const ended = once(session, 'ended');
+
+	session.terminate();
+
+	await ended;
+	await stopUA(ua);
+}
+
+const INCOMING_CALL_ID = 'the-incoming-call';
+
+/**
+ * A socket that places a call into the UA: it sends the INVITE, acknowledges
+ * the answer, and can hang up afterwards.
+ */
+class CallerSocket extends TestSocket {
+	private cseq = 0;
+	private toTag: string | undefined;
+
+	/**
+	 * Calls the UA, with an SDP offer unless told otherwise.
+	 */
+	invite({ offer = true }: { offer?: boolean } = {}): void {
+		this.receive(
+			buildRequest('INVITE', LOCAL_CONTACT, {
+				from: `<${PEER_URI}>;tag=${PEER_TAG}`,
+				to: `<${LOCAL_URI}>`,
+				callId: INCOMING_CALL_ID,
+				cseq: ++this.cseq,
+				extraHeaders: [`Contact: <${PEER_CONTACT}>`],
+				contentType: offer ? 'application/sdp' : undefined,
+				body: offer ? sdp(1) : undefined,
+			})
+		);
+	}
+
+	/**
+	 * Hangs the established call up.
+	 */
+	bye(): void {
+		this.receive(
+			buildRequest('BYE', LOCAL_CONTACT, {
+				from: `<${PEER_URI}>;tag=${PEER_TAG}`,
+				to: `<${LOCAL_URI}>;tag=${this.toTag}`,
+				callId: INCOMING_CALL_ID,
+				cseq: ++this.cseq,
+			})
+		);
+	}
+
+	/**
+	 * Status codes the UA has answered the INVITE with, in order.
+	 */
+	inviteStatuses(): number[] {
+		return this.responses('INVITE').map(response => status(response));
+	}
+
+	protected override onResponse(response: string): void {
+		// Acknowledging the answer is what confirms the dialog.
+		if (method(response) === 'INVITE' && status(response) === 200) {
+			this.toTag = tag(header(response, 'To'));
+
+			this.receive(
+				buildRequest('ACK', LOCAL_CONTACT, {
+					from: `<${PEER_URI}>;tag=${PEER_TAG}`,
+					to: header(response, 'To'),
+					callId: INCOMING_CALL_ID,
+					// An ACK carries the sequence number of the INVITE it answers.
+					cseq: cseq(response).number,
+				})
+			);
+		}
+	}
+}
+
+/**
+ * Starts a UA that takes the call the socket is about to place, and resolves
+ * with the session once it is reported. The listeners are registered from
+ * within `newRTCSession`, since the session reaches 'progress' before the
+ * event handler returns.
+ */
+async function receiveCall(socket: CallerSocket): Promise<{
+	ua: UA;
+	session: RTCSession;
+	events: EVENT[];
+}> {
+	const ua = new UA({
+		sockets: socket,
+		uri: LOCAL_URI,
+		contact_uri: LOCAL_CONTACT,
+		register: false,
+	});
+
+	const events: EVENT[] = [];
+	let session!: RTCSession;
+
+	const reported: Promise<void> = new Promise(resolve => {
+		ua.on('newRTCSession', event => {
+			session = event.session;
+
+			for (const name of Object.values(EVENT)) {
+				session.on(name, () => events.push(name));
+			}
+
+			resolve();
+		});
+	});
+
+	await startUA(ua);
+
+	socket.invite();
+
+	await reported;
+
+	return { ua, session, events };
 }
 
 /**
@@ -157,7 +483,7 @@ describe('RTCSession', () => {
 		expect(sent).toEqual({ offer: 'application/sdp', acked: 1 });
 
 		// The peer's answer reached the peer connection.
-		expect(session.connection.remoteDescription).toEqual({
+		expect(session.connection!.remoteDescription).toEqual({
 			type: 'answer',
 			sdp: sdp(1),
 		});
@@ -248,5 +574,510 @@ describe('RTCSession', () => {
 		// A failed INVITE is still acknowledged, and no BYE follows it.
 		expect(socket.requests('ACK')).toHaveLength(1);
 		expect(socket.requests('BYE')).toHaveLength(0);
+	});
+
+	test('an incoming call, answered and then hung up by the peer', async () => {
+		const socket = new CallerSocket();
+		const { ua, session, events } = await receiveCall(socket);
+
+		const answered = {
+			direction: session.direction,
+			remote: session.remote_identity!.uri.toString(),
+		};
+
+		session.answer({ mediaConstraints: { audio: true, video: false } });
+
+		await once(session, 'confirmed');
+
+		const ended = once(session, 'ended');
+
+		socket.bye();
+
+		const [end] = await ended;
+
+		await stopUA(ua);
+
+		expect(answered).toEqual({ direction: 'incoming', remote: PEER_URI });
+
+		// The UA rings before the application answers, and the peer's offer
+		// reached the peer connection.
+		expect(socket.inviteStatuses()).toEqual([100, 180, 200]);
+		expect(session.connection!.remoteDescription).toEqual({
+			type: 'offer',
+			sdp: sdp(1),
+		});
+
+		// The ringing is reported before the application answers, so
+		// 'progress' comes ahead of the 'connecting' that `answer()` emits.
+		// An outgoing call reports the two the other way round.
+		expect(events).toEqual([
+			EVENT.PROGRESS,
+			EVENT.CONNECTING,
+			EVENT.ACCEPTED,
+			EVENT.CONFIRMED,
+			EVENT.ENDED,
+		]);
+
+		expect(end).toMatchObject({ originator: 'remote', cause: C.causes.BYE });
+	});
+
+	test('an incoming call the application rejects', async () => {
+		const socket = new CallerSocket();
+		const { ua, session, events } = await receiveCall(socket);
+
+		const failed = once(session, 'failed');
+
+		session.terminate({ status_code: 486 });
+
+		const [failure] = await failed;
+
+		await stopUA(ua);
+
+		expect(socket.inviteStatuses()).toEqual([100, 180, 486]);
+		expect(events).toEqual([EVENT.PROGRESS, EVENT.FAILED]);
+		expect(failure).toMatchObject({
+			originator: 'local',
+			cause: C.causes.REJECTED,
+		});
+	});
+});
+
+describe('call transfer', () => {
+	beforeEach(() => {
+		installWebRTC();
+	});
+
+	const TRANSFER_TARGET = 'sip:carol@example.com';
+
+	test('refer() asks the peer to transfer, and follows the NOTIFYs', async () => {
+		const socket = new PeerSocket();
+		const [ua, session] = await placeCall(socket);
+
+		const reported: string[] = [];
+		const subscriber = session.refer(TRANSFER_TARGET);
+
+		if (!subscriber) {
+			throw new Error('the session refused to transfer');
+		}
+
+		for (const name of ['requestSucceeded', 'trying', 'accepted', 'failed']) {
+			subscriber.on(name, () => reported.push(name));
+		}
+
+		await delay(100);
+
+		const refer = socket.requests('REFER')[0]!;
+
+		await hangUp(ua, session);
+
+		expect(header(refer, 'Refer-To')).toBe(`<${TRANSFER_TARGET}>`);
+
+		// Built out of the configured address of record, which is the part that
+		// reaches back into the UA through the session.
+		expect(header(refer, 'Referred-By')).toBe(`<${LOCAL_URI}>`);
+
+		expect(reported).toEqual(['requestSucceeded', 'trying', 'accepted']);
+	});
+
+	test('a transfer the peer asks for, and the application declines', async () => {
+		const socket = new PeerSocket();
+		const [ua, session] = await placeCall(socket);
+
+		const asked = once(session, 'refer');
+
+		socket.refer(TRANSFER_TARGET);
+
+		const [transfer] = await asked;
+
+		const referTo = transfer.request.refer_to.uri.toString();
+
+		transfer.reject();
+
+		await delay(100);
+		await hangUp(ua, session);
+
+		expect(referTo).toBe(TRANSFER_TARGET);
+
+		// The REFER is taken on before the application sees it, and the
+		// subscription it created is reported and then closed.
+		expect(socket.responses('REFER').map(status)).toEqual([202]);
+		expect(socket.notified()).toEqual([
+			'SIP/2.0 100 Trying',
+			'SIP/2.0 603 Decline',
+		]);
+	});
+
+	test('an INVITE that replaces the call is reported and can be declined', async () => {
+		const socket = new PeerSocket();
+		const [ua, session] = await placeCall(socket);
+
+		// The replacing call arrives as an initial INVITE, which the UA refuses
+		// with a 405 unless the application is listening for incoming calls.
+		// The session it replaces is reached through the Replaces header field,
+		// so this listener never fires.
+		ua.on('newRTCSession', () => {});
+
+		const asked = once(session, 'replaces');
+
+		socket.replaces();
+
+		const [replacing] = await asked;
+
+		const from = replacing.request.from.uri.toString();
+
+		replacing.reject();
+
+		await delay(50);
+		await hangUp(ua, session);
+
+		expect(from).toBe(REPLACING_URI);
+
+		// The replacing INVITE is answered on its own transaction, and the call
+		// it tried to take over carries on.
+		expect(socket.replacesStatuses()).toEqual([100, 486]);
+		expect(socket.requests('BYE')).toHaveLength(1);
+	});
+
+	test('accepting a transfer calls the target and reports its progress', async () => {
+		const socket = new PeerSocket();
+		const [ua, session] = await placeCall(socket);
+
+		const asked = once(session, 'refer');
+
+		socket.refer(TRANSFER_TARGET);
+
+		const [transfer] = await asked;
+
+		// Taking the transfer on places a second call, whose progress the
+		// notifier reports back to the peer that asked for it.
+		transfer.accept(undefined, {
+			mediaConstraints: { audio: true, video: false },
+		});
+
+		await delay(150);
+		await hangUp(ua, session);
+
+		const placed = socket.requests('INVITE')[1]!;
+
+		expect(ruri(placed)).toBe(TRANSFER_TARGET);
+		expect(socket.notified()).toEqual([
+			'SIP/2.0 100 Trying',
+			'SIP/2.0 180 Ringing',
+			'SIP/2.0 200 OK',
+		]);
+	});
+
+	test('accepting a replacing INVITE ends the call it took over', async () => {
+		const socket = new PeerSocket();
+		const [ua, session] = await placeCall(socket);
+
+		// The replacing call is reported like any other incoming one, so it is
+		// answered from here.
+		ua.on('newRTCSession', ({ session: replacing }) => {
+			replacing.answer({ mediaConstraints: { audio: true, video: false } });
+		});
+
+		const asked = once(session, 'replaces');
+
+		socket.replaces();
+
+		const [replacing] = await asked;
+
+		// The call being replaced ends once the new one is confirmed.
+		const ended = once(session, 'ended');
+
+		replacing.accept();
+
+		const [end] = await ended;
+
+		// Counted before the UA is stopped, which hangs the new call up too.
+		const byes = socket.requests('BYE').length;
+
+		await stopUA(ua);
+
+		expect(socket.replacesStatuses()).toEqual([100, 180, 200]);
+		expect(end).toMatchObject({ originator: 'local', cause: C.causes.BYE });
+
+		// The call that was taken over is hung up, the new one carries on.
+		expect(byes).toBe(1);
+	});
+});
+
+describe('session timers', () => {
+	beforeEach(() => {
+		installWebRTC();
+	});
+
+	test('the initial INVITE offers to run them', async () => {
+		const socket = new PeerSocket();
+		const [ua, session] = await placeCall(socket);
+
+		await hangUp(ua, session);
+
+		const invite = socket.requests('INVITE')[0]!;
+
+		expect(header(invite, 'Session-Expires')).toBe('90');
+		expect(header(invite, 'Supported')).toContain('timer');
+	});
+
+	test('a UA configured without them does not offer them', async () => {
+		const socket = new PeerSocket();
+		const ua = new UA({
+			sockets: socket,
+			uri: LOCAL_URI,
+			contact_uri: LOCAL_CONTACT,
+			register: false,
+			session_timers: false,
+		});
+
+		await startUA(ua);
+
+		const session = ua.call(PEER_URI, {
+			mediaConstraints: { audio: true, video: false },
+		});
+
+		await once(session, 'confirmed');
+		await hangUp(ua, session);
+
+		const invite = socket.requests('INVITE')[0]!;
+
+		expect(headers(invite, 'Session-Expires')).toEqual([]);
+		expect(header(invite, 'Supported')).not.toContain('timer');
+	});
+});
+
+describe('a browser that refuses to set the call up', () => {
+	/**
+	 * Places a call with the given operations failing, and resolves with what
+	 * the session reported and what reached the wire.
+	 */
+	async function callWith(
+		fail: Failable[],
+		event: string
+	): Promise<{ reported: boolean; failure: unknown; invites: number }> {
+		installWebRTC(fail);
+
+		const socket = new PeerSocket();
+		const ua = new UA({
+			sockets: socket,
+			uri: LOCAL_URI,
+			contact_uri: LOCAL_CONTACT,
+			register: false,
+		});
+
+		await startUA(ua);
+
+		const session = ua.call(PEER_URI, {
+			mediaConstraints: { audio: true, video: false },
+		});
+
+		let reported = false;
+
+		session.on(event, () => (reported = true));
+
+		const [failure] = await once(session, 'failed');
+
+		await stopUA(ua);
+
+		return { reported, failure, invites: socket.requests('INVITE').length };
+	}
+
+	test('media the user does not grant fails the call before it is sent', async () => {
+		const outcome = await callWith(['getUserMedia'], 'getusermediafailed');
+
+		expect(outcome.reported).toBe(true);
+		expect(outcome.failure).toMatchObject({
+			originator: 'local',
+			cause: C.causes.USER_DENIED_MEDIA_ACCESS,
+		});
+		expect(outcome.invites).toBe(0);
+	});
+
+	test('an offer the peer connection cannot build fails the call too', async () => {
+		const outcome = await callWith(
+			['createOffer'],
+			'peerconnection:createofferfailed'
+		);
+
+		expect(outcome.reported).toBe(true);
+		expect(outcome.failure).toMatchObject({
+			originator: 'local',
+			cause: C.causes.WEBRTC_ERROR,
+		});
+		expect(outcome.invites).toBe(0);
+	});
+});
+
+describe('in-dialog requests', () => {
+	beforeEach(() => {
+		installWebRTC();
+	});
+
+	const CONTENT_TYPE = 'application/x-test';
+
+	/**
+	 * Collects what the session reports through 'newInfo', as
+	 * `originator:contentType` pairs.
+	 */
+	function collectInfo(session: RTCSession): string[] {
+		const reported: string[] = [];
+
+		session.on('newInfo', ({ originator, info }) =>
+			reported.push(`${originator}:${info.contentType}`)
+		);
+
+		return reported;
+	}
+
+	test('sendInfo() carries the content type and the body', async () => {
+		const socket = new PeerSocket();
+		const [ua, session] = await placeCall(socket);
+
+		const reported = collectInfo(session);
+
+		session.sendInfo(CONTENT_TYPE, 'hello there');
+
+		await delay(50);
+		await hangUp(ua, session);
+
+		const info = socket.requests('INFO')[0]!;
+
+		expect(header(info, 'Content-Type')).toBe(CONTENT_TYPE);
+		expect(body(info)).toBe('hello there');
+		expect(reported).toEqual([`local:${CONTENT_TYPE}`]);
+	});
+
+	test('an INFO that arrives is reported and answered', async () => {
+		const socket = new PeerSocket();
+		const [ua, session] = await placeCall(socket);
+
+		const reported = collectInfo(session);
+
+		socket.info(CONTENT_TYPE, 'ping');
+
+		await delay(50);
+		await hangUp(ua, session);
+
+		expect(reported).toEqual([`remote:${CONTENT_TYPE}`]);
+		expect(socket.responses('INFO').map(response => status(response))).toEqual([
+			200,
+		]);
+	});
+
+	test('hold() re-offers with an UPDATE when asked to', async () => {
+		const socket = new PeerSocket();
+		const [ua, session] = await placeCall(socket);
+
+		await reoffer(done => session.hold({ useUpdate: true }, done));
+
+		const onHold = session.isOnHold();
+
+		await hangUp(ua, session);
+
+		const update = socket.requests('UPDATE')[0]!;
+
+		expect(onHold).toEqual({ local: true, remote: false });
+		expect(header(update, 'Content-Type')).toBe('application/sdp');
+		expect(body(update)).toContain('a=sendonly');
+
+		// The offer travelled in the UPDATE, so no second INVITE was needed.
+		expect(socket.requests('INVITE')).toHaveLength(1);
+	});
+
+	test('an UPDATE that arrives re-answers the call', async () => {
+		const socket = new PeerSocket();
+		const [ua, session] = await placeCall(socket);
+
+		const updated = once(session, 'update');
+
+		socket.update();
+
+		await updated;
+		await delay(50);
+
+		const answered = socket
+			.responses('UPDATE')
+			.map(response => status(response));
+
+		await hangUp(ua, session);
+
+		expect(answered).toEqual([200]);
+		expect(session.isOnHold()).toEqual({ local: false, remote: true });
+	});
+
+	test('a refresh the peer asks for names the refresher in the answer', async () => {
+		const socket = new PeerSocket();
+		const [ua, session] = await placeCall(socket);
+
+		const updated = once(session, 'update');
+
+		socket.update(['Session-Expires: 120;refresher=uac']);
+
+		await updated;
+		await delay(50);
+
+		const answer = socket.responses('UPDATE')[0]!;
+
+		await hangUp(ua, session);
+
+		// RFC 4028: the answer settles the interval and says who refreshes it.
+		expect(header(answer, 'Session-Expires')).toBe('120;refresher=uac');
+	});
+
+	test('a re-INVITE that arrives re-answers the call', async () => {
+		const socket = new PeerSocket();
+		const [ua, session] = await placeCall(socket);
+
+		const reinvited = once(session, 'reinvite');
+
+		socket.reinvite();
+
+		await reinvited;
+		await delay(50);
+
+		const answered = socket.responses('INVITE').map(r => status(r));
+		const onHold = session.isOnHold();
+
+		await hangUp(ua, session);
+
+		expect(answered).toEqual([100, 200]);
+		expect(onHold).toEqual({ local: false, remote: true });
+	});
+
+	test('mute() and unmute() report what is muted', async () => {
+		const socket = new PeerSocket();
+		const [ua, session] = await placeCall(socket);
+
+		const events: string[] = [];
+
+		session.on('muted', () => events.push('muted'));
+		session.on('unmuted', () => events.push('unmuted'));
+
+		session.mute({ audio: true, video: false });
+
+		const whileMuted = session.isMuted();
+
+		session.unmute({ audio: true, video: false });
+
+		const afterwards = session.isMuted();
+
+		await hangUp(ua, session);
+
+		// Muting is local to the media, so nothing goes out on the wire.
+		expect(events).toEqual(['muted', 'unmuted']);
+		expect(whileMuted).toEqual({ audio: true, video: false });
+		expect(afterwards).toEqual({ audio: false, video: false });
+	});
+
+	test('renegotiate() re-offers the call unchanged', async () => {
+		const socket = new PeerSocket();
+		const [ua, session] = await placeCall(socket);
+
+		await reoffer(done => session.renegotiate({}, done));
+
+		await hangUp(ua, session);
+
+		// The initial offer and the one that renegotiated, both sendrecv.
+		expect(socket.directions()).toEqual(['sendrecv', 'sendrecv']);
 	});
 });

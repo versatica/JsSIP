@@ -36,11 +36,11 @@ function createReplacedSession(
 	const outgoing = direction === 'outgoing';
 
 	return {
-		_request: { call_id: CALL_ID },
+		request: { call_id: CALL_ID },
 		// Tags of the From and To header fields of the initial INVITE.
-		_from_tag: outgoing ? LOCAL_TAG : REMOTE_TAG,
-		_to_tag: outgoing ? REMOTE_TAG : LOCAL_TAG,
-		_dialog: {
+		from_tag: outgoing ? LOCAL_TAG : REMOTE_TAG,
+		to_tag: outgoing ? REMOTE_TAG : LOCAL_TAG,
+		dialog: {
 			id: { call_id: CALL_ID, local_tag: LOCAL_TAG, remote_tag: REMOTE_TAG },
 		},
 	};
@@ -133,7 +133,7 @@ describe('ReferSubscriber.sendRefer()', () => {
 	test('Replaces of a session without dialog', () => {
 		const replaces = {
 			...createReplacedSession('outgoing'),
-			_dialog: null,
+			dialog: null,
 		};
 
 		expect(field(sendRefer({ replaces }), 'Refer-To')).toBe(

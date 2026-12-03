@@ -950,7 +950,7 @@ export class UA extends EventEmitter<UAEventMap> {
 	 * @internal
 	 */
 	newRTCSession(session: RTCSession, data: RTCSessionEvent): void {
-		this.#sessions[session.id] = session;
+		this.#sessions[session.id!] = session;
 		this.emit('newRTCSession', data);
 	}
 
@@ -958,7 +958,7 @@ export class UA extends EventEmitter<UAEventMap> {
 	 * @internal
 	 */
 	destroyRTCSession(session: RTCSession): void {
-		delete this.#sessions[session.id];
+		delete this.#sessions[session.id!];
 
 		this.#mayClose();
 	}

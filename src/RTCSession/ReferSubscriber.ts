@@ -79,10 +79,10 @@ export type ReferSubscriberEventHandlers = {
  * `RTCSession` is ported to TypeScript.
  */
 export interface ReplacedSession {
-	readonly _dialog: { id: DialogId } | null;
-	readonly _request: { call_id: string };
-	readonly _from_tag: string | null;
-	readonly _to_tag: string | null;
+	readonly dialog: { id: DialogId } | null;
+	readonly request: { call_id?: string } | null;
+	readonly from_tag: string | null;
+	readonly to_tag: string | null;
 }
 
 /**
@@ -113,7 +113,7 @@ export type SendReferOptions = {
  * `RTCSession` is ported to TypeScript.
  */
 export interface ReferSubscriberSession {
-	readonly contact: string;
+	readonly contact: string | null;
 	readonly ua: {
 		readonly configuration: { uri: URI };
 	};
@@ -200,7 +200,7 @@ export class ReferSubscriber extends EventEmitter {
 		let replaces = null;
 
 		if (options.replaces) {
-			const dialog = options.replaces._dialog;
+			const dialog = options.replaces.dialog;
 
 			// RFC 3891 section 3: to-tag is the remote tag and from-tag the local
 			// tag of the dialog to replace, whoever sent the initial INVITE.
@@ -209,9 +209,9 @@ export class ReferSubscriber extends EventEmitter {
 				replaces += `;to-tag=${dialog.id.remote_tag}`;
 				replaces += `;from-tag=${dialog.id.local_tag}`;
 			} else {
-				replaces = options.replaces._request.call_id;
-				replaces += `;to-tag=${options.replaces._to_tag}`;
-				replaces += `;from-tag=${options.replaces._from_tag}`;
+				replaces = `${options.replaces.request?.call_id}`;
+				replaces += `;to-tag=${options.replaces.to_tag}`;
+				replaces += `;from-tag=${options.replaces.from_tag}`;
 			}
 
 			replaces = encodeURIComponent(replaces);
