@@ -1,0 +1,361 @@
+import { EventEmitter } from 'events';
+
+import * as JsSIP_C from '../Constants';
+import type { DialogId, DialogSendRequestOptions } from '../Dialog';
+import * as Grammar from '../Grammar';
+import { Logger } from '../Logger';
+import type {
+	IncomingRequest,
+	IncomingResponse,
+	OutgoingRequest,
+} from '../SIPMessage';
+import * as Utils from '../Utils';
+import URI = require('../URI');
+
+const logger = new Logger('RTCSession:ReferSubscriber');
+
+/**
+ * Reported when the REFER got a final positive response.
+ */
+export type ReferRequestSucceededEvent = {
+	response: IncomingResponse;
+};
+
+/**
+ * Reported when the REFER was not accepted.
+ */
+export type ReferRequestFailedEvent = {
+	/**
+	 * The response that failed the REFER, or `null` when the request never
+	 * got one.
+	 */
+	response: IncomingResponse | null;
+	cause: JsSIP_C.causes;
+};
+
+/**
+ * Reported for each NOTIFY the peer sends about how the transfer is going.
+ */
+export type ReferNotifyEvent = {
+	request: IncomingRequest;
+	/**
+	 * Status line of the `message/sipfrag` body of the NOTIFY, so the status
+	 * the transferred call has reached.
+	 */
+	status_line: Grammar.StatusLine;
+};
+
+/**
+ * The events a {@link ReferSubscriber} emits.
+ */
+export type ReferSubscriberEventMap = {
+	requestSucceeded: [event: ReferRequestSucceededEvent];
+	requestFailed: [event: ReferRequestFailedEvent];
+	/**
+	 * The REFER was challenged and sent again, so {@link ReferSubscriber.id}
+	 * has changed.
+	 */
+	authenticated: [];
+	trying: [event: ReferNotifyEvent];
+	progress: [event: ReferNotifyEvent];
+	accepted: [event: ReferNotifyEvent];
+	failed: [event: ReferNotifyEvent];
+};
+
+/**
+ * The listeners the application registers through the `eventHandlers` option
+ * of `send()`.
+ */
+export type ReferSubscriberEventHandlers = {
+	[K in keyof ReferSubscriberEventMap]: (
+		...args: ReferSubscriberEventMap[K]
+	) => void;
+};
+
+/**
+ * The `RTCSession` surface the session to be replaced is read through.
+ *
+ * TODO: Replace with `import type { RTCSession } from '../RTCSession'` once
+ * `RTCSession` is ported to TypeScript.
+ */
+export interface ReplacedSession {
+	readonly _dialog: { id: DialogId } | null;
+	readonly _request: { call_id: string };
+	readonly _from_tag: string | null;
+	readonly _to_tag: string | null;
+}
+
+/**
+ * Options accepted by `sendRefer()`.
+ */
+export type SendReferOptions = {
+	/**
+	 * Whole `Name: value` header field lines to add to the REFER.
+	 */
+	extraHeaders?: string[] | null;
+	/**
+	 * Listeners registered before the REFER is sent, so that no event is
+	 * missed.
+	 */
+	eventHandlers?: Partial<ReferSubscriberEventHandlers> | null;
+	/**
+	 * Session the transfer is to replace, which adds a `Replaces` parameter to
+	 * the Refer-To URI per
+	 * [RFC 3891](https://datatracker.ietf.org/doc/html/rfc3891).
+	 */
+	replaces?: ReplacedSession | null;
+};
+
+/**
+ * The `RTCSession` surface a refer subscriber depends on.
+ *
+ * TODO: Replace with `import type { RTCSession } from '../RTCSession'` once
+ * `RTCSession` is ported to TypeScript.
+ */
+export interface ReferSubscriberSession {
+	readonly contact: string;
+	// The session exposes no accessor for the UA it belongs to.
+	readonly _ua: {
+		readonly configuration: { uri: URI };
+	};
+
+	sendRequest(
+		method: string,
+		options?: DialogSendRequestOptions
+	): OutgoingRequest | undefined;
+}
+
+/**
+ * Asks the peer to transfer the call, by sending a REFER and following the
+ * NOTIFY requests that report how it goes, per
+ * [RFC 3515](https://datatracker.ietf.org/doc/html/rfc3515).
+ */
+export class ReferSubscriber extends EventEmitter {
+	#session: ReferSubscriberSession;
+	#id: number | null;
+
+	constructor(session: ReferSubscriberSession) {
+		super();
+
+		this.#id = null;
+		this.#session = session;
+	}
+
+	/**
+	 * Sequence number of the REFER, which is the `id` parameter of the Event
+	 * header field of the NOTIFY requests that answer it.
+	 *
+	 * @remarks
+	 * - `null` until the REFER is sent, and renewed when the REFER is
+	 *   challenged, which the `authenticated` event reports.
+	 */
+	get id(): number | null {
+		return this.#id;
+	}
+
+	/**
+	 * Ask the peer to transfer the call to the given target.
+	 *
+	 * @remarks
+	 * - Called by the `RTCSession`. Applications ask for a transfer through
+	 *   its `refer()` instead.
+	 */
+	sendRefer(target: URI | string, options: SendReferOptions = {}): void {
+		logger.debug('sendRefer()');
+
+		const extraHeaders = Utils.cloneArray(options.extraHeaders);
+		const eventHandlers = Utils.cloneObject(options.eventHandlers);
+
+		// Set event handlers. They are registered one by one, rather than by
+		// iterating the object, so that each listener keeps the signature of the
+		// event it is registered for.
+		if (eventHandlers.requestSucceeded) {
+			this.on('requestSucceeded', eventHandlers.requestSucceeded);
+		}
+
+		if (eventHandlers.requestFailed) {
+			this.on('requestFailed', eventHandlers.requestFailed);
+		}
+
+		if (eventHandlers.authenticated) {
+			this.on('authenticated', eventHandlers.authenticated);
+		}
+
+		if (eventHandlers.trying) {
+			this.on('trying', eventHandlers.trying);
+		}
+
+		if (eventHandlers.progress) {
+			this.on('progress', eventHandlers.progress);
+		}
+
+		if (eventHandlers.accepted) {
+			this.on('accepted', eventHandlers.accepted);
+		}
+
+		if (eventHandlers.failed) {
+			this.on('failed', eventHandlers.failed);
+		}
+
+		// Replaces URI header field.
+		let replaces = null;
+
+		if (options.replaces) {
+			const dialog = options.replaces._dialog;
+
+			// RFC 3891 section 3: to-tag is the remote tag and from-tag the local
+			// tag of the dialog to replace, whoever sent the initial INVITE.
+			if (dialog) {
+				replaces = dialog.id.call_id;
+				replaces += `;to-tag=${dialog.id.remote_tag}`;
+				replaces += `;from-tag=${dialog.id.local_tag}`;
+			} else {
+				replaces = options.replaces._request.call_id;
+				replaces += `;to-tag=${options.replaces._to_tag}`;
+				replaces += `;from-tag=${options.replaces._from_tag}`;
+			}
+
+			replaces = encodeURIComponent(replaces);
+		}
+
+		// Refer-To header field.
+		const referTo = `Refer-To: <${target}${replaces ? `?Replaces=${replaces}` : ''}>`;
+
+		extraHeaders.push(referTo);
+
+		// Referred-By header field (if not already present).
+		if (
+			!extraHeaders.some(header =>
+				header.toLowerCase().startsWith('referred-by:')
+			)
+		) {
+			const uri = this.#session._ua.configuration.uri;
+
+			const referredBy = `Referred-By: <${uri.scheme}:${uri.user}@${uri.host}>`;
+
+			extraHeaders.push(referredBy);
+		}
+
+		extraHeaders.push(`Contact: ${this.#session.contact}`);
+
+		const request = this.#session.sendRequest(JsSIP_C.REFER, {
+			extraHeaders,
+			eventHandlers: {
+				onSuccessResponse: response => {
+					this.#requestSucceeded(response);
+				},
+				onErrorResponse: response => {
+					this.#requestFailed(response, JsSIP_C.causes.REJECTED);
+				},
+				onTransportError: () => {
+					this.#requestFailed(null, JsSIP_C.causes.CONNECTION_ERROR);
+				},
+				onRequestTimeout: () => {
+					this.#requestFailed(null, JsSIP_C.causes.REQUEST_TIMEOUT);
+				},
+				onDialogError: () => {
+					this.#requestFailed(null, JsSIP_C.causes.DIALOG_ERROR);
+				},
+				onAuthenticated: _request => {
+					this.#id = _request.cseq;
+					this.emit('authenticated');
+				},
+			},
+		});
+
+		// The session only builds a refer subscriber once it holds a dialog, so
+		// the REFER was certainly sent.
+		this.#id = request!.cseq;
+	}
+
+	/**
+	 * Take over a NOTIFY reporting how the transfer is going.
+	 *
+	 * @remarks
+	 * - Called by the `RTCSession`. The application must not call it.
+	 * - A NOTIFY with no body, or one whose body does not start with a status
+	 *   line, is discarded, so no event is reported for it.
+	 */
+	receiveNotify(request: IncomingRequest): void {
+		logger.debug('receiveNotify()');
+
+		if (!request.body) {
+			return;
+		}
+
+		const status_line: Grammar.StatusLine | -1 = Grammar.parse(
+			request.body.trim().split('\r\n', 1)[0]!,
+			'Status_Line'
+		);
+
+		if (status_line === -1) {
+			logger.debug(
+				`receiveNotify() | error parsing NOTIFY body: "${request.body}"`
+			);
+
+			return;
+		}
+
+		// The grammar only accepts a three digit status code, so matching the
+		// written form tells the ranges apart.
+		const status_code = String(status_line.status_code);
+
+		switch (true) {
+			case /^100$/.test(status_code): {
+				this.emit('trying', {
+					request,
+					status_line,
+				});
+				break;
+			}
+
+			case /^1[0-9]{2}$/.test(status_code): {
+				this.emit('progress', {
+					request,
+					status_line,
+				});
+				break;
+			}
+
+			case /^2[0-9]{2}$/.test(status_code): {
+				this.emit('accepted', {
+					request,
+					status_line,
+				});
+				break;
+			}
+
+			default: {
+				this.emit('failed', {
+					request,
+					status_line,
+				});
+				break;
+			}
+		}
+	}
+
+	#requestSucceeded(response: IncomingResponse): void {
+		logger.debug('REFER succeeded');
+
+		logger.debug('emit "requestSucceeded"');
+
+		this.emit('requestSucceeded', {
+			response,
+		});
+	}
+
+	#requestFailed(
+		response: IncomingResponse | null,
+		cause: JsSIP_C.causes
+	): void {
+		logger.debug('REFER failed');
+
+		logger.debug('emit "requestFailed"');
+
+		this.emit('requestFailed', {
+			response: response || null,
+			cause,
+		});
+	}
+}

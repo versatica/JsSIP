@@ -1,0 +1,257 @@
+import '../include/common';
+
+import { causes } from '../../Constants';
+import type { DialogRequestSenderEventHandlers } from '../../Dialog/RequestSender';
+import type {
+	ReferNotifyEvent,
+	ReferSubscriberSession,
+	ReplacedSession,
+} from '../../RTCSession/ReferSubscriber';
+import { ReferSubscriber } from '../../RTCSession/ReferSubscriber';
+import type {
+	IncomingRequest,
+	IncomingResponse,
+	OutgoingRequest,
+} from '../../SIPMessage';
+import URI = require('../../URI');
+
+const TARGET = 'sip:bob@example.com';
+const CALL_ID = 'a84b4c76e66710';
+const LOCAL_TAG = 'localtag';
+const REMOTE_TAG = 'remotetag';
+
+const CONTACT = '<sip:alice@example.com;transport=ws>';
+
+// A response is only ever handed on to the application, so nothing has to be
+// in it.
+const RESPONSE = {} as IncomingResponse;
+
+const LOCAL_AOR = new URI('sip', 'alice', 'example.com');
+
+// Session to replace, with the fields set by RTCSession once its dialog is
+// confirmed.
+function createReplacedSession(
+	direction: 'outgoing' | 'incoming'
+): ReplacedSession {
+	const outgoing = direction === 'outgoing';
+
+	return {
+		_request: { call_id: CALL_ID },
+		// Tags of the From and To header fields of the initial INVITE.
+		_from_tag: outgoing ? LOCAL_TAG : REMOTE_TAG,
+		_to_tag: outgoing ? REMOTE_TAG : LOCAL_TAG,
+		_dialog: {
+			id: { call_id: CALL_ID, local_tag: LOCAL_TAG, remote_tag: REMOTE_TAG },
+		},
+	};
+}
+
+// Sends a REFER and returns the header fields it added to the request.
+function sendRefer(options: {
+	replaces?: ReplacedSession;
+	extraHeaders?: string[];
+}): string[] {
+	let extraHeaders: string[] = [];
+
+	const session: ReferSubscriberSession = {
+		contact: CONTACT,
+		_ua: { configuration: { uri: LOCAL_AOR } },
+		sendRequest(_method, sent = {}) {
+			extraHeaders = sent.extraHeaders ?? [];
+
+			return { cseq: 1 } as OutgoingRequest;
+		},
+	};
+
+	new ReferSubscriber(session).sendRefer(TARGET, options);
+
+	return extraHeaders;
+}
+
+/**
+ * Sends a REFER with every listener registered through `eventHandlers`, lets
+ * the caller play what becomes of the request, and returns what the
+ * subscriber reported.
+ */
+function referOutcome(
+	respond: (handlers: Partial<DialogRequestSenderEventHandlers>) => void
+): [string, unknown][] {
+	let handlers: Partial<DialogRequestSenderEventHandlers> = {};
+
+	const session: ReferSubscriberSession = {
+		contact: CONTACT,
+		_ua: { configuration: { uri: LOCAL_AOR } },
+		sendRequest(_method, sent = {}) {
+			handlers = sent.eventHandlers ?? {};
+
+			return { cseq: 1 } as OutgoingRequest;
+		},
+	};
+
+	const subscriber = new ReferSubscriber(session);
+	const reported: [string, unknown][] = [];
+
+	subscriber.sendRefer(TARGET, {
+		eventHandlers: {
+			requestSucceeded: event => reported.push(['requestSucceeded', event]),
+			requestFailed: event => reported.push(['requestFailed', event]),
+			// The subscriber is indexed by its id, so what matters about this
+			// event is the id the session can read when it fires.
+			authenticated: () => reported.push(['authenticated', subscriber.id]),
+		},
+	});
+
+	respond(handlers);
+
+	return reported;
+}
+
+// The one header field with the given name, if any.
+function field(headers: string[], name: string): string | undefined {
+	return headers.find(header =>
+		header.toLowerCase().startsWith(`${name.toLowerCase()}:`)
+	);
+}
+
+describe('ReferSubscriber.sendRefer()', () => {
+	test('Replaces of an outgoing session', () => {
+		const headers = sendRefer({ replaces: createReplacedSession('outgoing') });
+
+		expect(field(headers, 'Refer-To')).toBe(
+			'Refer-To: <sip:bob@example.com?Replaces=a84b4c76e66710%3Bto-tag%3Dremotetag%3Bfrom-tag%3Dlocaltag>'
+		);
+	});
+
+	test('Replaces of an incoming session', () => {
+		const headers = sendRefer({ replaces: createReplacedSession('incoming') });
+
+		expect(field(headers, 'Refer-To')).toBe(
+			'Refer-To: <sip:bob@example.com?Replaces=a84b4c76e66710%3Bto-tag%3Dremotetag%3Bfrom-tag%3Dlocaltag>'
+		);
+	});
+
+	test('Replaces of a session without dialog', () => {
+		const replaces = {
+			...createReplacedSession('outgoing'),
+			_dialog: null,
+		};
+
+		expect(field(sendRefer({ replaces }), 'Refer-To')).toBe(
+			'Refer-To: <sip:bob@example.com?Replaces=a84b4c76e66710%3Bto-tag%3Dremotetag%3Bfrom-tag%3Dlocaltag>'
+		);
+	});
+
+	test('a transfer that replaces nothing', () => {
+		const headers = sendRefer({});
+
+		expect(field(headers, 'Refer-To')).toBe('Refer-To: <sip:bob@example.com>');
+	});
+
+	test('the local address goes out as Referred-By, next to the Contact', () => {
+		const headers = sendRefer({});
+
+		expect(field(headers, 'Referred-By')).toBe(
+			'Referred-By: <sip:alice@example.com>'
+		);
+		expect(field(headers, 'Contact')).toBe(`Contact: ${CONTACT}`);
+	});
+
+	test('a Referred-By the caller gave is left alone', () => {
+		const given = 'Referred-By: <sip:carol@example.com>';
+
+		const headers = sendRefer({ extraHeaders: [given] });
+
+		expect(headers.filter(header => header.startsWith('Referred-By:'))).toEqual(
+			[given]
+		);
+	});
+});
+
+describe('the outcome of the REFER', () => {
+	test('a final positive response reports "requestSucceeded"', () => {
+		expect(
+			referOutcome(handlers => handlers.onSuccessResponse!(RESPONSE))
+		).toEqual([['requestSucceeded', { response: RESPONSE }]]);
+	});
+
+	test('each way the REFER can fail has its own cause', () => {
+		const reported = referOutcome(handlers => {
+			handlers.onErrorResponse!(RESPONSE);
+			handlers.onTransportError!();
+			handlers.onRequestTimeout!();
+			handlers.onDialogError!(RESPONSE);
+		});
+
+		expect(reported).toEqual([
+			['requestFailed', { response: RESPONSE, cause: causes.REJECTED }],
+			['requestFailed', { response: null, cause: causes.CONNECTION_ERROR }],
+			['requestFailed', { response: null, cause: causes.REQUEST_TIMEOUT }],
+			// Only a response the peer sent is reported, so a dialog error
+			// carries none even though one went into it.
+			['requestFailed', { response: null, cause: causes.DIALOG_ERROR }],
+		]);
+	});
+
+	test('a challenged REFER renews the id the session indexes it by', () => {
+		const reported = referOutcome(handlers =>
+			handlers.onAuthenticated!({ cseq: 2 } as OutgoingRequest)
+		);
+
+		expect(reported).toEqual([['authenticated', 2]]);
+	});
+});
+
+// A NOTIFY as the peer sends it, of which only the body is read.
+function notify(body: string): IncomingRequest {
+	return { body } as IncomingRequest;
+}
+
+/**
+ * Feeds the given NOTIFY bodies to a subscriber and returns the events it
+ * reported, as `[name, status code]` pairs.
+ */
+function receiveNotify(...bodies: string[]): [string, number][] {
+	const subscriber = new ReferSubscriber({} as ReferSubscriberSession);
+
+	const reported: [string, number][] = [];
+
+	for (const name of ['trying', 'progress', 'accepted', 'failed']) {
+		subscriber.on(name, ({ status_line }: ReferNotifyEvent) =>
+			reported.push([name, status_line.status_code])
+		);
+	}
+
+	for (const body of bodies) {
+		subscriber.receiveNotify(notify(body));
+	}
+
+	return reported;
+}
+
+describe('ReferSubscriber.receiveNotify()', () => {
+	test('each status range is reported as its own event', () => {
+		expect(
+			receiveNotify(
+				'SIP/2.0 100 Trying',
+				'SIP/2.0 180 Ringing',
+				'SIP/2.0 200 OK',
+				'SIP/2.0 486 Busy Here'
+			)
+		).toEqual([
+			['trying', 100],
+			['progress', 180],
+			['accepted', 200],
+			['failed', 486],
+		]);
+	});
+
+	test('only the status line of the body is read', () => {
+		expect(
+			receiveNotify('SIP/2.0 200 OK\r\nContact: <sip:bob@example.com>\r\n')
+		).toEqual([['accepted', 200]]);
+	});
+
+	test('a NOTIFY that reports no status is discarded', () => {
+		expect(receiveNotify('', 'what you will')).toEqual([]);
+	});
+});

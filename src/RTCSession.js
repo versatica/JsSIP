@@ -17,7 +17,9 @@ const { Info: RTCSession_Info } = require('./RTCSession/Info');
 const {
 	ReferNotifier: RTCSession_ReferNotifier,
 } = require('./RTCSession/ReferNotifier');
-const RTCSession_ReferSubscriber = require('./RTCSession/ReferSubscriber');
+const {
+	ReferSubscriber: RTCSession_ReferSubscriber,
+} = require('./RTCSession/ReferSubscriber');
 const URI = require('./URI');
 
 const logger = new Logger('RTCSession');
