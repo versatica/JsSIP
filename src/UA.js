@@ -3,7 +3,7 @@
 const EventEmitter = require('events').EventEmitter;
 const { Logger } = require('./Logger');
 const JsSIP_C = require('./Constants');
-const Registrator = require('./Registrator');
+const { Registrator } = require('./Registrator');
 const RTCSession = require('./RTCSession');
 const Subscriber = require('./Subscriber');
 const Notifier = require('./Notifier');
