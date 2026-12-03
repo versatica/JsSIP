@@ -398,6 +398,164 @@ describe('subscriber/notifier communication', () => {
 		expect(sentOnStop).toEqual([`${EXPIRES}`, '0']);
 		expect(terminationCode).toBe(subscriber.C.UA_STOPPED);
 	});
+
+	test('notifier answers 489 when nobody listens to "newSubscribe"', async () => {
+		const socket = new LoopSocket();
+
+		const ua = new UA({
+			sockets: socket,
+			uri: 'sip:ikq@example.com',
+			register: false,
+		});
+
+		await startUA(ua);
+
+		const subscriber = ua.subscribe('ikq', 'weather', 'text/plain', {});
+
+		let terminationCode: number | undefined;
+
+		subscriber.on('terminated', code => {
+			terminationCode = code;
+
+			ua.stop();
+		});
+
+		subscriber.subscribe();
+
+		await untilDisconnected(ua);
+
+		expect(terminationCode).toBe(subscriber.C.SUBSCRIBE_NON_OK_RESPONSE);
+		expect(socket.responses('SUBSCRIBE').map(startLine)).toEqual([
+			'SIP/2.0 489 Bad Event',
+		]);
+	});
+
+	test('notifier answers 400 to a SUBSCRIBE without Event header', async () => {
+		// The Event header is removed from the SUBSCRIBE on its way.
+		class NoEventSocket extends LoopSocket {
+			protected override onRequest(message: string): void {
+				super.onRequest(message.replace(/\r\nEvent:[^\r]*/i, ''));
+			}
+		}
+
+		const socket = new NoEventSocket();
+
+		const ua = new UA({
+			sockets: socket,
+			uri: 'sip:ikq@example.com',
+			register: false,
+		});
+
+		const newSubscribe = jest.fn();
+
+		ua.on('newSubscribe', newSubscribe);
+
+		await startUA(ua);
+
+		const subscriber = ua.subscribe('ikq', 'weather', 'text/plain', {});
+
+		let terminationCode: number | undefined;
+
+		subscriber.on('terminated', code => {
+			terminationCode = code;
+
+			ua.stop();
+		});
+
+		subscriber.subscribe();
+
+		await untilDisconnected(ua);
+
+		expect(terminationCode).toBe(subscriber.C.SUBSCRIBE_NON_OK_RESPONSE);
+		expect(socket.responses('SUBSCRIBE').map(startLine)).toEqual([
+			'SIP/2.0 400 Bad Request',
+		]);
+		// A malformed SUBSCRIBE does not reach the application.
+		expect(newSubscribe).not.toHaveBeenCalled();
+	});
+
+	test('UA.stop() sends the final NOTIFY', async () => {
+		// A stopped UA drops incoming requests, so it cannot be its own
+		// subscriber: the subscriber and the notifier are two UAs.
+		const [subscriberSocket, notifierSocket] = LoopSocket.pair();
+
+		const subscriberUA = new UA({
+			sockets: subscriberSocket,
+			uri: 'sip:alice@example.com',
+			contact_uri: 'sip:alice@abcdefabcdef.invalid;transport=ws',
+			register: false,
+		});
+
+		const notifierUA = new UA({
+			sockets: notifierSocket,
+			uri: 'sip:ikq@example.com',
+			contact_uri: 'sip:ikq@abcdefabcdef.invalid;transport=ws',
+			register: false,
+		});
+
+		const terminated: string[] = [];
+		let notifierTerminationCode: number | undefined;
+		let finalNotifyCode: number | undefined;
+
+		notifierUA.on('newSubscribe', e => {
+			const notifier = notifierUA.notify(e.request, 'text/plain', {
+				pending: false,
+			});
+
+			notifier.on('subscribe', isUnsubscribe => {
+				if (!isUnsubscribe) {
+					notifier.notify();
+				}
+			});
+
+			notifier.on('terminated', code => {
+				terminated.push('notifier');
+				notifierTerminationCode = code;
+				finalNotifyCode = notifier.C.FINAL_NOTIFY_SENT;
+			});
+
+			notifier.start();
+		});
+
+		await Promise.all([startUA(notifierUA), startUA(subscriberUA)]);
+
+		const subscriber = subscriberUA.subscribe(
+			'sip:ikq@example.com',
+			'weather',
+			'text/plain',
+			{ expires: EXPIRES }
+		);
+
+		let subscriberTerminationCode: number | undefined;
+
+		subscriber.on('active', () => {
+			notifierUA.stop();
+		});
+
+		subscriber.on('terminated', code => {
+			terminated.push('subscriber');
+			subscriberTerminationCode = code;
+
+			subscriberUA.stop();
+		});
+
+		subscriber.subscribe();
+
+		await Promise.all([
+			untilDisconnected(subscriberUA),
+			untilDisconnected(notifierUA),
+		]);
+
+		expect(terminated).toEqual(['notifier', 'subscriber']);
+		expect(notifierTerminationCode).toBe(finalNotifyCode);
+		expect(subscriberTerminationCode).toBe(subscriber.C.FINAL_NOTIFY_RECEIVED);
+		expect(
+			notifierSocket
+				.requests('NOTIFY')
+				.map(message => header(message, 'Subscription-State'))
+				.at(-1)
+		).toMatch(/^terminated/);
+	});
 });
 
 // RFC 6665 4.1.2.4: the NOTIFY that creates the subscription dialog may reach

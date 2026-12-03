@@ -123,6 +123,9 @@ export interface NotifierUA extends DialogUA {
 	readonly contact: DialogUA['contact'] & {
 		toString(): string;
 	};
+
+	newNotifier(notifier: Notifier): void;
+	destroyNotifier(notifier: Notifier): void;
 }
 
 /**
@@ -146,7 +149,7 @@ export class Notifier
 	 * @remarks
 	 * - Called by the `UA`. The application must not call it.
 	 * - A SUBSCRIBE that does not pass {@link Notifier.checkSubscribe} is
-	 *   answered 405 and the callback is not invoked.
+	 *   answered 400 and the callback is not invoked.
 	 */
 	static init_incoming(request: IncomingRequest, callback: () => void): void {
 		try {
@@ -157,7 +160,7 @@ export class Notifier
 				(error as Error).message
 			);
 
-			request.reply(405);
+			request.reply(400);
 
 			return;
 		}
@@ -388,6 +391,12 @@ export class Notifier
 		}
 
 		this.receiveRequest(this.#initial_subscribe);
+
+		// receiveRequest() leaves no dialog when the SUBSCRIBE is a fetch
+		// (Expires: 0), already over, or when it could not establish one.
+		if (this.#dialog) {
+			this.ua.newNotifier(this);
+		}
 	}
 
 	/**
@@ -499,6 +508,7 @@ export class Notifier
 			this.#dialog.terminate();
 			this.#dialog = null;
 		}
+		this.ua.destroyNotifier(this);
 		logger.debug(`emit "terminated" code=${termination_code}`);
 
 		this.emit('terminated', termination_code);

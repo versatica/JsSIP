@@ -402,6 +402,9 @@ export class UA extends EventEmitter<UAEventMap> {
 	// Subscriber instances with a subscription sent or established.
 	#subscribers: Set<Subscriber> = new Set();
 
+	// Notifier instances with an established subscription.
+	#notifiers: Set<Notifier> = new Set();
+
 	#transport!: Transport;
 	#contact!: UAContact;
 	#status: Status = Status.INIT;
@@ -711,6 +714,16 @@ export class UA extends EventEmitter<UAEventMap> {
 			} catch (error) {}
 		}
 
+		// End every subscription we serve with a final NOTIFY, sent before the
+		// UA is closed: the subscribers would otherwise wait for the
+		// subscription to expire.
+		for (const notifier of this.#notifiers) {
+			logger.debug('closing notifier');
+			try {
+				notifier.terminate();
+			} catch (error) {}
+		}
+
 		// Close every applicant.
 		//
 		// NOTE: Neither `Message` nor `Options` exposes a `close()`, so every
@@ -949,6 +962,20 @@ export class UA extends EventEmitter<UAEventMap> {
 	/**
 	 * @internal
 	 */
+	newNotifier(notifier: Notifier): void {
+		this.#notifiers.add(notifier);
+	}
+
+	/**
+	 * @internal
+	 */
+	destroyNotifier(notifier: Notifier): void {
+		this.#notifiers.delete(notifier);
+	}
+
+	/**
+	 * @internal
+	 */
 	newRTCSession(session: RTCSession, data: RTCSessionEvent): void {
 		this.#sessions[session.id] = session;
 		this.emit('newRTCSession', data);
@@ -1065,8 +1092,10 @@ export class UA extends EventEmitter<UAEventMap> {
 
 			message.init_incoming(request);
 		} else if (method === JsSIP_C.SUBSCRIBE) {
+			// SUBSCRIBE is an allowed method: without a listener it is the event
+			// package that is not supported (RFC 6665 4.2.1.1).
 			if (this.listeners('newSubscribe').length === 0) {
-				request.reply(405);
+				request.reply(489);
 
 				return;
 			}

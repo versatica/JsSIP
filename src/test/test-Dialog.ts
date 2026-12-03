@@ -9,7 +9,6 @@ import { startUA, stopUA } from './include/ua';
 import { Dialog, DialogError, DialogErrorReason } from '../Dialog';
 import type { DialogOwner, DialogUA } from '../Dialog';
 import { UA, WebSocketInterface } from '../JsSIP';
-import type { Notifier } from '../Notifier';
 import * as Parser from '../Parser';
 import type { IncomingMessage, UALike } from '../SIPMessage';
 
@@ -120,11 +119,8 @@ async function subscribeStatus(fields: string[]): Promise<number | undefined> {
 	const socket = new PlainSocket();
 	const ua = new UA({ sockets: socket, uri: AOR, register: false });
 
-	let notifier: Notifier | undefined;
-
 	ua.on('newSubscribe', ({ request }) => {
-		notifier = ua.notify(request, 'text/plain', { pending: false });
-		notifier.start();
+		ua.notify(request, 'text/plain', { pending: false }).start();
 	});
 
 	await startUA(ua);
@@ -141,26 +137,18 @@ async function subscribeStatus(fields: string[]): Promise<number | undefined> {
 
 	await delay(50);
 
-	// A notifier that got its dialog arms an expires timer, and `UA.stop()`
-	// does not terminate notifiers the way it does sessions and subscribers,
-	// so the timer would outlive the test.
-	if (notifier?.id) {
-		notifier.terminate();
-	}
-
 	await stopUA(ua);
 
 	return socket.statusFor(callId);
 }
 
 describe('notifier receiving a SUBSCRIBE that cannot establish a dialog', () => {
-	// Not 400: `Notifier.checkSubscribe()` rejects a SUBSCRIBE with no Contact
-	// before the UA even emits 'newSubscribe', so `Dialog.Create()` never sees
-	// it. Asserted so that the earlier gate is not removed unnoticed.
+	// `Notifier.checkSubscribe()` rejects a SUBSCRIBE with no Contact before
+	// the UA even emits 'newSubscribe', so `Dialog.Create()` never sees it.
 	test('answers a SUBSCRIBE with no Contact', async () => {
 		await expect(
 			subscribeStatus([`From: ${REMOTE};tag=remotetag`])
-		).resolves.toBe(405);
+		).resolves.toBe(400);
 	});
 
 	test('answers a SUBSCRIBE with no From tag', async () => {
