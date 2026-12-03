@@ -12,7 +12,7 @@ const Timers = require('./Timers');
 const SIPMessage = require('./SIPMessage');
 const { Dialog, Status: DialogStatus } = require('./Dialog');
 const { RequestSender } = require('./RequestSender');
-const RTCSession_DTMF = require('./RTCSession/DTMF');
+const { DTMF: RTCSession_DTMF, C: DTMF_C } = require('./RTCSession/DTMF');
 const { Info: RTCSession_Info } = require('./RTCSession/Info');
 const {
 	ReferNotifier: RTCSession_ReferNotifier,
@@ -947,17 +947,17 @@ module.exports = class RTCSession extends EventEmitter {
 		if (duration && !Utils.isDecimal(duration)) {
 			throw new TypeError(`Invalid tone duration: ${duration}`);
 		} else if (!duration) {
-			duration = RTCSession_DTMF.C.DEFAULT_DURATION;
-		} else if (duration < RTCSession_DTMF.C.MIN_DURATION) {
+			duration = DTMF_C.DEFAULT_DURATION;
+		} else if (duration < DTMF_C.MIN_DURATION) {
 			logger.debug(
-				`"duration" value is lower than the minimum allowed, setting it to ${RTCSession_DTMF.C.MIN_DURATION} milliseconds`
+				`"duration" value is lower than the minimum allowed, setting it to ${DTMF_C.MIN_DURATION} milliseconds`
 			);
-			duration = RTCSession_DTMF.C.MIN_DURATION;
-		} else if (duration > RTCSession_DTMF.C.MAX_DURATION) {
+			duration = DTMF_C.MIN_DURATION;
+		} else if (duration > DTMF_C.MAX_DURATION) {
 			logger.debug(
-				`"duration" value is greater than the maximum allowed, setting it to ${RTCSession_DTMF.C.MAX_DURATION} milliseconds`
+				`"duration" value is greater than the maximum allowed, setting it to ${DTMF_C.MAX_DURATION} milliseconds`
 			);
-			duration = RTCSession_DTMF.C.MAX_DURATION;
+			duration = DTMF_C.MAX_DURATION;
 		} else {
 			duration = Math.abs(duration);
 		}
@@ -967,12 +967,12 @@ module.exports = class RTCSession extends EventEmitter {
 		if (interToneGap && !Utils.isDecimal(interToneGap)) {
 			throw new TypeError(`Invalid interToneGap: ${interToneGap}`);
 		} else if (!interToneGap) {
-			interToneGap = RTCSession_DTMF.C.DEFAULT_INTER_TONE_GAP;
-		} else if (interToneGap < RTCSession_DTMF.C.MIN_INTER_TONE_GAP) {
+			interToneGap = DTMF_C.DEFAULT_INTER_TONE_GAP;
+		} else if (interToneGap < DTMF_C.MIN_INTER_TONE_GAP) {
 			logger.debug(
-				`"interToneGap" value is lower than the minimum allowed, setting it to ${RTCSession_DTMF.C.MIN_INTER_TONE_GAP} milliseconds`
+				`"interToneGap" value is lower than the minimum allowed, setting it to ${DTMF_C.MIN_INTER_TONE_GAP} milliseconds`
 			);
-			interToneGap = RTCSession_DTMF.C.MIN_INTER_TONE_GAP;
+			interToneGap = DTMF_C.MIN_INTER_TONE_GAP;
 		} else {
 			interToneGap = Math.abs(interToneGap);
 		}
