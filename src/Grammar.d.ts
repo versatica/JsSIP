@@ -1,5 +1,5 @@
-import NameAddrHeader = require('./NameAddrHeader');
-import URI = require('./URI');
+import { NameAddrHeader } from './NameAddrHeader';
+import { URI } from './URI';
 
 /**
  * The result of `parse()`, whose shape depends on the start rule used.

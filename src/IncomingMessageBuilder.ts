@@ -1,8 +1,8 @@
 import type { UA } from './UA';
 import { Logger } from './Logger';
 import * as Grammar from './Grammar';
-import NameAddrHeader = require('./NameAddrHeader');
-import URI = require('./URI');
+import { NameAddrHeader } from './NameAddrHeader';
+import { URI } from './URI';
 import {
 	IncomingMessage,
 	IncomingMessageParams,

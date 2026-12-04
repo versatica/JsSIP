@@ -1,3 +1,14 @@
+/**
+ * The SIP messages the library sends and receives, and the types they are
+ * built from.
+ *
+ * @remarks
+ * - These are not exported by the package. The application gets them in the
+ *   events that report a message.
+ *
+ * @module SIPMessage
+ */
+
 import type { UA } from './UA';
 import type { EventEmitter } from 'events';
 
@@ -13,8 +24,8 @@ import {
 	newTag,
 	str_utf8_length,
 } from './Utils';
-import NameAddrHeader = require('./NameAddrHeader');
-import URI = require('./URI');
+import { NameAddrHeader } from './NameAddrHeader';
+import { URI } from './URI';
 
 // NOTE: `sdp-transform` ships no type declarations and `@types/sdp-transform`
 // is not a dependency of this project, so it is consumed through a `require()`
@@ -70,8 +81,7 @@ export type SDP = {
  * A header value as stored by an `OutgoingRequest`.
  *
  * @remarks
- * - It is not just `string` because `Max-Forwards` is stored as the
- *   {@link Constants.MAX_FORWARDS} number.
+ * - It is not just `string` because `Max-Forwards` is stored as a number.
  */
 export type OutgoingHeaderValue = string | number;
 
@@ -1106,9 +1116,8 @@ export class IncomingRequest extends IncomingMessage {
 	 * is retransmitted as the transaction requires.
 	 *
 	 * @param code - Status code of the response, between 100 and 699.
-	 * @param reason - Reason phrase. The one
-	 *   {@link Constants.REASON_PHRASE} gives for the status code when not
-	 *   given.
+	 * @param reason - Reason phrase. The one the IANA registry gives for the
+	 *   status code when not given.
 	 * @param extraHeaders - Whole `Name: value` header field lines to add to
 	 *   the response.
 	 * @param body - Body of the response, if any.
@@ -1117,6 +1126,10 @@ export class IncomingRequest extends IncomingMessage {
 	 *
 	 * @throws
 	 * - `TypeError` if `code` is not between 100 and 699.
+	 *
+	 * @remarks
+	 * - A body with no Content-Type header field among `extraHeaders` is
+	 *   labelled `application/sdp`.
 	 *
 	 * @example
 	 * ```ts
@@ -1238,7 +1251,14 @@ export class IncomingRequest extends IncomingMessage {
 		if (body) {
 			const length = str_utf8_length(body);
 
-			response += 'Content-Type: application/sdp\r\n';
+			// Only label the body when the caller did not, or the response would
+			// carry two Content-Type header fields.
+			if (
+				!extraHeaders.some(header => /^\s*(content-type|c)\s*:/i.test(header))
+			) {
+				response += 'Content-Type: application/sdp\r\n';
+			}
+
 			response += `Content-Length: ${length}\r\n\r\n`;
 			response += body;
 		} else {
@@ -1258,9 +1278,8 @@ export class IncomingRequest extends IncomingMessage {
 	 * transaction, so the response is sent once and never retransmitted.
 	 *
 	 * @param code - Status code of the response, between 100 and 699.
-	 * @param reason - Reason phrase. The one
-	 *   {@link Constants.REASON_PHRASE} gives for the status code when not
-	 *   given.
+	 * @param reason - Reason phrase. The one the IANA registry gives for the
+	 *   status code when not given.
 	 *
 	 * @throws
 	 * - `TypeError` if `code` is not between 100 and 699.

@@ -1,3 +1,9 @@
+/**
+ * Instant messaging with SIP MESSAGE requests.
+ *
+ * @module Message
+ */
+
 import type { UA } from './UA';
 import { EventEmitter } from 'events';
 
@@ -13,8 +19,8 @@ import type {
 	OutgoingRequestParams,
 } from './SIPMessage';
 import * as Utils from './Utils';
-import NameAddrHeader = require('./NameAddrHeader');
-import URI = require('./URI');
+import { NameAddrHeader } from './NameAddrHeader';
+import { URI } from './URI';
 
 const logger = new Logger('Message');
 
@@ -22,7 +28,13 @@ const logger = new Logger('Message');
  * Reported when the MESSAGE got a 2xx response.
  */
 export type MessageSucceededEvent = {
+	/**
+	 * Always `'remote'`, since only the peer can accept a MESSAGE.
+	 */
 	originator: Originator;
+	/**
+	 * The 2xx response that accepted it.
+	 */
 	response: IncomingResponse;
 };
 
@@ -30,8 +42,18 @@ export type MessageSucceededEvent = {
  * Reported when the MESSAGE could not be delivered.
  */
 export type MessageFailedEvent = {
+	/**
+	 * `'remote'` when the peer answered with a negative response, `'system'`
+	 * when the request timed out or the transport failed.
+	 */
 	originator: Originator;
+	/**
+	 * The negative response, and `null` when the originator is `'system'`.
+	 */
 	response: IncomingResponse | null;
+	/**
+	 * Why the MESSAGE was not delivered.
+	 */
 	cause: JsSIP_C.causes;
 };
 
@@ -39,7 +61,13 @@ export type MessageFailedEvent = {
  * The events a {@link Message} emits.
  */
 export type MessageEventMap = {
+	/**
+	 * The MESSAGE got a final positive response.
+	 */
 	succeeded: [event: MessageSucceededEvent];
+	/**
+	 * The MESSAGE got no final positive response.
+	 */
 	failed: [event: MessageFailedEvent];
 };
 
@@ -85,7 +113,17 @@ export type SendMessageOptions = {
  * Options accepted by `accept()`.
  */
 export type AcceptOptions = {
+	/**
+	 * Whole `Name: value` header field lines to add to the response.
+	 */
 	extraHeaders?: string[] | null;
+	/**
+	 * Body of the response.
+	 *
+	 * @remarks
+	 * - Give its Content-Type header field in `extraHeaders`. A body with
+	 *   none is labelled `application/sdp`.
+	 */
 	body?: string;
 };
 
@@ -93,7 +131,17 @@ export type AcceptOptions = {
  * Options accepted by `reject()`.
  */
 export type RejectOptions = {
+	/**
+	 * Whole `Name: value` header field lines to add to the response.
+	 */
 	extraHeaders?: string[] | null;
+	/**
+	 * Body of the response.
+	 *
+	 * @remarks
+	 * - Give its Content-Type header field in `extraHeaders`. A body with
+	 *   none is labelled `application/sdp`.
+	 */
 	body?: string;
 	/**
 	 * Status code of the response, between 300 and 699.
@@ -113,12 +161,14 @@ export type RejectOptions = {
  *
  * @example
  * ```ts
- * ua.sendMessage('sip:bob@example.com', 'Hello there', {
+ * const message = ua.sendMessage('sip:bob@example.com', 'Hello there', {
  *   eventHandlers: {
  *     succeeded: () => console.log('delivered'),
  *     failed: ({ cause }) => console.log('not delivered', cause),
  *   },
  * });
+ *
+ * message.data = { conversation: 42 };
  * ```
  */
 export class Message extends EventEmitter<MessageEventMap> {
@@ -136,6 +186,15 @@ export class Message extends EventEmitter<MessageEventMap> {
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any
 	#data: any;
 
+	/**
+	 * @param ua - The UA that sends or received the MESSAGE.
+	 *
+	 * @remarks
+	 * - What `ua.sendMessage()` calls, and what the UA builds for a received
+	 *   MESSAGE. The application must not call it.
+	 *
+	 * @internal
+	 */
 	constructor(ua: UA) {
 		super();
 
@@ -194,6 +253,8 @@ export class Message extends EventEmitter<MessageEventMap> {
 	 *
 	 * @param target - Address of the remote peer.
 	 * @param body - Content of the message.
+	 * @param options - Content type and extra header fields of the MESSAGE,
+	 *   plus the listeners to register before it goes out.
 	 *
 	 * @throws
 	 * - `TypeError` if `target` or `body` is not given, or if `target` cannot
@@ -289,6 +350,8 @@ export class Message extends EventEmitter<MessageEventMap> {
 	 *
 	 * @remarks
 	 * - Called by the `UA`. The application must not call it.
+	 *
+	 * @internal
 	 */
 	init_incoming(request: IncomingRequest): void {
 		this.#request = request;
@@ -306,6 +369,8 @@ export class Message extends EventEmitter<MessageEventMap> {
 
 	/**
 	 * Accept the incoming message, answering it with a 200.
+	 *
+	 * @param options - Body and extra header fields of the response.
 	 *
 	 * @throws
 	 * - {@link NotSupportedError} if the message is outgoing.
@@ -331,6 +396,9 @@ export class Message extends EventEmitter<MessageEventMap> {
 
 	/**
 	 * Reject the incoming message.
+	 *
+	 * @param options - Status code, reason phrase, body and extra header
+	 *   fields of the response.
 	 *
 	 * @throws
 	 * - {@link NotSupportedError} if the message is outgoing.

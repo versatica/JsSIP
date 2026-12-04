@@ -13,7 +13,7 @@ import type {
 	IncomingResponse,
 	OutgoingRequest,
 } from '../../SIPMessage';
-import URI = require('../../URI');
+import { URI } from '../../URI';
 
 const TARGET = 'sip:bob@example.com';
 const CALL_ID = 'a84b4c76e66710';

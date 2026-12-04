@@ -1,6 +1,6 @@
 {
-  var URI = require('./URI');
-  var NameAddrHeader = require('./NameAddrHeader');
+  var URI = require('./URI').URI;
+  var NameAddrHeader = require('./NameAddrHeader').NameAddrHeader;
 
   var data = {};
 }

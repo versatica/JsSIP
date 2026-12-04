@@ -1,3 +1,9 @@
+/**
+ * The subscriber side of a subscription.
+ *
+ * @module Subscriber
+ */
+
 import type { UA } from './UA';
 import { EventEmitter } from 'events';
 
@@ -15,7 +21,9 @@ import type {
 	OutgoingRequestParams,
 } from './SIPMessage';
 import * as Utils from './Utils';
-import URI = require('./URI');
+import { URI } from './URI';
+
+export type { DialogId } from './Dialog';
 
 const logger = new Logger('Subscriber');
 
@@ -23,14 +31,48 @@ const logger = new Logger('Subscriber');
  * Why the subscription ended, as reported by the `terminated` event.
  */
 export enum TerminationCode {
+	/**
+	 * No response to a SUBSCRIBE arrived before its transaction timed out.
+	 */
 	SUBSCRIBE_RESPONSE_TIMEOUT = 0,
+	/**
+	 * A SUBSCRIBE could not be sent because the transport failed.
+	 */
 	SUBSCRIBE_TRANSPORT_ERROR = 1,
+	/**
+	 * A SUBSCRIBE was answered with a failure response.
+	 */
 	SUBSCRIBE_NON_OK_RESPONSE = 2,
+	/**
+	 * A SUBSCRIBE was accepted with a 2xx carrying no Contact header field,
+	 * which leaves no dialog to run the subscription in.
+	 */
 	SUBSCRIBE_WRONG_OK_RESPONSE = 3,
+	/**
+	 * A SUBSCRIBE was challenged and the configured credentials did not
+	 * answer the challenge.
+	 */
 	SUBSCRIBE_AUTHENTICATION_FAILED = 4,
+	/**
+	 * The final NOTIFY did not arrive within 32 seconds of the un-SUBSCRIBE
+	 * being accepted.
+	 */
 	UNSUBSCRIBE_TIMEOUT = 5,
+	/**
+	 * The notifier ended the subscription, with a NOTIFY whose
+	 * Subscription-State header field reads `terminated`.
+	 */
 	FINAL_NOTIFY_RECEIVED = 6,
+	/**
+	 * A NOTIFY arrived that the subscription cannot take: one with no Event
+	 * or Subscription-State header field, one whose Event does not match the
+	 * SUBSCRIBE, or one whose subscription state is not a known one.
+	 */
 	WRONG_NOTIFY_RECEIVED = 7,
+	/**
+	 * The UA was stopped while the un-SUBSCRIBE waited for its final NOTIFY,
+	 * which a stopped UA would drop.
+	 */
 	UA_STOPPED = 8,
 }
 
@@ -43,20 +85,38 @@ export enum TerminationCode {
  *   `ACTIVE`.
  */
 export enum State {
+	/**
+	 * The notifier took the subscription but is not reporting the event yet.
+	 */
 	PENDING = 0,
+	/**
+	 * The notifier is reporting the event.
+	 */
 	ACTIVE = 1,
+	/**
+	 * The subscription is over and the subscriber is of no further use.
+	 */
 	TERMINATED = 2,
+	/**
+	 * Built, with nothing sent yet.
+	 */
 	INIT = 3,
+	/**
+	 * The initial SUBSCRIBE went out and the first NOTIFY, the one saying
+	 * whether the subscription is pending or active, has not arrived.
+	 */
 	WAITING_NOTIFY = 4,
 }
 
 /**
- * The constants the subscriber exposes, both as a static and as an instance
- * member.
+ * The subscriber termination codes and states.
  *
  * @remarks
  * - {@link TerminationCode} and {@link State} hold the same values under
- *   shorter names, and are what the subscriber itself is typed with.
+ *   shorter names, and are what the subscriber itself is typed with. For
+ *   internal use.
+ *
+ * @internal
  */
 export const C = {
 	// Termination codes.
@@ -130,7 +190,7 @@ export type SubscriberOptions = {
 	/**
 	 * How long (in seconds) to ask the subscription to last.
 	 *
-	 * @defaultValue {@link C.DEFAULT_EXPIRES_SEC}
+	 * @defaultValue `900`
 	 */
 	expires?: number;
 	/**
@@ -171,10 +231,24 @@ type QueuedSubscribe = {
  * @remarks
  * - Applications get one from `UA.subscribe()`, and nothing is sent until
  *   {@link Subscriber.subscribe} is called.
+ *
+ * @example
+ * ```ts
+ * const subscriber = ua.subscribe(
+ *   'sip:bob@example.com',
+ *   'presence',
+ *   'application/pidf+xml'
+ * );
+ *
+ * subscriber.on('notify', (isFinal, request, body) => console.log(body));
+ * subscriber.subscribe();
+ * ```
  */
 export class Subscriber extends EventEmitter<SubscriberEventMap> {
 	/**
-	 * The constants above, reachable without the instance.
+	 * {@link C}, reachable without the instance.
+	 *
+	 * @internal
 	 */
 	static get C(): typeof C {
 		return C;
@@ -224,28 +298,31 @@ export class Subscriber extends EventEmitter<SubscriberEventMap> {
 	 * @param eventName - Value of the Event header field, so the event name
 	 *   optionally followed by `;id=xxx`.
 	 * @param accept - Value of the Accept header field.
+	 * @param options - What the subscriber sends the SUBSCRIBE with.
 	 *
 	 * @throws
 	 * - `TypeError` if `target`, `eventName` or `accept` is missing, if
 	 *   `eventName` is not a valid Event header field value, or if `target`
 	 *   is not a valid target.
+	 *
+	 * @remarks
+	 * - What `ua.subscribe()` calls. The application must not call it.
+	 *
+	 * @internal
 	 */
 	constructor(
 		ua: UA,
 		target: string | URI,
 		eventName: string,
 		accept: string,
-		{
-			expires,
-			contentType,
-			allowEvents,
-			params,
-			extraHeaders,
-		}: SubscriberOptions = {}
+		options: SubscriberOptions = {}
 	) {
 		logger.debug('new');
 
 		super();
+
+		let { expires } = options;
+		const { contentType, allowEvents, params, extraHeaders } = options;
 
 		// Check that arguments are defined.
 		if (!target) {
@@ -332,7 +409,9 @@ export class Subscriber extends EventEmitter<SubscriberEventMap> {
 	}
 
 	/**
-	 * The constants above.
+	 * {@link C}.
+	 *
+	 * @internal
 	 */
 	get C(): typeof C {
 		return C;
@@ -394,6 +473,8 @@ export class Subscriber extends EventEmitter<SubscriberEventMap> {
 	 * - [RFC 6665 Section 4.1.2.4](https://datatracker.ietf.org/doc/html/rfc6665#section-4.1.2.4):
 	 *   the first NOTIFY may arrive before the 2xx response to the initial
 	 *   SUBSCRIBE, in which case it is the one creating the dialog.
+	 *
+	 * @internal
 	 */
 	matchEarlyNotify(
 		call_id: string | undefined,
@@ -413,6 +494,8 @@ export class Subscriber extends EventEmitter<SubscriberEventMap> {
 	 *
 	 * @remarks
 	 * - Called by the `UA`. The application must not call it.
+	 *
+	 * @internal
 	 */
 	receiveEarlyNotify(request: IncomingRequest): void {
 		let dialog;
@@ -444,6 +527,8 @@ export class Subscriber extends EventEmitter<SubscriberEventMap> {
 	 * @remarks
 	 * - Called by the `Dialog`. The application must not call it.
 	 * - Anything other than a NOTIFY is answered 405.
+	 *
+	 * @internal
 	 */
 	receiveRequest(request: IncomingRequest): void {
 		if (request.method !== JsSIP_C.NOTIFY) {
@@ -601,7 +686,7 @@ export class Subscriber extends EventEmitter<SubscriberEventMap> {
 	 *
 	 * @remarks
 	 * - The subscriber stays alive until the final NOTIFY arrives, or for
-	 *   {@link C.FINAL_NOTIFY_TIMEOUT_SEC} seconds if it never does.
+	 *   32 seconds if it never does.
 	 * - Calling it again while that is pending does nothing.
 	 */
 	terminate(body: string | null = null): void {

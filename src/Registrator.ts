@@ -1,3 +1,9 @@
+/**
+ * The REGISTER side of the UA.
+ *
+ * @module Registrator
+ */
+
 import type { UA } from './UA';
 import * as JsSIP_C from './Constants';
 import { Logger } from './Logger';
@@ -5,8 +11,8 @@ import { RequestSender } from './RequestSender';
 import * as SIPMessage from './SIPMessage';
 import type { IncomingResponse } from './SIPMessage';
 import * as Utils from './Utils';
-import NameAddrHeader = require('./NameAddrHeader');
-import URI = require('./URI');
+import { NameAddrHeader } from './NameAddrHeader';
+import { URI } from './URI';
 
 const logger = new Logger('Registrator');
 
@@ -36,7 +42,16 @@ export type UnregisterOptions = {
  * What the UA reports in its `registered` and `registrationRefreshed` events.
  */
 export type RegisteredEvent = {
+	/**
+	 * The 2xx response that confirmed the binding.
+	 */
 	response: IncomingResponse;
+	/**
+	 * How long (in seconds) the registrar granted the binding for. Taken from
+	 * the `expires` parameter of the Contact header field pointing at this UA,
+	 * from the Expires header field, or from the `register_expires`
+	 * configuration parameter when the response carries neither.
+	 */
 	expires: number;
 };
 
@@ -44,7 +59,15 @@ export type RegisteredEvent = {
  * What the UA reports in its `registrationFailed` and `unregistered` events.
  */
 export type UnregisteredEvent = {
+	/**
+	 * The response the event reports, and `null` when none arrived, so on a
+	 * request timeout, on a transport error and when the UA is stopped.
+	 */
 	response: IncomingResponse | null;
+	/**
+	 * Why the registration failed or the binding was given up. Not given when
+	 * a positive response to an un-REGISTER removed the binding.
+	 */
 	cause?: JsSIP_C.causes | null;
 };
 
@@ -72,6 +95,11 @@ export class Registrator {
 	// Forced to 1.
 	readonly #reg_id = 1;
 
+	/**
+	 * @param ua - The UA the registrator registers.
+	 *
+	 * @internal
+	 */
 	constructor(ua: UA) {
 		this.#ua = ua;
 
@@ -174,6 +202,11 @@ export class Registrator {
 
 	/**
 	 * Send a REGISTER request, refreshing the binding before it expires.
+	 *
+	 * @remarks
+	 * - What `ua.register()` calls.
+	 *
+	 * @internal
 	 */
 	register(): void {
 		if (this.#registering) {
@@ -402,6 +435,14 @@ export class Registrator {
 
 	/**
 	 * Send an un-REGISTER request, removing the binding.
+	 *
+	 * @param options - Whether to remove every binding of the address of
+	 *   record.
+	 *
+	 * @remarks
+	 * - What `ua.unregister()` calls.
+	 *
+	 * @internal
 	 */
 	unregister(options: UnregisterOptions = {}): void {
 		if (!this.#registered) {
@@ -477,6 +518,8 @@ export class Registrator {
 
 	/**
 	 * Un-register when the UA is stopped.
+	 *
+	 * @internal
 	 */
 	close(): void {
 		if (this.#registered) {
@@ -486,6 +529,8 @@ export class Registrator {
 
 	/**
 	 * Give the binding up when the transport goes down.
+	 *
+	 * @internal
 	 */
 	onTransportClosed(): void {
 		this.#registering = false;

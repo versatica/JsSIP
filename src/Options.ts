@@ -1,3 +1,9 @@
+/**
+ * Capability querying with SIP OPTIONS requests.
+ *
+ * @module Options
+ */
+
 import type { UA } from './UA';
 import { EventEmitter } from 'events';
 
@@ -9,8 +15,8 @@ import { RequestSender } from './RequestSender';
 import * as SIPMessage from './SIPMessage';
 import type { IncomingRequest, IncomingResponse } from './SIPMessage';
 import * as Utils from './Utils';
-import NameAddrHeader = require('./NameAddrHeader');
-import URI = require('./URI');
+import { NameAddrHeader } from './NameAddrHeader';
+import { URI } from './URI';
 
 const logger = new Logger('Options');
 
@@ -18,7 +24,14 @@ const logger = new Logger('Options');
  * Reported when the OPTIONS got a 2xx response.
  */
 export type OptionsSucceededEvent = {
+	/**
+	 * Always `'remote'`, since only the peer can answer an OPTIONS.
+	 */
 	originator: Originator;
+	/**
+	 * The 2xx response, whose Allow, Accept and Supported header fields
+	 * report what the peer can do.
+	 */
 	response: IncomingResponse;
 };
 
@@ -26,8 +39,18 @@ export type OptionsSucceededEvent = {
  * Reported when the OPTIONS could not be answered.
  */
 export type OptionsFailedEvent = {
+	/**
+	 * `'remote'` when the peer answered with a negative response, `'system'`
+	 * when the request timed out or the transport failed.
+	 */
 	originator: Originator;
+	/**
+	 * The negative response, and `null` when the originator is `'system'`.
+	 */
 	response: IncomingResponse | null;
+	/**
+	 * Why the OPTIONS was not answered.
+	 */
 	cause: JsSIP_C.causes;
 };
 
@@ -35,7 +58,13 @@ export type OptionsFailedEvent = {
  * The events an {@link Options} emits.
  */
 export type OptionsEventMap = {
+	/**
+	 * The OPTIONS got a final positive response.
+	 */
 	succeeded: [event: OptionsSucceededEvent];
+	/**
+	 * The OPTIONS got no final positive response.
+	 */
 	failed: [event: OptionsFailedEvent];
 };
 
@@ -72,7 +101,17 @@ export type SendOptionsOptions = {
  * Options accepted by `accept()`.
  */
 export type AcceptOptions = {
+	/**
+	 * Whole `Name: value` header field lines to add to the response.
+	 */
 	extraHeaders?: string[] | null;
+	/**
+	 * Body of the response.
+	 *
+	 * @remarks
+	 * - Give its Content-Type header field in `extraHeaders`. A body with
+	 *   none is labelled `application/sdp`.
+	 */
 	body?: string;
 };
 
@@ -80,7 +119,17 @@ export type AcceptOptions = {
  * Options accepted by `reject()`.
  */
 export type RejectOptions = {
+	/**
+	 * Whole `Name: value` header field lines to add to the response.
+	 */
 	extraHeaders?: string[] | null;
+	/**
+	 * Body of the response.
+	 *
+	 * @remarks
+	 * - Give its Content-Type header field in `extraHeaders`. A body with
+	 *   none is labelled `application/sdp`.
+	 */
 	body?: string;
 	/**
 	 * Status code of the response, between 300 and 699.
@@ -99,12 +148,14 @@ export type RejectOptions = {
  *
  * @example
  * ```ts
- * ua.sendOptions('sip:bob@example.com', undefined, {
+ * const options = ua.sendOptions('sip:bob@example.com', undefined, {
  *   eventHandlers: {
  *     succeeded: ({ response }) => console.log(response.getHeader('Allow')),
  *     failed: ({ cause }) => console.log('not answered', cause),
  *   },
  * });
+ *
+ * options.data = { probe: 'keepalive' };
  * ```
  */
 export class Options extends EventEmitter<OptionsEventMap> {
@@ -122,6 +173,15 @@ export class Options extends EventEmitter<OptionsEventMap> {
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any
 	#data: any;
 
+	/**
+	 * @param ua - The UA that sends or received the OPTIONS.
+	 *
+	 * @remarks
+	 * - What `ua.sendOptions()` calls, and what the UA builds for a received
+	 *   OPTIONS. The application must not call it.
+	 *
+	 * @internal
+	 */
 	constructor(ua: UA) {
 		super();
 
@@ -183,6 +243,8 @@ export class Options extends EventEmitter<OptionsEventMap> {
 	 *
 	 * @param target - Address of the remote peer.
 	 * @param body - Content of the request, if any.
+	 * @param options - Content type and extra header fields of the OPTIONS,
+	 *   plus the listeners to register before it goes out.
 	 *
 	 * @throws
 	 * - `TypeError` if `target` is not given, or if it cannot be turned into a
@@ -260,6 +322,8 @@ export class Options extends EventEmitter<OptionsEventMap> {
 	 *
 	 * @remarks
 	 * - Called by the `UA`. The application must not call it.
+	 *
+	 * @internal
 	 */
 	init_incoming(request: IncomingRequest): void {
 		this.#request = request;
@@ -277,6 +341,8 @@ export class Options extends EventEmitter<OptionsEventMap> {
 
 	/**
 	 * Accept the incoming OPTIONS, answering it with a 200.
+	 *
+	 * @param options - Body and extra header fields of the response.
 	 *
 	 * @throws
 	 * - {@link NotSupportedError} if the OPTIONS is outgoing.
@@ -302,6 +368,9 @@ export class Options extends EventEmitter<OptionsEventMap> {
 
 	/**
 	 * Reject the incoming OPTIONS.
+	 *
+	 * @param options - Status code, reason phrase, body and extra header
+	 *   fields of the response.
 	 *
 	 * @throws
 	 * - {@link NotSupportedError} if the OPTIONS is outgoing.

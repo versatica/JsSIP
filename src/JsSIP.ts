@@ -7,8 +7,8 @@ import { RTCSession } from './RTCSession';
 import { UA } from './UA';
 import * as Utils from './Utils';
 import { WebSocketInterface } from './WebSocketInterface';
-import NameAddrHeader = require('./NameAddrHeader');
-import URI = require('./URI');
+import { NameAddrHeader } from './NameAddrHeader';
+import { URI } from './URI';
 
 export { C, Exceptions, Grammar, Utils };
 export { NameAddrHeader, RTCSession, UA, URI, WebSocketInterface };

@@ -1,5 +1,13 @@
+/**
+ * The `name-addr` and `addr-spec` header field values of
+ * [RFC 3261](https://datatracker.ietf.org/doc/html/rfc3261).
+ *
+ * @module NameAddrHeader
+ */
+
 import * as Grammar from './Grammar';
-import URI = require('./URI');
+import { URI } from './URI';
+import type { Parameters } from './URI';
 
 /**
  * Represents a `name-addr` or an `addr-spec` value as stated in the BNF
@@ -23,7 +31,7 @@ import URI = require('./URI');
  * from.toString(); // '"Alice" <sip:alice@example.com>;tag=1928301774'
  * ```
  */
-class NameAddrHeader {
+export class NameAddrHeader {
 	/**
 	 * Parse the given string into a {@link NameAddrHeader}.
 	 *
@@ -49,7 +57,7 @@ class NameAddrHeader {
 
 	#uri: URI;
 	#display_name?: string;
-	#parameters: URI.Parameters;
+	#parameters: Parameters;
 
 	/**
 	 * @param uri - Address the header field points at.
@@ -60,11 +68,7 @@ class NameAddrHeader {
 	 * @throws
 	 * - `TypeError` if `uri` is not a {@link URI}.
 	 */
-	constructor(
-		uri: URI,
-		display_name?: string,
-		parameters?: URI.Parameters | null
-	) {
+	constructor(uri: URI, display_name?: string, parameters?: Parameters | null) {
 		// Checks.
 		if (!uri || !(uri instanceof URI)) {
 			throw new TypeError('missing or invalid "uri" parameter');
@@ -202,7 +206,7 @@ class NameAddrHeader {
 		return new NameAddrHeader(
 			this.#uri.clone(),
 			this.#display_name,
-			JSON.parse(JSON.stringify(this.#parameters)) as URI.Parameters
+			JSON.parse(JSON.stringify(this.#parameters)) as Parameters
 		);
 	}
 
@@ -241,8 +245,3 @@ class NameAddrHeader {
 		return body;
 	}
 }
-
-// NOTE: Exported with `export =` because the pegjs generated `Grammar.js` does
-// `var NameAddrHeader = require('./NameAddrHeader')` and then
-// `new NameAddrHeader(...)`.
-export = NameAddrHeader;

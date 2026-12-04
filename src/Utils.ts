@@ -1,9 +1,6 @@
 import { SIP, SIP_ERROR_CAUSES, causes } from './Constants';
 import * as Grammar from './Grammar';
-// `URI` is exported with `export =` (CommonJS style) because the pegjs generated
-// `Grammar.js` does `var URI = require('./URI'); new URI(...)`.
-
-import URI = require('./URI');
+import { URI } from './URI';
 
 export const str_utf8_length = (string: string): number =>
 	unescape(encodeURIComponent(string)).length;

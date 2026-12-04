@@ -10,8 +10,8 @@ import * as SIPMessage from './SIPMessage';
 import type { IncomingMessage, IncomingRequest } from './SIPMessage';
 import * as Transactions from './Transactions';
 import * as Utils from './Utils';
-import NameAddrHeader = require('./NameAddrHeader');
-import URI = require('./URI');
+import { NameAddrHeader } from './NameAddrHeader';
+import { URI } from './URI';
 
 const logger = new Logger('Dialog');
 
@@ -53,14 +53,32 @@ export class DialogError extends Error {
 export type DialogType = 'UAS' | 'UAC';
 
 /**
- * RFC 3261 12.1 dialog id. Its `toString()` is the key the `UA` indexes
- * dialogs by.
+ * Dialog id, as
+ * [RFC 3261 Section 12.1](https://datatracker.ietf.org/doc/html/rfc3261#section-12.1)
+ * defines it.
  *
+ * @remarks
+ * - Its `toString()` is the key the UA indexes dialogs by.
  */
 export type DialogId = {
+	/**
+	 * Value of the Call-ID header field of the request that created the
+	 * dialog.
+	 */
 	call_id: string;
+	/**
+	 * The local tag, so the one of the From header field for a UAC and the
+	 * one of the To header field for a UAS.
+	 */
 	local_tag: string;
+	/**
+	 * The remote tag, so the one of the To header field for a UAC and the one
+	 * of the From header field for a UAS.
+	 */
 	remote_tag: string;
+	/**
+	 * The three of them concatenated.
+	 */
 	toString(): string;
 };
 

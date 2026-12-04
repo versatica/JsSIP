@@ -29,8 +29,8 @@ import * as Timers from './Timers';
 import * as Transactions from './Transactions';
 import type { CallOptions, RTCSessionEvent, UA } from './UA';
 import * as Utils from './Utils';
-import NameAddrHeader = require('./NameAddrHeader');
-import URI = require('./URI');
+import { NameAddrHeader } from './NameAddrHeader';
+import { URI } from './URI';
 
 const logger = new Logger('RTCSession');
 
@@ -51,12 +51,13 @@ export enum Status {
 }
 
 /**
- * The constants a session exposes, both as a static and as an instance
- * member.
+ * The session states.
  *
  * @remarks
  * - {@link Status} holds the same values under shorter names, and is what
- *   the session itself is typed with.
+ *   the session itself is typed with. For internal use.
+ *
+ * @internal
  */
 export const C = {
 	// RTCSession states.
@@ -76,8 +77,7 @@ export const C = {
  * Whether the call was placed or received.
  *
  * @remarks
- * - An alias of {@link Constants.Direction}, kept under the name the library
- *   has always used for a session.
+ * - An alias of {@link Constants.Direction}.
  */
 export type SessionDirection = Direction;
 
@@ -412,7 +412,9 @@ export type RTCSessionEventHandlers = {
 
 export class RTCSession extends EventEmitter<RTCSessionEventMap> {
 	/**
-	 * The constants above, reachable without the instance.
+	 * {@link C}, reachable without the instance.
+	 *
+	 * @internal
 	 */
 	static get C(): typeof C {
 		return C;
@@ -570,7 +572,9 @@ export class RTCSession extends EventEmitter<RTCSessionEventMap> {
 	 */
 
 	/**
-	 * The constants above.
+	 * {@link C}.
+	 *
+	 * @internal
 	 */
 	get C(): typeof C {
 		return C;

@@ -51,9 +51,8 @@ export class ReferNotifier {
 	 *
 	 * @param code - Status code reached by the transfer. From 200 on, the
 	 *   subscription is terminated.
-	 * @param reason - Reason phrase. The one
-	 *   {@link Constants.REASON_PHRASE} gives for the status code when not
-	 *   given.
+	 * @param reason - Reason phrase. The one the IANA registry gives for the
+	 *   status code when not given.
 	 */
 	notify(code: number, reason?: string): void {
 		logger.debug('notify()');

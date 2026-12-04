@@ -10,7 +10,7 @@ import type {
 	OutgoingRequest,
 } from '../SIPMessage';
 import * as Utils from '../Utils';
-import URI = require('../URI');
+import { URI } from '../URI';
 
 const logger = new Logger('RTCSession:ReferSubscriber');
 

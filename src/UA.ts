@@ -41,7 +41,7 @@ import type {
 	TransportDisconnectedEvent,
 } from './Transport';
 import * as Utils from './Utils';
-import URI = require('./URI');
+import { URI } from './URI';
 
 const logger = new Logger('UA');
 
@@ -56,9 +56,21 @@ const CLOSE_TIMEOUT = 2000;
  * What the UA is doing, which {@link UA.status} reports.
  */
 export enum Status {
+	/**
+	 * Configured and not started, or stopped and started again.
+	 */
 	INIT = 0,
+	/**
+	 * The transport is connected.
+	 */
 	READY = 1,
+	/**
+	 * `stop()` was called. Incoming requests are dropped from here on.
+	 */
 	USER_CLOSED = 2,
+	/**
+	 * The configuration was refused, or the transport is down.
+	 */
 	NOT_READY = 3,
 }
 
@@ -66,16 +78,25 @@ export enum Status {
  * Why a UA that is not ready got there.
  */
 export enum ErrorCode {
+	/**
+	 * A configuration parameter was missing or invalid, so the UA was never
+	 * built.
+	 */
 	CONFIGURATION_ERROR = 1,
+	/**
+	 * The transport is down.
+	 */
 	NETWORK_ERROR = 2,
 }
 
 /**
- * The constants the UA exposes, both as a static and as an instance member.
+ * The UA statuses and error codes.
  *
  * @remarks
  * - {@link Status} and {@link ErrorCode} hold the same values under shorter
- *   names, and are what the UA itself is typed with.
+ *   names, and are what the UA itself is typed with. For internal use.
+ *
+ * @internal
  */
 export const C = {
 	// UA status codes.
@@ -92,36 +113,202 @@ export const C = {
 /**
  * What an application configures a UA with.
  *
- * @remarks
- * - Every parameter is described on {@link Configuration}, which is the
- *   validated form of this one. `uri`, `contact_uri` and `registrar_server`
- *   are written as strings here and parsed into a `URI`.
+ * Only {@link UAConfiguration.uri} and {@link UAConfiguration.sockets} are
+ * mandatory. Every other parameter falls back to the default documented on
+ * it.
+ *
+ * @example
+ * ```ts
+ * const ua = new JsSIP.UA({
+ *   uri: 'sip:alice@example.com',
+ *   sockets: new JsSIP.WebSocketInterface('wss://sip.example.com'),
+ *   password: 'secret',
+ * });
+ * ```
  */
 export type UAConfiguration = {
 	// Mandatory parameters.
+	/**
+	 * Transports the UA connects through. The only mandatory parameter
+	 * together with {@link UAConfiguration.uri}.
+	 *
+	 * @remarks
+	 * - A single {@link Socket}, an array of them, or an array of
+	 *   {@link WeightedSocket} to give each one a preference.
+	 */
 	sockets: Socket | Socket[] | WeightedSocket[];
+	/**
+	 * Address of record of the UA, so its SIP address. The only mandatory
+	 * parameter together with {@link UAConfiguration.sockets}.
+	 */
 	uri: string;
 	// Optional parameters.
+	/**
+	 * Token used as authentication credential. Every outgoing request carries
+	 * an Authorization header field with the Bearer scheme and this value.
+	 *
+	 * @defaultValue `null`
+	 */
 	authorization_jwt?: string;
+	/**
+	 * Username used to authenticate, when it differs from the user part of
+	 * {@link UAConfiguration.uri}.
+	 *
+	 * @defaultValue `null`
+	 */
 	authorization_user?: string;
+	/**
+	 * Maximum interval (in seconds) between transport reconnection attempts.
+	 *
+	 * @defaultValue `30`
+	 */
 	connection_recovery_max_interval?: number;
+	/**
+	 * Minimum interval (in seconds) between transport reconnection attempts.
+	 *
+	 * @defaultValue `2`
+	 */
 	connection_recovery_min_interval?: number;
+	/**
+	 * URI to be used in the Contact header field.
+	 *
+	 * @defaultValue `null`
+	 *
+	 * @remarks
+	 * - Its host is the one the UA announces in the `sent-by` of the Via
+	 *   header field. When it is not given, both are built out of a random
+	 *   `.invalid` host name.
+	 */
 	contact_uri?: string;
+	/**
+	 * Descriptive name shown to the called party when calling or sending
+	 * messages.
+	 *
+	 * @defaultValue `null`
+	 *
+	 * @remarks
+	 * - It must NOT be enclosed between double quotes, even when it contains
+	 *   multi-byte symbols. The library always encloses it.
+	 */
 	display_name?: string;
+	/**
+	 * UUID identifying this UA instance when using GRUU, announced in the
+	 * `+sip.instance` Contact parameter.
+	 *
+	 * @defaultValue `null`
+	 *
+	 * @remarks
+	 * - Accepted with or without the `uuid:` prefix.
+	 * - A random UUID is used when it is not given.
+	 */
 	instance_id?: string;
+	/**
+	 * Time (in seconds) after which an incoming call is rejected if not
+	 * answered.
+	 *
+	 * @defaultValue `60`
+	 */
 	no_answer_timeout?: number;
+	/**
+	 * Whether to run the session timers of
+	 * [RFC 4028](https://datatracker.ietf.org/doc/html/rfc4028), which keep a
+	 * session alive by refreshing it.
+	 *
+	 * @defaultValue `true`
+	 */
 	session_timers?: boolean;
+	/**
+	 * Request method used to refresh a session, either `UPDATE` or `INVITE`.
+	 *
+	 * @defaultValue `'UPDATE'`
+	 */
 	session_timers_refresh_method?: string;
+	/**
+	 * Whether to force being the refresher of the session timers of outgoing
+	 * calls, which adds the `refresher=uac` parameter to the Session-Expires
+	 * header field of the initial INVITE.
+	 *
+	 * @defaultValue `false`
+	 */
 	session_timers_force_refresher?: boolean;
+	/**
+	 * The plain SIP authentication password.
+	 *
+	 * @defaultValue `null`
+	 *
+	 * @remarks
+	 * - It is deleted from memory after the first successful authentication,
+	 *   the resulting {@link UAConfiguration.ha1} and
+	 *   {@link UAConfiguration.realm} being stored instead.
+	 */
 	password?: string;
+	/**
+	 * SIP authentication realm.
+	 *
+	 * @defaultValue `null`
+	 *
+	 * @remarks
+	 * - Only useful when the plain {@link UAConfiguration.password} is not
+	 *   given, in which case {@link UAConfiguration.ha1} is required too.
+	 */
 	realm?: string;
+	/**
+	 * `HA1` hash of the credentials, for Digest authentication.
+	 *
+	 * @defaultValue `null`
+	 *
+	 * @remarks
+	 * - When given, and the plain {@link UAConfiguration.password} is not,
+	 *   {@link UAConfiguration.realm} is required too. Authentication is not
+	 *   feasible otherwise.
+	 */
 	ha1?: string;
+	/**
+	 * Whether to register as soon as the UA starts.
+	 *
+	 * @defaultValue `true`
+	 */
 	register?: boolean;
+	/**
+	 * How long (in seconds) a registration lasts before the UA refreshes it.
+	 *
+	 * @defaultValue `600`
+	 */
 	register_expires?: number;
+	/**
+	 * Trail added to the tag of the From header field of each REGISTER
+	 * request, either a static string or a function returning one.
+	 *
+	 * @defaultValue `''`
+	 */
 	register_from_tag_trail?: string | (() => string);
+	/**
+	 * URI of the registrar, which must be a SIP URI without username.
+	 *
+	 * @defaultValue `null`
+	 *
+	 * @remarks
+	 * - When not given it is taken from {@link UAConfiguration.uri} by
+	 *   removing its username.
+	 */
 	registrar_server?: string;
+	/**
+	 * Whether every initial request carries a Route header field with the SIP
+	 * URI of the server. Some SIP outbound proxies require it.
+	 *
+	 * @defaultValue `false`
+	 */
 	use_preloaded_route?: boolean;
+	/**
+	 * Value of the User-Agent header field present in SIP messages. By
+	 * default `JsSIP` followed by the library version.
+	 */
 	user_agent?: string;
+	/**
+	 * Custom SIP header fields added to every request and response.
+	 *
+	 * @defaultValue `null`
+	 */
 	extra_headers?: string[];
 };
 
@@ -131,7 +318,9 @@ export type UAConfiguration = {
  *
  * @remarks
  * - The parameters a UA computes for itself are set, and `sockets` is gone:
- *   it is consumed by the {@link Transport} and removed.
+ *   it is consumed by the `Transport` and removed.
+ *
+ * @internal
  */
 export type LoadedConfiguration = Omit<
 	Configuration,
@@ -237,8 +426,17 @@ export type CallOptions = AnswerOptions & {
  * Reported when a call comes in.
  */
 export type IncomingRTCSessionEvent = {
+	/**
+	 * Always `'remote'`, since the remote peer placed the call.
+	 */
 	originator: 'remote';
+	/**
+	 * The session, which has been neither answered nor rejected yet.
+	 */
 	session: RTCSession;
+	/**
+	 * The INVITE that created it.
+	 */
 	request: IncomingRequest;
 };
 
@@ -246,11 +444,23 @@ export type IncomingRTCSessionEvent = {
  * Reported when a call goes out.
  */
 export type OutgoingRTCSessionEvent = {
+	/**
+	 * Always `'local'`, since the local user placed the call.
+	 */
 	originator: 'local';
+	/**
+	 * The session, reported before its INVITE goes out.
+	 */
 	session: RTCSession;
+	/**
+	 * The INVITE about to be sent.
+	 */
 	request: OutgoingRequest;
 };
 
+/**
+ * Reported for a call in either direction, which `originator` tells apart.
+ */
 export type RTCSessionEvent = IncomingRTCSessionEvent | OutgoingRTCSessionEvent;
 
 /**
@@ -279,8 +489,18 @@ export type UnRegisteredEvent = UnregisteredEvent;
  * Reported when a MESSAGE comes in.
  */
 export type IncomingMessageEvent = {
+	/**
+	 * Always `'remote'`, since the remote peer sent the MESSAGE.
+	 */
 	originator: 'remote';
+	/**
+	 * The message, which a listener may `accept()` or `reject()`. It is
+	 * answered 200 once every listener has run without replying.
+	 */
 	message: Message;
+	/**
+	 * The MESSAGE received.
+	 */
 	request: IncomingRequest;
 };
 
@@ -288,8 +508,17 @@ export type IncomingMessageEvent = {
  * Reported when a MESSAGE goes out.
  */
 export type OutgoingMessageEvent = {
+	/**
+	 * Always `'local'`, since the local user sent the MESSAGE.
+	 */
 	originator: 'local';
+	/**
+	 * The message, reported before its MESSAGE goes out.
+	 */
 	message: Message;
+	/**
+	 * The MESSAGE about to be sent.
+	 */
 	request: OutgoingRequest;
 };
 
@@ -297,8 +526,18 @@ export type OutgoingMessageEvent = {
  * Reported when an OPTIONS comes in.
  */
 export type IncomingOptionsEvent = {
+	/**
+	 * Always `'remote'`, since the remote peer sent the OPTIONS.
+	 */
 	originator: 'remote';
+	/**
+	 * The query, which a listener may `accept()` or `reject()`. It is
+	 * answered 200 once every listener has run without replying.
+	 */
 	message: Options;
+	/**
+	 * The OPTIONS received.
+	 */
 	request: IncomingRequest;
 };
 
@@ -306,8 +545,17 @@ export type IncomingOptionsEvent = {
  * Reported when an OPTIONS goes out.
  */
 export type OutgoingOptionsEvent = {
+	/**
+	 * Always `'local'`, since the local user sent the OPTIONS.
+	 */
 	originator: 'local';
+	/**
+	 * The query, reported before its OPTIONS goes out.
+	 */
 	message: Options;
+	/**
+	 * The OPTIONS about to be sent.
+	 */
 	request: OutgoingRequest;
 };
 
@@ -317,9 +565,13 @@ export type OutgoingOptionsEvent = {
  */
 export type SipEventEvent = {
 	/**
-	 * Parsed Event header field of the request.
+	 * Parsed Event header field of the request, so its `event` name and the
+	 * `params` that follow it.
 	 */
 	event: unknown;
+	/**
+	 * The request received.
+	 */
 	request: IncomingRequest;
 };
 
@@ -327,20 +579,77 @@ export type SipEventEvent = {
  * The events a {@link UA} emits.
  */
 export type UAEventMap = {
+	/**
+	 * A socket is being connected, once per attempt.
+	 */
 	connecting: [event: ConnectingEvent];
+	/**
+	 * The transport is connected.
+	 */
 	connected: [event: ConnectedEvent];
+	/**
+	 * The transport is gone, whether an attempt failed or an established
+	 * connection dropped. The UA keeps trying to recover it on its own.
+	 */
 	disconnected: [event: DisconnectEvent];
+	/**
+	 * The UA is registered.
+	 */
 	registered: [event: RegisteredEvent];
+	/**
+	 * An existing registration was refreshed before it ran out.
+	 */
 	registrationRefreshed: [event: RegisteredEvent];
+	/**
+	 * The binding is gone, either because `unregister()` removed it or
+	 * because refreshing it failed.
+	 */
 	unregistered: [event: UnRegisteredEvent];
+	/**
+	 * The UA could not register.
+	 */
 	registrationFailed: [event: UnRegisteredEvent];
+	/**
+	 * The registration is about to run out.
+	 *
+	 * @remarks
+	 * - A listener takes the refresh over: it has to call `register()`
+	 *   itself, or the registration expires. Useful to fetch a token before
+	 *   registering again. The UA refreshes on its own when nothing is
+	 *   listening.
+	 */
 	registrationExpiring: [];
+	/**
+	 * A call was placed or received, which `originator` tells apart.
+	 */
 	newRTCSession: [event: RTCSessionEvent];
+	/**
+	 * A MESSAGE was sent or received, which `originator` tells apart.
+	 */
 	newMessage: [event: IncomingMessageEvent | OutgoingMessageEvent];
+	/**
+	 * An OPTIONS was sent or received, which `originator` tells apart.
+	 */
 	newOptions: [event: IncomingOptionsEvent | OutgoingOptionsEvent];
+	/**
+	 * An out of dialog NOTIFY arrived that no subscriber is waiting for.
+	 */
 	sipEvent: [event: SipEventEvent];
+	/**
+	 * A SUBSCRIBE arrived that belongs to no notifier.
+	 *
+	 * @remarks
+	 * - A listener accepts it by calling `notify()` with the request, and
+	 *   declines it by doing nothing, which answers 405.
+	 */
 	newSubscribe: [event: SipEventEvent];
+	/**
+	 * @internal
+	 */
 	newTransaction: [event: { transaction: Transactions.Transaction }];
+	/**
+	 * @internal
+	 */
 	transactionDestroyed: [event: { transaction: Transactions.Transaction }];
 };
 
@@ -367,7 +676,9 @@ export type UAEventMap = {
  */
 export class UA extends EventEmitter<UAEventMap> {
 	/**
-	 * The constants above, reachable without the instance.
+	 * {@link C}, reachable without the instance.
+	 *
+	 * @internal
 	 */
 	static get C(): typeof C {
 		return C;
@@ -442,7 +753,9 @@ export class UA extends EventEmitter<UAEventMap> {
 	}
 
 	/**
-	 * The constants above.
+	 * {@link C}.
+	 *
+	 * @internal
 	 */
 	get C(): typeof C {
 		return C;
@@ -464,6 +777,8 @@ export class UA extends EventEmitter<UAEventMap> {
 
 	/**
 	 * The configuration, as the UA validated and completed it.
+	 *
+	 * @internal
 	 */
 	get configuration(): LoadedConfiguration {
 		return this.#configuration as LoadedConfiguration;
@@ -471,6 +786,8 @@ export class UA extends EventEmitter<UAEventMap> {
 
 	/**
 	 * The transport the UA sends and receives through.
+	 *
+	 * @internal
 	 */
 	get transport(): Transport {
 		return this.#transport;
@@ -608,6 +925,14 @@ export class UA extends EventEmitter<UAEventMap> {
 	 * Subscribe to an event the peer reports. Nothing is sent until
 	 * `subscribe()` is called on the result.
 	 *
+	 * @param target - Who to subscribe to.
+	 * @param eventName - Value of the Event header field, so the event name
+	 *   optionally followed by `;id=xxx`.
+	 * @param accept - Value of the Accept header field.
+	 * @param options - What the subscriber sends the SUBSCRIBE with.
+	 *
+	 * @returns The subscriber, with no listener registered yet.
+	 *
 	 * @throws
 	 * - `TypeError` if an argument is missing or the target is not a valid
 	 *   one.
@@ -627,9 +952,17 @@ export class UA extends EventEmitter<UAEventMap> {
 	 * Accept a subscription the peer asked for. Nothing is sent until
 	 * `start()` is called on the result.
 	 *
+	 * @param subscribe - The SUBSCRIBE to accept, as the `newSubscribe` event
+	 *   reported it.
+	 * @param contentType - Value of the Content-Type header field of every
+	 *   NOTIFY that carries a body.
+	 * @param options - What the notifier answers the SUBSCRIBE with.
+	 *
+	 * @returns The notifier, with no listener registered yet.
+	 *
 	 * @throws
-	 * - `TypeError` if the content type is missing or the SUBSCRIBE is not
-	 *   one a notifier can be built on.
+	 * - `TypeError` if the content type is missing, or if the SUBSCRIBE does
+	 *   not pass {@link Notifier.checkSubscribe}.
 	 */
 	notify(
 		subscribe: IncomingRequest,
@@ -735,6 +1068,11 @@ export class UA extends EventEmitter<UAEventMap> {
 	/**
 	 * Turn a string into the SIP URI a request can be sent to, filling in the
 	 * host of the UA when the string carries none.
+	 *
+	 * @remarks
+	 * - What every class that takes a target calls on the UA.
+	 *
+	 * @internal
 	 */
 	normalizeTarget(target: string | URI): URI | undefined {
 		return Utils.normalizeTarget(target, this.configuration.hostport_params);

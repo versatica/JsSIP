@@ -1,3 +1,9 @@
+/**
+ * The interface an application implements to give the library a transport.
+ *
+ * @module Socket
+ */
+
 import { Logger } from './Logger';
 import { isFunction, isString } from './Utils';
 import * as Grammar from './Grammar';
@@ -127,6 +133,15 @@ export interface WeightedSocket {
 	weight?: number;
 }
 
+/**
+ * Whether the given value implements {@link Socket}.
+ *
+ * @param socket - The value to check.
+ *
+ * @returns Whether it can be given to the UA as a socket.
+ *
+ * @internal
+ */
 export const isSocket = (socket: unknown): socket is Socket => {
 	// Ignore if an array is given.
 	if (Array.isArray(socket)) {

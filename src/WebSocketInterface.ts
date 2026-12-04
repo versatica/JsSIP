@@ -1,3 +1,9 @@
+/**
+ * The {@link Socket} implementation the library ships with.
+ *
+ * @module WebSocketInterface
+ */
+
 import { Logger } from './Logger';
 import * as Grammar from './Grammar';
 import type { Socket } from './Socket';
@@ -91,7 +97,10 @@ export class WebSocketInterface implements Socket {
 	 * The transport announced in the Via header field of outgoing requests,
 	 * derived from the scheme of the given URI. Always uppercase.
 	 *
-	 * @example `WSS`
+	 * @example
+	 * ```ts
+	 * socket.via_transport; // 'WSS'
+	 * ```
 	 */
 	get via_transport(): string {
 		return this.#via_transport;
@@ -105,7 +114,10 @@ export class WebSocketInterface implements Socket {
 	 * The SIP URI of the server, derived from the host and port of the given
 	 * WebSocket URI.
 	 *
-	 * @example `sip:sip.example.com:8443;transport=ws`
+	 * @example
+	 * ```ts
+	 * socket.sip_uri; // 'sip:sip.example.com:8443;transport=ws'
+	 * ```
 	 */
 	get sip_uri(): string {
 		return this.#sip_uri;
