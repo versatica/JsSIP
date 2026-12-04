@@ -1508,10 +1508,19 @@ export class RTCSession extends EventEmitter<RTCSessionEventMap> {
 	}
 
 	/**
-	 * Mute
+	 * Mute local audio and/or video.
+	 *
+	 * @throws
+	 * - {@link Exceptions.InvalidStateError} if the peer connection does not
+	 *   exist yet (for example, on an incoming call before `answer()`).
+	 *   `isMuted()` is left unchanged.
 	 */
 	mute(options: MediaStreamTypes = { audio: true, video: false }): void {
 		logger.debug('mute()');
+
+		if ((options.audio || options.video) && !this.#connection) {
+			throw new Exceptions.InvalidStateError(this.#status);
+		}
 
 		let audioMuted = false,
 			videoMuted = false;
@@ -1537,10 +1546,19 @@ export class RTCSession extends EventEmitter<RTCSessionEventMap> {
 	}
 
 	/**
-	 * Unmute
+	 * Unmute local audio and/or video.
+	 *
+	 * @throws
+	 * - {@link Exceptions.InvalidStateError} if the peer connection does not
+	 *   exist yet (for example, on an incoming call before `answer()`).
+	 *   `isMuted()` is left unchanged.
 	 */
 	unmute(options: MediaStreamTypes = { audio: true, video: true }): void {
 		logger.debug('unmute()');
+
+		if ((options.audio || options.video) && !this.#connection) {
+			throw new Exceptions.InvalidStateError(this.#status);
+		}
 
 		let audioUnMuted = false,
 			videoUnMuted = false;
@@ -1572,7 +1590,11 @@ export class RTCSession extends EventEmitter<RTCSessionEventMap> {
 	}
 
 	/**
-	 * Hold
+	 * Put the call on local hold.
+	 *
+	 * @returns `false` without changing `isOnHold()` if the session is not
+	 *   answered yet (not in `WAITING_FOR_ACK` or `CONFIRMED`), is already on
+	 *   local hold, or is not ready to re-offer.
 	 */
 	hold(options: HoldOptions = {}, done?: VoidFunction): boolean {
 		logger.debug('hold()');
@@ -1626,6 +1648,13 @@ export class RTCSession extends EventEmitter<RTCSessionEventMap> {
 		return true;
 	}
 
+	/**
+	 * Take the call off local hold.
+	 *
+	 * @returns `false` without changing `isOnHold()` if the session is not
+	 *   answered yet (not in `WAITING_FOR_ACK` or `CONFIRMED`), is not on local
+	 *   hold, or is not ready to re-offer.
+	 */
 	unhold(options: HoldOptions = {}, done?: VoidFunction): boolean {
 		logger.debug('unhold()');
 
