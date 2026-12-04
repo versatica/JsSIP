@@ -7,7 +7,7 @@
 ## Overview
 
 * Runs in the browser and Node.js
-* SIP over [WebSocket](https://jssip.net/documentation/misc/sip_websocket/) (use real SIP in your web apps)
+* [SIP over WebSocket](https://tools.ietf.org/html/rfc7118) (use real SIP in your web apps)
 * Audio/video calls ([WebRTC](https://jssip.net/documentation/misc/webrtc)) and instant messaging
 * Lightweight!
 * Easy to use and powerful user API
