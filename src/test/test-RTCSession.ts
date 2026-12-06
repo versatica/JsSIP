@@ -144,11 +144,11 @@ class PeerSocket extends TestSocket {
 	 * Re-offers the call with a re-INVITE, the other way a peer puts it on
 	 * hold.
 	 */
-	reinvite(): void {
+	reinvite(direction = 'sendonly'): void {
 		this.receive(
 			this.inDialog('INVITE', [`Contact: <${PEER_CONTACT}>`], {
 				contentType: 'application/sdp',
-				body: sdp(2).replace('a=sendrecv', 'a=sendonly'),
+				body: sdp(2).replace('a=sendrecv', `a=${direction}`),
 			})
 		);
 	}
@@ -1101,6 +1101,32 @@ describe('in-dialog requests', () => {
 
 		expect(answered).toEqual([100, 200]);
 		expect(onHold).toEqual({ local: false, remote: true });
+	});
+
+	test('a re-INVITE that arrives while on hold is answered on hold', async () => {
+		const socket = new PeerSocket();
+		const [ua, session] = await placeCall(socket);
+
+		await reoffer(done => session.hold({}, done));
+
+		const reinvited = once(session, 'reinvite');
+
+		// The peer re-offers sendrecv, as a B2BUA does when it moves the call.
+		socket.reinvite('sendrecv');
+
+		await reinvited;
+		await delay(50);
+
+		const answer = socket
+			.responses('INVITE')
+			.find(response => status(response) === 200)!;
+		const onHold = session.isOnHold();
+
+		await hangUp(ua, session);
+
+		expect(onHold).toEqual({ local: true, remote: false });
+		expect(body(answer)).toContain('a=sendonly');
+		expect(body(answer)).not.toContain('a=sendrecv');
 	});
 
 	test('mute() and unmute() report what is muted', async () => {
