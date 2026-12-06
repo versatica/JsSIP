@@ -2597,7 +2597,7 @@ export class RTCSession extends EventEmitter<RTCSessionEventMap> {
 
 			this.#handleSessionTimersInIncomingRequest(request, extraHeaders);
 
-			if (this.#late_sdp) {
+			if (this.#late_sdp || this.#localHold) {
 				desc = this.#mangleOffer(desc);
 			}
 
