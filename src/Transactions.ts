@@ -59,10 +59,10 @@ export type Transaction =
  * The UA transaction tables, indexed by transaction id (the Via branch).
  */
 export interface TransactionRegistry {
-	nict: Record<string, NonInviteClientTransaction>;
-	nist: Record<string, NonInviteServerTransaction>;
-	ict: Record<string, InviteClientTransaction>;
-	ist: Record<string, InviteServerTransaction>;
+	nict: Map<string, NonInviteClientTransaction>;
+	nist: Map<string, NonInviteServerTransaction>;
+	ict: Map<string, InviteClientTransaction>;
+	ist: Map<string, InviteServerTransaction>;
 }
 
 export class NonInviteClientTransaction extends EventEmitter {
@@ -796,7 +796,7 @@ export function checkTransaction(
 	// transaction type.
 	switch (request.method) {
 		case JsSIP_C.INVITE: {
-			const tr = transactions.ist[request.via_branch!];
+			const tr = transactions.ist.get(request.via_branch!);
 
 			if (tr) {
 				switch (tr.state) {
@@ -817,7 +817,7 @@ export function checkTransaction(
 			break;
 		}
 		case JsSIP_C.ACK: {
-			const tr = transactions.ist[request.via_branch!];
+			const tr = transactions.ist.get(request.via_branch!);
 
 			// RFC 6026 7.1.
 			if (tr) {
@@ -839,7 +839,7 @@ export function checkTransaction(
 			break;
 		}
 		case JsSIP_C.CANCEL: {
-			const tr = transactions.ist[request.via_branch!];
+			const tr = transactions.ist.get(request.via_branch!);
 
 			if (tr) {
 				request.reply_sl(200);
@@ -856,7 +856,7 @@ export function checkTransaction(
 		}
 		default: {
 			// Non-INVITE Server Transaction RFC 3261 17.2.2.
-			const tr = transactions.nist[request.via_branch!];
+			const tr = transactions.nist.get(request.via_branch!);
 
 			if (tr) {
 				switch (tr.state) {

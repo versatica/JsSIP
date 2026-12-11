@@ -146,15 +146,15 @@ function rfc3261_8_2_2_2(
 		// If the branch matches the key of any IST then assume it is a retransmission
 		// and ignore the INVITE.
 		// TODO: we should reply the last response.
-		// TODO: A Via with no `branch` parameter keys on the literal string
-		// 'undefined', so two such requests look like retransmissions of each
-		// other. Kept as is to preserve behaviour.
-		if (ua.transactions.ist[String(message.via_branch)]) {
+		// TODO: A Via with no `branch` parameter keys on no branch at all, so
+		// two such requests look like retransmissions of each other. Kept as is
+		// to preserve behaviour.
+		if (ua.transactions.ist.has(message.via_branch!)) {
 			return false;
 		}
 		// Otherwise check whether it is a merged request.
 		else {
-			for (const tr of Object.values(ua.transactions.ist)) {
+			for (const tr of ua.transactions.ist.values()) {
 				if (
 					tr.request.from_tag === fromTag &&
 					tr.request.call_id === call_id &&
@@ -173,13 +173,13 @@ function rfc3261_8_2_2_2(
 	// If the branch matches the key of any NIST then assume it is a retransmission
 	// and ignore the request.
 	// TODO: we should reply the last response.
-	else if (ua.transactions.nist[String(message.via_branch)]) {
+	else if (ua.transactions.nist.has(message.via_branch!)) {
 		return false;
 	}
 
 	// Otherwise check whether it is a merged request.
 	else {
-		for (const tr of Object.values(ua.transactions.nist)) {
+		for (const tr of ua.transactions.nist.values()) {
 			if (
 				tr.request.from_tag === fromTag &&
 				tr.request.call_id === call_id &&

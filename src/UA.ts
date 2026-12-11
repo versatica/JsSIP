@@ -690,10 +690,10 @@ export class UA extends EventEmitter<UAEventMap> {
 	 * @internal
 	 */
 	readonly transactions: Transactions.TransactionRegistry = {
-		nist: {},
-		nict: {},
-		ist: {},
-		ict: {},
+		nist: new Map(),
+		nict: new Map(),
+		ist: new Map(),
+		ict: new Map(),
 	};
 
 	/**
@@ -706,9 +706,8 @@ export class UA extends EventEmitter<UAEventMap> {
 
 	#configuration: WorkingConfiguration;
 	#dynConfiguration: { register?: boolean } = {};
-	#dialogs: Record<string, Dialog> = {};
-
-	#sessions: Record<string, RTCSession> = {};
+	#dialogs: Map<string, Dialog> = new Map();
+	#sessions: Map<string, RTCSession> = new Map();
 
 	// Subscriber instances with a subscription sent or established.
 	#subscribers: Set<Subscriber> = new Set();
@@ -1000,7 +999,7 @@ export class UA extends EventEmitter<UAEventMap> {
 	terminateSessions(options?: TerminateOptions): void {
 		logger.debug('terminateSessions()');
 
-		for (const session of Object.values(this.#sessions)) {
+		for (const session of this.#sessions.values()) {
 			if (!session.isEnded()) {
 				session.terminate(options);
 			}
@@ -1027,7 +1026,7 @@ export class UA extends EventEmitter<UAEventMap> {
 		this.#registrator.close();
 
 		// Terminate every session.
-		for (const [id, session] of Object.entries(this.#sessions)) {
+		for (const [id, session] of this.#sessions) {
 			logger.debug(`closing session ${id}`);
 			try {
 				session.terminate();
@@ -1182,12 +1181,12 @@ export class UA extends EventEmitter<UAEventMap> {
 	newTransaction(transaction: Transactions.Transaction): void {
 		// Each transaction goes in the table its own `type` names, a pairing
 		// the union cannot express.
-		const table = this.transactions[transaction.type] as Record<
+		const table = this.transactions[transaction.type] as Map<
 			string,
 			Transactions.Transaction
 		>;
 
-		table[transaction.id] = transaction;
+		table.set(transaction.id, transaction);
 
 		this.emit('newTransaction', {
 			transaction,
@@ -1198,12 +1197,12 @@ export class UA extends EventEmitter<UAEventMap> {
 	 * @internal
 	 */
 	destroyTransaction(transaction: Transactions.Transaction): void {
-		const table = this.transactions[transaction.type] as Record<
+		const table = this.transactions[transaction.type] as Map<
 			string,
 			Transactions.Transaction
 		>;
 
-		delete table[transaction.id];
+		table.delete(transaction.id);
 
 		this.emit('transactionDestroyed', {
 			transaction,
@@ -1216,14 +1215,14 @@ export class UA extends EventEmitter<UAEventMap> {
 	 * @internal
 	 */
 	newDialog(dialog: Dialog): void {
-		this.#dialogs[dialog.id.toString()] = dialog;
+		this.#dialogs.set(dialog.id.toString(), dialog);
 	}
 
 	/**
 	 * @internal
 	 */
 	destroyDialog(dialog: Dialog): void {
-		delete this.#dialogs[dialog.id.toString()];
+		this.#dialogs.delete(dialog.id.toString());
 	}
 
 	/**
@@ -1288,7 +1287,7 @@ export class UA extends EventEmitter<UAEventMap> {
 	 * @internal
 	 */
 	newRTCSession(session: RTCSession, data: RTCSessionEvent): void {
-		this.#sessions[session.id!] = session;
+		this.#sessions.set(session.id!, session);
 		this.emit('newRTCSession', data);
 	}
 
@@ -1296,7 +1295,7 @@ export class UA extends EventEmitter<UAEventMap> {
 	 * @internal
 	 */
 	destroyRTCSession(session: RTCSession): void {
-		delete this.#sessions[session.id!];
+		this.#sessions.delete(session.id!);
 
 		this.#mayClose();
 	}
@@ -1555,14 +1554,12 @@ export class UA extends EventEmitter<UAEventMap> {
 	 * keeps itself registered instead, which the session check covers.
 	 */
 	#isIdle(): boolean {
-		if (Object.keys(this.#sessions).length !== 0) {
+		if (this.#sessions.size !== 0) {
 			return false;
 		}
 
 		for (const table of Object.values(this.transactions)) {
-			for (const transaction of Object.values<Transactions.Transaction>(
-				table
-			)) {
+			for (const transaction of table.values()) {
 				if (Transactions.isPending(transaction)) {
 					return false;
 				}
@@ -1644,9 +1641,9 @@ export class UA extends EventEmitter<UAEventMap> {
 		// A missing tag takes part in the key as the text of its own absence,
 		// which is how the ids were built in the first place.
 		const sessionIDa = `${call_id}${from_tag}`;
-		const sessionA = this.#sessions[sessionIDa];
+		const sessionA = this.#sessions.get(sessionIDa);
 		const sessionIDb = `${call_id}${to_tag}`;
-		const sessionB = this.#sessions[sessionIDb];
+		const sessionB = this.#sessions.get(sessionIDb);
 
 		if (sessionA) {
 			return sessionA;
@@ -1693,13 +1690,13 @@ export class UA extends EventEmitter<UAEventMap> {
 		to_tag: string | null | undefined
 	): Dialog | null {
 		let id = `${call_id}${from_tag}${to_tag}`;
-		let dialog = this.#dialogs[id];
+		let dialog = this.#dialogs.get(id);
 
 		if (dialog) {
 			return dialog;
 		} else {
 			id = `${call_id}${to_tag}${from_tag}`;
-			dialog = this.#dialogs[id];
+			dialog = this.#dialogs.get(id);
 			if (dialog) {
 				return dialog;
 			} else {
@@ -1908,10 +1905,10 @@ export class UA extends EventEmitter<UAEventMap> {
 	#onTransportDisconnect(data: TransportDisconnectedEvent): void {
 		// Run onTransportError() on every transaction using the transport.
 		for (const type of ['nict', 'ict', 'nist', 'ist'] as const) {
-			const table: Record<string, Transactions.Transaction> =
+			const table: ReadonlyMap<string, Transactions.Transaction> =
 				this.transactions[type];
 
-			for (const transaction of Object.values(table)) {
+			for (const transaction of table.values()) {
 				transaction.onTransportError();
 			}
 		}
@@ -1957,7 +1954,7 @@ export class UA extends EventEmitter<UAEventMap> {
 
 			switch (message.method) {
 				case JsSIP_C.INVITE: {
-					const transaction = this.transactions.ict[message.via_branch!];
+					const transaction = this.transactions.ict.get(message.via_branch!);
 
 					if (transaction) {
 						transaction.receiveResponse(message);
@@ -1969,7 +1966,7 @@ export class UA extends EventEmitter<UAEventMap> {
 					break;
 				}
 				default: {
-					const transaction = this.transactions.nict[message.via_branch!];
+					const transaction = this.transactions.nict.get(message.via_branch!);
 
 					if (transaction) {
 						transaction.receiveResponse(message);

@@ -2,6 +2,8 @@
 
 ### NEXT
 
+- UA: Fix, Hold dialogs, sessions and transactions in Maps. Thanks to zachariah@aplosai.com for reporting.
+
 ### 3.14.1
 
 - RTCSession: Fix incoming NOTIFY without Event header field. Thanks to zachariah@aplosai.com for reporting.
