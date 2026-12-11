@@ -20,7 +20,7 @@ import {
 } from './include/sipMessage';
 
 import type { RTCSession } from '../RTCSession';
-import { C, UA } from '../JsSIP';
+import { C, Exceptions, UA } from '../JsSIP';
 
 const LOCAL_URI = 'sip:alice@example.com';
 const LOCAL_CONTACT = 'sip:alice@abcdefabcdef.invalid;transport=ws';
@@ -708,6 +708,95 @@ describe('RTCSession', () => {
 			originator: 'local',
 			cause: C.causes.REJECTED,
 		});
+	});
+
+	test('mute(), unmute(), hold() and unhold() on an unanswered incoming call', async () => {
+		const socket = new CallerSocket();
+		const { ua, session } = await receiveCall(socket);
+
+		const muteEvents: string[] = [];
+
+		session.on('muted', () => muteEvents.push('muted'));
+		session.on('unmuted', () => muteEvents.push('unmuted'));
+
+		const statusBeforeAnswer = session.status;
+
+		let muteError: unknown;
+
+		try {
+			session.mute({ audio: true, video: false });
+		} catch (error) {
+			muteError = error;
+		}
+
+		const mutedBeforeAnswer = session.isMuted();
+		const eventsBeforeAnswer = [...muteEvents];
+
+		let unmuteError: unknown;
+
+		try {
+			session.unmute({ audio: true, video: true });
+		} catch (error) {
+			unmuteError = error;
+		}
+
+		const afterUnmute = session.isMuted();
+
+		let noopError: unknown;
+
+		try {
+			session.mute({ audio: false, video: false });
+		} catch (error) {
+			noopError = error;
+		}
+
+		const heldBeforeAnswer = session.hold();
+		const unheldBeforeAnswer = session.unhold();
+		const onHoldBeforeAnswer = session.isOnHold();
+
+		session.answer({ mediaConstraints: { audio: true, video: false } });
+
+		await once(session, 'confirmed');
+
+		session.mute({ audio: true, video: false });
+
+		const mutedAfterAnswer = session.isMuted();
+		const audioTrackEnabled = session
+			.connection!.getSenders()
+			.find(sender => sender.track?.kind === 'audio')?.track?.enabled;
+
+		const ended = once(session, 'ended');
+
+		socket.bye();
+
+		await ended;
+		await stopUA(ua);
+
+		expect(statusBeforeAnswer).toBe(session.C.STATUS_WAITING_FOR_ANSWER);
+		expect(muteError).toBeInstanceOf(Exceptions.InvalidStateError);
+		expect(muteError).toMatchObject({
+			name: 'INVALID_STATE_ERROR',
+			status: statusBeforeAnswer,
+		});
+		expect(mutedBeforeAnswer).toEqual({ audio: false, video: false });
+		expect(eventsBeforeAnswer).toEqual([]);
+
+		expect(unmuteError).toBeInstanceOf(Exceptions.InvalidStateError);
+		expect(unmuteError).toMatchObject({
+			name: 'INVALID_STATE_ERROR',
+			status: statusBeforeAnswer,
+		});
+		expect(afterUnmute).toEqual({ audio: false, video: false });
+
+		expect(noopError).toBeUndefined();
+
+		expect(heldBeforeAnswer).toBe(false);
+		expect(unheldBeforeAnswer).toBe(false);
+		expect(onHoldBeforeAnswer).toEqual({ local: false, remote: false });
+
+		expect(mutedAfterAnswer).toEqual({ audio: true, video: false });
+		expect(audioTrackEnabled).toBe(false);
+		expect(muteEvents).toEqual(['muted']);
 	});
 });
 
