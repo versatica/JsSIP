@@ -640,8 +640,8 @@ export class Subscriber extends EventEmitter<SubscriberEventMap> {
 			let retry_after = undefined;
 			const retry_after_param = subs_state.params?.['retry-after'];
 
-			if (retry_after_param !== undefined) {
-				retry_after = parseInt(retry_after_param!);
+			if (typeof retry_after_param === 'string') {
+				retry_after = parseInt(retry_after_param);
 			}
 
 			this.#terminateDialog(
@@ -905,11 +905,11 @@ export class Subscriber extends EventEmitter<SubscriberEventMap> {
 			// Check expires value.
 			const expires_value = response.getHeader('expires');
 
-			let expires = parseInt(expires_value!);
+			let expires = Number(expires_value);
 
-			if (!Utils.isDecimal(expires) || expires <= 0) {
+			if (!Utils.isDecimal(expires_value) || expires <= 0) {
 				logger.warn(
-					`response without Expires header, setting a default value of ${C.DEFAULT_EXPIRES_SEC}`
+					`response with no usable Expires header field, setting a default value of ${C.DEFAULT_EXPIRES_SEC}`
 				);
 
 				// RFC 6665 3.1.1 subscribe OK response must contain Expires header.

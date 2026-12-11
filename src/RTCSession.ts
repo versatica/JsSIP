@@ -221,30 +221,54 @@ export type SendingEvent = {
 
 /**
  * Reported for a provisional response, so a call that is ringing.
+ *
+ * @remarks
+ * - An incoming call progresses on the 180 the UA sends itself, so it has no
+ *   response to report. Only a call the application placed carries one.
  */
-export type ProgressEvent = {
-	originator: Originator;
-	/**
-	 * `null` on an incoming call, which rings without a response of its own.
-	 */
-	response: IncomingResponse | null;
-};
+export type ProgressEvent =
+	| {
+			originator: 'local';
+			response: null;
+	  }
+	| {
+			originator: 'remote';
+			response: IncomingResponse;
+	  };
 
 /**
  * Reported when the call is answered.
+ *
+ * @remarks
+ * - An incoming call is answered from here, so it has no response to report.
+ *   Only a call the application placed carries one.
  */
-export type AcceptedEvent = {
-	originator: Originator;
-	response: IncomingResponse | null;
-};
+export type AcceptedEvent =
+	| {
+			originator: 'local';
+			response: null;
+	  }
+	| {
+			originator: 'remote';
+			response: IncomingResponse;
+	  };
 
 /**
  * Reported once the answer is acknowledged.
+ *
+ * @remarks
+ * - The ACK of a call the application placed is the one the UA sends itself,
+ *   so it is not reported. Only the ACK that arrives for an incoming call is.
  */
-export type ConfirmedEvent = {
-	originator: Originator;
-	ack: IncomingRequest | null;
-};
+export type ConfirmedEvent =
+	| {
+			originator: 'local';
+			ack: null;
+	  }
+	| {
+			originator: 'remote';
+			ack: IncomingRequest;
+	  };
 
 /**
  * Reported when the call is over, whether it was ever established.
@@ -917,8 +941,7 @@ export class RTCSession extends EventEmitter<RTCSessionEventMap> {
 		request.reply(180, null, [`Contact: ${this.#contact}`]);
 
 		// Fire 'progress' event.
-		// TODO: Document that 'response' field in 'progress' event is null for incoming calls.
-		this.#progress('local', null);
+		this.#progress('local');
 	}
 
 	/**
@@ -2848,12 +2871,24 @@ export class RTCSession extends EventEmitter<RTCSessionEventMap> {
 
 			const session = new RTCSession(this.ua);
 
-			session.on('progress', ({ response }) => {
-				notifier.notify(response!.status_code, response!.reason_phrase);
+			// This is an outgoing call, originator of 'progress' is always 'remote'.
+			session.on('progress', event => {
+				if (event.originator === 'remote') {
+					notifier.notify(
+						event.response.status_code,
+						event.response.reason_phrase
+					);
+				}
 			});
 
-			session.on('accepted', ({ response }) => {
-				notifier.notify(response!.status_code, response!.reason_phrase);
+			// This is an outgoing call, originator of 'accepted' is always 'remote'.
+			session.on('accepted', event => {
+				if (event.originator === 'remote') {
+					notifier.notify(
+						event.response.status_code,
+						event.response.reason_phrase
+					);
+				}
 			});
 
 			session.on('_failed', ({ message, cause }) => {
@@ -3278,7 +3313,7 @@ export class RTCSession extends EventEmitter<RTCSessionEventMap> {
 
 								this.#accepted('remote', response);
 								this.sendRequest(JsSIP_C.ACK);
-								this.#confirmed('local', null);
+								this.#confirmed('local');
 							})
 							.catch(error => {
 								this.#acceptAndTerminate(response, 488, 'Not Acceptable Here');
@@ -3851,18 +3886,22 @@ export class RTCSession extends EventEmitter<RTCSessionEventMap> {
 		});
 	}
 
-	#progress(originator: Originator, response: IncomingResponse | null): void {
+	#progress(originator: 'local'): void;
+	#progress(originator: 'remote', response: IncomingResponse): void;
+	#progress(originator: 'local' | 'remote', response?: IncomingResponse): void {
 		logger.debug('session progress');
 
 		logger.debug('emit "progress"');
 
 		this.emit('progress', {
 			originator,
-			response: response || null,
-		});
+			response: response ?? null,
+		} as ProgressEvent);
 	}
 
-	#accepted(originator: Originator, message?: IncomingResponse | null): void {
+	#accepted(originator: 'local'): void;
+	#accepted(originator: 'remote', response: IncomingResponse): void;
+	#accepted(originator: 'local' | 'remote', response?: IncomingResponse): void {
 		logger.debug('session accepted');
 
 		this.#start_time = new Date();
@@ -3871,11 +3910,13 @@ export class RTCSession extends EventEmitter<RTCSessionEventMap> {
 
 		this.emit('accepted', {
 			originator,
-			response: message || null,
-		});
+			response: response ?? null,
+		} as AcceptedEvent);
 	}
 
-	#confirmed(originator: Originator, ack: IncomingRequest | null): void {
+	#confirmed(originator: 'local'): void;
+	#confirmed(originator: 'remote', ack: IncomingRequest): void;
+	#confirmed(originator: 'local' | 'remote', ack?: IncomingRequest): void {
 		logger.debug('session confirmed');
 
 		this.#is_confirmed = true;
@@ -3884,8 +3925,8 @@ export class RTCSession extends EventEmitter<RTCSessionEventMap> {
 
 		this.emit('confirmed', {
 			originator,
-			ack: ack || null,
-		});
+			ack: ack ?? null,
+		} as ConfirmedEvent);
 	}
 
 	#ended(
