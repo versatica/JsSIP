@@ -2,6 +2,8 @@
 
 ### NEXT
 
+- RTCSession: Fix incoming NOTIFY without Event header field. Thanks to zachariah@aplosai.com for reporting.
+
 ### 3.14.0
 
 - Subscriber: Add 'response' to 'terminated' event and unsubscribe upon UA.stop() (#978). Thanks to @neutrino38.

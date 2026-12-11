@@ -187,6 +187,15 @@ class PeerSocket extends TestSocket {
 	}
 
 	/**
+	 * Sends a NOTIFY within the dialog, carrying only the header fields given,
+	 * so that a suite can leave out header fields a well-formed NOTIFY would
+	 * carry.
+	 */
+	notify(extraHeaders: string[] = []): void {
+		this.receive(this.inDialog('NOTIFY', extraHeaders));
+	}
+
+	/**
 	 * Bodies of the NOTIFY requests the UA has sent, in order.
 	 */
 	notified(): string[] {
@@ -1021,6 +1030,39 @@ describe('in-dialog requests', () => {
 		expect(socket.responses('INFO').map(response => status(response))).toEqual([
 			200,
 		]);
+	});
+
+	test('a NOTIFY with no Event header field is turned down', async () => {
+		const socket = new PeerSocket();
+		const [ua, session] = await placeCall(socket);
+
+		// The Event header field is mandatory (RFC 6665).
+		socket.notify();
+
+		await delay(50);
+
+		// The call is still up afterwards, and still answers.
+		socket.info(CONTENT_TYPE, 'still there');
+
+		await delay(50);
+		await hangUp(ua, session);
+
+		expect(socket.thrown).toEqual([]);
+		expect(socket.responses('NOTIFY').map(status)).toEqual([400]);
+		expect(socket.responses('INFO').map(status)).toEqual([200]);
+	});
+
+	test('a NOTIFY for an event nobody subscribed to is turned down', async () => {
+		const socket = new PeerSocket();
+		const [ua, session] = await placeCall(socket);
+
+		socket.notify(['Event: talk', 'Subscription-State: active']);
+
+		await delay(50);
+		await hangUp(ua, session);
+
+		expect(socket.thrown).toEqual([]);
+		expect(socket.responses('NOTIFY').map(status)).toEqual([489]);
 	});
 
 	test('hold() re-offers with an UPDATE when asked to', async () => {

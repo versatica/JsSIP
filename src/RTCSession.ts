@@ -2895,16 +2895,18 @@ export class RTCSession extends EventEmitter<RTCSessionEventMap> {
 		logger.debug('receiveNotify()');
 
 		if (!request.event) {
-			request.reply(400);
+			request.reply(400, 'Missing Event Header');
+
+			return;
 		}
 
-		switch (request.event!.event) {
+		switch (request.event.event) {
 			case 'refer': {
 				let id;
 				let referSubscriber;
 
-				if (request.event!.params?.['id']) {
-					id = Number(request.event!.params['id']);
+				if (request.event.params?.['id']) {
+					id = Number(request.event.params['id']);
 					referSubscriber = this.#referSubscribers[id];
 				} else if (Object.keys(this.#referSubscribers).length === 1) {
 					referSubscriber =
