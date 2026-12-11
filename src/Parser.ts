@@ -129,9 +129,13 @@ function getHeader(data: string, headerStart: number): number {
 			return partialEnd;
 		}
 
+		// RFC 3261 7.3.1: only a line starting with SP or HTAB continues the
+		// header field, which the grammar has as `LWS = [*WSP CRLF] 1*WSP`.
+		// Whitespace of any other kind begins neither a continuation nor a
+		// field name, so the CRLF ahead of it ends the field.
 		if (
 			!data.substring(partialEnd + 2, partialEnd + 4).match(/(^\r\n)/) &&
-			data.charAt(partialEnd + 2).match(/(^\s+)/)
+			data.charAt(partialEnd + 2).match(/(^[ \t])/)
 		) {
 			// Not the end of the message. Continue from the next position.
 			start = partialEnd + 2;

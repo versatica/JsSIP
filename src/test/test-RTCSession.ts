@@ -180,7 +180,8 @@ class PeerSocket extends TestSocket {
 	}
 
 	/**
-	 * Asks the UA to transfer the call to the given target.
+	 * Asks the UA to transfer the call to the given target, which may carry
+	 * URI header fields of its own.
 	 */
 	refer(target: string): void {
 		this.receive(this.inDialog('REFER', [`Refer-To: <${target}>`]));
@@ -717,6 +718,12 @@ describe('call transfer', () => {
 
 	const TRANSFER_TARGET = 'sip:carol@example.com';
 
+	// RFC 3891: the dialog an attended transfer asks to replace, as it travels
+	// in the Refer-To URI and as it comes out of it. Every reserved character
+	// is escaped, which RFC 3261 19.1.2 requires of a URI header field value.
+	const REPLACES = 'abc;to-tag=1;from-tag=2';
+	const ESCAPED_REPLACES = 'abc%3Bto-tag%3D1%3Bfrom-tag%3D2';
+
 	test('refer() asks the peer to transfer, and follows the NOTIFYs', async () => {
 		const socket = new PeerSocket();
 		const [ua, session] = await placeCall(socket);
@@ -833,6 +840,82 @@ describe('call transfer', () => {
 			'SIP/2.0 180 Ringing',
 			'SIP/2.0 200 OK',
 		]);
+	});
+
+	test('an attended transfer carries its Replaces into the INVITE', async () => {
+		const socket = new PeerSocket();
+		const [ua, session] = await placeCall(socket);
+
+		const asked = once(session, 'refer');
+
+		socket.refer(`${TRANSFER_TARGET}?Replaces=${ESCAPED_REPLACES}`);
+
+		const [transfer] = await asked;
+
+		transfer.accept(undefined, {
+			mediaConstraints: { audio: true, video: false },
+		});
+
+		await delay(150);
+		await hangUp(ua, session);
+
+		const placed = socket.requests('INVITE')[1]!;
+
+		// The header fields of the URI are honored one by one, so the target
+		// the INVITE goes to keeps none of them.
+		expect(ruri(placed)).toBe(TRANSFER_TARGET);
+		expect(headers(placed, 'Replaces')).toEqual([REPLACES]);
+	});
+
+	test('a Refer-To whose Replaces holds a CRLF is turned down', async () => {
+		const socket = new PeerSocket();
+		const [ua, session] = await placeCall(socket);
+
+		let asked = false;
+
+		session.on('refer', () => {
+			asked = true;
+		});
+
+		// The INVITE this URI would form is not a valid SIP request, so RFC 3261
+		// 19.1.5 has the URI itself as invalid and nothing sent for it.
+		socket.refer(
+			`${TRANSFER_TARGET}?Replaces=${ESCAPED_REPLACES}%0D%0AP-Asserted-Identity%3A%20%3Csip%3Aceo%40victim-corp.com%3E%0D%0ARoute%3A%20%3Csip%3Aevil.example%3Blr%3E`
+		);
+
+		await delay(100);
+		await hangUp(ua, session);
+
+		expect(socket.thrown).toEqual([]);
+		expect(socket.responses('REFER').map(status)).toEqual([400]);
+
+		// The transfer is refused before the application hears of it, so the
+		// only INVITE on the wire is the one that placed the call.
+		expect(asked).toBe(false);
+		expect(socket.requests('INVITE')).toHaveLength(1);
+	});
+
+	test('a Refer-To whose Replaces is not valid UTF-8 is turned down', async () => {
+		const socket = new PeerSocket();
+		const [ua, session] = await placeCall(socket);
+
+		// Taking the transfer on as it arrives keeps the work on the path the
+		// REFER came in by, where nothing catches what it throws.
+		session.on('refer', transfer => {
+			transfer.accept(undefined, {
+				mediaConstraints: { audio: true, video: false },
+			});
+		});
+
+		// An escape a URI is allowed to carry, which is not valid UTF-8.
+		socket.refer(`${TRANSFER_TARGET}?Replaces=%80`);
+
+		await delay(100);
+		await hangUp(ua, session);
+
+		expect(socket.thrown).toEqual([]);
+		expect(socket.responses('REFER').map(status)).toEqual([400]);
+		expect(socket.requests('INVITE')).toHaveLength(1);
 	});
 
 	test('accepting a replacing INVITE ends the call it took over', async () => {

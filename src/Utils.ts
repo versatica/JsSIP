@@ -111,6 +111,35 @@ export const escapeUser = (user: string): string =>
 		.replace(/%2F/gi, '/');
 
 /**
+ * Validate the dialog that a transfer is to replace, as its Refer-To URI
+ * gives it.
+ *
+ * @param uri - URI the Refer-To header field holds.
+ *
+ * @returns The unescaped `Replaces` parameter, or undefined when it is not
+ *   one that can be used.
+ *
+ * @remarks
+ * - A URI header field value travels percent-escaped (RFC 3261 19.1.2), so
+ *   unescaping it gives back whatever octets the peer escaped. A CRLF among
+ *   them would carry header field lines of the peer's own into the INVITE
+ *   that accepting the transfer places.
+ * - Hence the parse. RFC 3261 19.1.5: a URI forming a request that is not
+ *   a valid SIP request is itself invalid, and the request must not be sent.
+ */
+export const validateReplaces = (uri: URI): string | undefined => {
+	let replaces;
+
+	try {
+		replaces = decodeURIComponent(String(uri.getHeader('replaces')));
+	} catch {
+		return undefined;
+	}
+
+	return Grammar.parse(replaces, 'Replaces') === -1 ? undefined : replaces;
+};
+
+/**
  * Normalize SIP URI.
  *
  * @remarks

@@ -2836,6 +2836,19 @@ export class RTCSession extends EventEmitter<RTCSessionEventMap> {
 			return;
 		}
 
+		let replaces: string | undefined;
+
+		if (request.refer_to.uri.hasHeader('replaces')) {
+			replaces = Utils.validateReplaces(request.refer_to.uri);
+
+			if (replaces === undefined) {
+				logger.debug('Refer-To header field carries an unusable Replaces');
+				request.reply(400, 'Invalid Replaces in Refer-To');
+
+				return;
+			}
+		}
+
 		// Reply before the transaction timer expires.
 		request.reply(202);
 
@@ -2903,11 +2916,7 @@ export class RTCSession extends EventEmitter<RTCSessionEventMap> {
 			});
 
 			// Consider the Replaces header present in the Refer-To URI.
-			if (request.refer_to!.uri.hasHeader('replaces')) {
-				const replaces = decodeURIComponent(
-					String(request.refer_to!.uri.getHeader('replaces'))
-				);
-
+			if (replaces !== undefined) {
 				options.extraHeaders = Utils.cloneArray(options.extraHeaders);
 				options.extraHeaders.push(`Replaces: ${replaces}`);
 			}

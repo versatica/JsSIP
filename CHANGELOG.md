@@ -3,6 +3,7 @@
 ### NEXT
 
 - RTCSession: Fix incoming NOTIFY without Event header field. Thanks to zachariah@aplosai.com for reporting.
+- RTCSession: Fix, Validate the Replaces of an incoming Refer-To. Thanks to zachariah@aplosai.com for reporting. 
 
 ### 3.14.0
 

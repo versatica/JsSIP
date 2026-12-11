@@ -3,7 +3,42 @@ import * as consts from './include/consts';
 
 import { Grammar, NameAddrHeader, UA, URI, WebSocketInterface } from '../JsSIP';
 import * as Parser from '../Parser';
+import type { IncomingRequest, IncomingResponse } from '../SIPMessage';
 import { expectDefined } from './include/expect';
+
+/**
+ * A response carrying the given header field lines, on the wire.
+ */
+function response(...headers: string[]): string {
+	return [
+		'SIP/2.0 200 OK',
+		'Via: SIP/2.0/TCP useragent.cisco.com;branch=z9hG4bK-a111',
+		'From: <sip:alice@atlanta.com>;tag=9802748',
+		'To: <sip:bob@biloxi.com>;tag=314159',
+		'Call-ID: 245780247857024504',
+		'CSeq: 1 OPTIONS',
+		...headers,
+		'Content-Length: 0',
+		'',
+		'',
+	].join('\r\n');
+}
+
+function parse(data: string): IncomingRequest | IncomingResponse {
+	const ua = new UA(
+		consts.uaConfiguration({
+			sockets: new WebSocketInterface(consts.SOCKET_DESCRIPTION.url),
+		})
+	);
+
+	const message = Parser.parseMessage(data, ua);
+
+	if (!message) {
+		throw new Error('parseMessage() did not return a message');
+	}
+
+	return message;
+}
 
 describe('parser', () => {
 	test('parse URI', () => {
@@ -455,5 +490,31 @@ P-Preferred-Identity: "Cullen Jennings" <sip:fluffy@cisco.com>\r\n\r\n';
 
 		expect(message.hasHeader('Privacy')).toBe(true);
 		expect(message.getHeader('Privacy')).toBe('id');
+	});
+
+	// RFC 3261 7.3.1: "Header fields can be extended over multiple lines by
+	// preceding each extra line with at least one SP or horizontal tab (HT)."
+	test('a line starting with SP or HTAB continues the header field', () => {
+		const message = parse(
+			response(
+				'Subject: I know you are there,',
+				' pick up the phone',
+				'\tand talk to me'
+			)
+		);
+
+		expect(message.getHeader('Subject')).toBe(
+			'I know you are there,\r\n pick up the phone\r\n\tand talk to me'
+		);
+	});
+
+	test('a line starting with anything else does not', () => {
+		// A bare LF is whitespace to JavaScript but not to SIP, and taking it
+		// for a continuation would leave a CRLF inside the value, where it
+		// reads as a header field of its own to whoever writes the value back
+		// out.
+		const message = parse(response('X-Foo: harmless\r\n\nEvil: injected'));
+
+		expect(message.getHeader('X-Foo')).toBe('harmless');
 	});
 });
