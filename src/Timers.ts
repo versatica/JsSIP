@@ -1,6 +1,7 @@
 export const T1 = 500;
 export const T2 = 4000;
-export const T4 = 5000;
+// Not exported, since only `TIMER_K` below is derived from it.
+const T4 = 5000;
 
 export const TIMER_B = 64 * T1;
 export const TIMER_D = 0 * T1;

@@ -6,8 +6,7 @@
  */
 
 import * as Grammar from './Grammar';
-import { URI } from './URI';
-import type { Parameters } from './URI';
+import { type Parameters, URI } from './URI';
 
 /**
  * Represents a `name-addr` or an `addr-spec` value as stated in the BNF
@@ -56,7 +55,7 @@ export class NameAddrHeader {
 	}
 
 	#uri: URI;
-	#display_name?: string;
+	#displayName?: string;
 	#parameters: Parameters;
 
 	/**
@@ -101,7 +100,7 @@ export class NameAddrHeader {
 	 * has none.
 	 */
 	get display_name(): string | undefined {
-		return this.#display_name;
+		return this.#displayName;
 	}
 
 	/**
@@ -113,7 +112,7 @@ export class NameAddrHeader {
 	 *   be given unquoted.
 	 */
 	set display_name(value: string | number | undefined) {
-		this.#display_name = value === 0 ? '0' : (value as string | undefined);
+		this.#displayName = value === 0 ? '0' : (value as string | undefined);
 	}
 
 	/**
@@ -179,6 +178,7 @@ export class NameAddrHeader {
 	 */
 	deleteParam(parameter: string): string | null | undefined {
 		parameter = parameter.toLowerCase();
+
 		if (Object.prototype.hasOwnProperty.call(this.#parameters, parameter)) {
 			const value = this.#parameters[parameter];
 
@@ -205,7 +205,7 @@ export class NameAddrHeader {
 	clone(): NameAddrHeader {
 		return new NameAddrHeader(
 			this.#uri.clone(),
-			this.#display_name,
+			this.#displayName,
 			JSON.parse(JSON.stringify(this.#parameters)) as Parameters
 		);
 	}
@@ -226,9 +226,7 @@ export class NameAddrHeader {
 	 * ```
 	 */
 	toString(): string {
-		let body = this.#display_name
-			? `"${this.#quote(this.#display_name)}" `
-			: '';
+		let body = this.#displayName ? `"${this.#quote(this.#displayName)}" ` : '';
 
 		body += `<${this.#uri.toString()}>`;
 

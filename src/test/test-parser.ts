@@ -1,10 +1,10 @@
-import './include/common';
-import * as consts from './include/consts';
-
 import { Grammar, NameAddrHeader, UA, URI, WebSocketInterface } from '../JsSIP';
 import * as Parser from '../Parser';
 import type { IncomingRequest, IncomingResponse } from '../SIPMessage';
+import * as consts from './include/consts';
 import { expectDefined } from './include/expect';
+
+import './include/common';
 
 /**
  * A response carrying the given header field lines, on the wire.

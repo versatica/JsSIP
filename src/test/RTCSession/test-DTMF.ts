@@ -1,7 +1,12 @@
 import { once } from 'events';
 import { setTimeout as delay } from 'timers/promises';
-
-import '../include/common';
+import type { Originator } from '../../Constants';
+import type { DialogSendRequestOptions } from '../../Dialog';
+import { InvalidStateError } from '../../Exceptions';
+import { UA } from '../../JsSIP';
+import type { RTCSession } from '../../RTCSession';
+import { C, DTMF, type DTMFSession } from '../../RTCSession/DTMF';
+import type { IncomingRequest, IncomingResponse } from '../../SIPMessage';
 import {
 	body,
 	buildRequest,
@@ -11,17 +16,10 @@ import {
 	status,
 } from '../include/sipMessage';
 import TestSocket from '../include/TestSocket';
-import { installWebRTC, sdp } from '../include/webrtc';
 import { startUA, stopUA } from '../include/ua';
+import { installWebRTC, sdp } from '../include/webrtc';
 
-import type { Originator } from '../../Constants';
-import type { DialogSendRequestOptions } from '../../Dialog';
-import { InvalidStateError } from '../../Exceptions';
-import type { DTMFSession } from '../../RTCSession/DTMF';
-import { C, DTMF } from '../../RTCSession/DTMF';
-import type { RTCSession } from '../../RTCSession';
-import type { IncomingRequest, IncomingResponse } from '../../SIPMessage';
-import { UA } from '../../JsSIP';
+import '../include/common';
 
 const CONTENT_TYPE = 'application/dtmf-relay';
 
@@ -335,16 +333,19 @@ class PeerSocket extends TestSocket {
 				this.receive(
 					...[100, 180, 200].map(code => this.answer(request, code))
 				);
+
 				break;
 			}
 
 			case 'INFO': {
 				this.receive(this.answer(request, this.toInfo));
+
 				break;
 			}
 
 			case 'BYE': {
 				this.receive(this.answer(request, 200));
+
 				break;
 			}
 		}

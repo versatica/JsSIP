@@ -25,8 +25,12 @@ defers it. Neither of the two routes it sets up can fire:
 // Save the dialog for later restoration.
 const dialog = this.#dialog;
 
-this.receiveRequest = ({ method }) => { /* send the BYE on the ACK */ };
-this.#incoming.server_transaction.on('stateChanged', () => { /* or on timeout */ });
+this.receiveRequest = ({ method }) => {
+  /* send the BYE on the ACK */
+};
+this.#incoming.server_transaction.on('stateChanged', () => {
+  /* or on timeout */
+});
 
 this.#ended('local', null, cause);
 ```
@@ -58,7 +62,7 @@ expectation to flip once this is fixed.
 The loop over the applicants in `stop()` could not work, on two counts:
 
 - The table was keyed by the applicant itself, `this._applicants[message] =
-  message`, so every `Message` and `Options` landed under the single key
+message`, so every `Message` and `Options` landed under the single key
   `'[object Object]'` and overwrote the previous one. The TypeScript port
   turned the table into a `Set`, which fixes that half.
 - Neither class exposes a `close()`. Both only have a private `#close()`, so
@@ -207,8 +211,8 @@ adding a `'system'` failure to both, which is an API addition.
 
 ### Most of `JsSIP.C` is reachable by accident
 
-`JsSIP.C` is the whole `Constants` module, so `JsSIP.C.INVITE`,
-`JsSIP.C.REASON_PHRASE` and the rest have always worked. The official
+`JsSIP.C` is the whole `Constants` module, so `JsSIP.C.REASON_PHRASE`,
+`JsSIP.C.MAX_FORWARDS` and the rest have always worked. The official
 documentation mentions none of them: the only `JsSIP.C` it ever writes is
 `JsSIP.C.causes`, which has a page of its own, and `sendDTMF()` documents its
 `transportType` as the bare `'INFO'` and `'RFC2833'` strings rather than
@@ -218,6 +222,70 @@ Everything but `causes`, `Originator`, `Direction` and `DTMF_TRANSPORT` is
 therefore marked `@internal`, which keeps it out of the API reference and
 leaves it reachable at run time. Narrowing what `JsSIP.C` exposes is the
 follow up, and it is an API break.
+
+The twelve request methods have already been narrowed that far: they were a
+loose `ACK`, `BYE`, `CANCEL` and so on at the top level of the module and are
+now the `Method` object, so `JsSIP.C.INVITE` has become
+`JsSIP.C.Method.INVITE`. It is an object of literals rather than an `enum`
+because the methods are compared against the method of a received message,
+which is whatever token arrived on the wire and so is typed `string`.
+
+### `snake_case` on the names an application can reach
+
+The library is written in `camelCase` everywhere it is free to be: every
+private field and every local variable that is not tied to a reachable name
+has been moved. What is left in `snake_case` is reachable, and changing it is
+an API break:
+
+- **Getters and properties** that the official documentation names, such as
+  `call_id`, `from_tag`, `to_tag`, `status_code`, `reason_phrase`,
+  `local_identity`, `remote_identity`, `start_time`, `end_time` and
+  `via_branch`. These follow the SIP header fields they carry, so there is an
+  argument for keeping them whatever else changes.
+- **Configuration parameters**, every one of them, from `authorization_user`
+  to `connection_recovery_min_interval`. They are the keys of the object
+  `new JsSIP.UA()` takes, so they are as public as a name gets.
+- **Members of the option objects** an application passes, such as the
+  `from_tag` and `to_tag` of the dialog lookups in `UA`.
+- **`Utils.str_utf8_length`**, the one exported function left. `JsSIP.Utils`
+  is exported from the entry point, so it is reachable even though no
+  documentation mentions it, which puts it in the same position as the
+  `JsSIP.C` members above.
+
+The local variables that are handed straight to one of those names through
+object shorthand were left alone too, since renaming them means writing
+`status_code: statusCode` at each site, which trades one inconsistency for
+another. Worth settling together with the decision above.
+
+### `null` is used where `undefined` is meant
+
+An absent value is reported as `null` 103 times in the built declarations: 21
+getters, 25 required properties and 40 optional ones. The convention to settle
+on is `undefined`, as in rtp.js, which declares no `| null` at all, and in
+mediasoup-client, which only does so where the WebRTC API forces it
+(`MediaStreamTrack | null`).
+
+Everything reachable only from inside has been moved already: the private
+fields of `Registrator`, `RTCSession`, `WebSocketInterface`, `Message`,
+`Options` and `Subscriber`, none of which reaches a declaration file. What is
+left is reachable, and falls into four groups:
+
+- **Getters**, 21 of them. All twelve of `RTCSession.id`, `dialog`, `contact`,
+  `from_tag`, `to_tag`, `connection`, `request`, `direction`,
+  `local_identity`, `remote_identity`, `start_time` and `end_time`, plus
+  `direction`, `local_identity` and `remote_identity` on `Message` and
+  `Options`, `id` on `Notifier` and `Subscriber`, and `URI.port`, which is
+  `number | null | undefined`.
+- **Event payloads**, such as `RegisteredEvent.response` and the `response`,
+  `dialog`, `from_tag` and `to_tag` of `ReferSubscriber`.
+- **Options an application passes**, such as `extraHeaders?: string[] | null`
+  and `eventHandlers?: ... | null`. This is the cheap group: they accept
+  `undefined` already, so narrowing the declaration only breaks a TypeScript
+  caller that passes `null` on purpose.
+- **`UA.get()` and `DigestAuthentication.get()`**, which both answer
+  `string | null | undefined`, so three ways of saying two things. This one
+  belongs with the configuration rework below, which already has to decide
+  what `get()` answers for a parameter that is not set.
 
 ## Architecture
 
@@ -307,11 +375,11 @@ of `Configuration.ts`.
 **Three disagreeing lists of mutable parameters.** Which parameters can be
 changed at runtime is stated in three places that do not match:
 
-| | parameters |
-| --- | --- |
-| `UA.get()` | `authorization_user`, `realm`, `ha1`, `authorization_jwt` |
-| `UA.set()` | those four, plus `password`, `display_name`, `extra_headers` |
-| `writable_parameters` | those seven, plus `register` |
+|                       | parameters                                                   |
+| --------------------- | ------------------------------------------------------------ |
+| `UA.get()`            | `authorization_user`, `realm`, `ha1`, `authorization_jwt`    |
+| `UA.set()`            | those four, plus `password`, `display_name`, `extra_headers` |
+| `writable_parameters` | those seven, plus `register`                                 |
 
 So `register` is left writable by the sealing but `set('register')` refuses
 it, and `password`, `display_name` and `extra_headers` can be written but not
@@ -337,16 +405,17 @@ This also removes a workaround the current layout needs: `typedoc.config.mjs`
 has to set `entryPoints` by hand, because there is no `exports` map to read
 them from.
 
-The port to TypeScript is done and no source uses `export =` any more, so what
-is left in the way is:
+The port to TypeScript is done, no source uses `export =` any more, and no
+source calls `require()` at runtime either: `src/JsSIP.ts` and
+`src/Constants.ts` used to read the package manifest that way and now take the
+name and version from placeholders the build fills in, the way
+mediasoup-client does, and `src/SIPMessage.ts` reaches `sdp-transform` through
+the same `import` that `src/RTCSession.ts` always used. So what is left in the
+way is:
 
 - `src/Grammar.js` is generated as CommonJS and would be parsed as an ES
   module. It is the one source that stays JavaScript, so it has to be
   either regenerated in another form or wrapped.
-- `src/Constants.ts` and `src/SIPMessage.ts` call `require()` at runtime.
-  `src/JsSIP.ts` used to read the package manifest the same way, and now
-  takes the name and version from placeholders the build fills in, the way
-  mediasoup-client does.
 - Relative imports would all need explicit `.js` extensions.
 
 It is a breaking change for applications on Node.js older than 22.12, which is
@@ -399,12 +468,14 @@ depending on the module, which shows in the API reference. Settle on the
 tuple form everywhere once the typed event surface is reworked with
 `EnhancedEventEmitter`, since that is what decides the shape in the end.
 
-### `typedoc.config.mjs` has the one remaining single line JSDoc
+### The configuration files carry the remaining single line JSDoc
 
 ```js
 /** @type {Partial<import('typedoc').TypeDocOptions>} */
 ```
 
-Everywhere else `/**` sits alone on its line. This one is the canonical way to
-type a config export, and the file is outside the ESLint paths
-(`eslint.config.mjs`, `npm-scripts.mjs`, `src`), so it was left as is.
+Everywhere else `/**` sits alone on its line. `jest.config.mjs`,
+`knip.config.mjs` and `typedoc.config.mjs` each open with one, since it is the
+canonical way to type a config export. No ESLint rule objects to it, as
+`knip.config.mjs` shows: it is one of the ESLint paths and passes, so they were
+left as is.

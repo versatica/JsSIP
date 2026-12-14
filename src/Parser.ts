@@ -1,8 +1,8 @@
-import type { UA } from './UA';
-import { Logger } from './Logger';
 import * as Grammar from './Grammar';
 import { IncomingMessageBuilder } from './IncomingMessageBuilder';
+import { Logger } from './Logger';
 import type { IncomingRequest, IncomingResponse } from './SIPMessage';
+import type { UA } from './UA';
 
 const logger = new Logger('Parser');
 
@@ -50,6 +50,7 @@ export const parseMessage = (
 		// The SIP message has normally finished.
 		if (headerEnd === -2) {
 			bodyStart = headerStart + 2;
+
 			break;
 		}
 		// Data.indexOf returned -1 due to a malformed message.

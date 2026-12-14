@@ -1,15 +1,15 @@
-import type { UA } from './UA';
-import { Logger } from './Logger';
 import * as Grammar from './Grammar';
+import { Logger } from './Logger';
 import { NameAddrHeader } from './NameAddrHeader';
-import { URI } from './URI';
 import {
+	type IncomingHeaders,
 	IncomingMessage,
 	IncomingMessageParams,
 	IncomingRequest,
 	IncomingResponse,
 } from './SIPMessage';
-import type { IncomingHeaders } from './SIPMessage';
+import type { UA } from './UA';
+import { URI } from './URI';
 
 const logger = new Logger('IncomingMessageBuilder');
 
@@ -25,27 +25,27 @@ export class IncomingMessageBuilder {
 	#headers: IncomingHeaders = {};
 
 	#via?: Grammar.ViaHeader;
-	#via_branch?: string;
-	#call_id?: string;
+	#viaBranch?: string;
+	#callId?: string;
 	#cseq?: number;
 	/**
 	 * The method as given by the CSeq header field. A response takes its
 	 * `method` from here, a request takes it from the request line.
 	 */
-	#cseq_method?: string;
+	#cseqMethod?: string;
 	#from?: NameAddrHeader;
 	#to?: NameAddrHeader;
 	/**
 	 * `null` when the tag parameter is present but valueless (`;tag`),
 	 * `undefined` when it is absent altogether.
 	 */
-	#from_tag?: string | null;
-	#to_tag?: string | null;
+	#fromTag?: string | null;
+	#toTag?: string | null;
 
 	// Only set when the corresponding header field is present.
-	#session_expires?: number;
-	#session_expires_refresher?: string;
-	#refer_to?: Grammar.ReferToHeader;
+	#sessionExpires?: number;
+	#sessionExpiresRefresher?: string;
+	#referTo?: Grammar.ReferToHeader;
 	#replaces?: Grammar.ReplacesHeader;
 	#event?: Grammar.EventHeader;
 
@@ -77,20 +77,24 @@ export class IncomingMessageBuilder {
 			case 'via':
 			case 'v': {
 				IncomingMessage.addHeader(this.#headers, 'via', value);
+
 				if (IncomingMessage.getHeaders(this.#headers, 'via').length === 1) {
 					parsed = IncomingMessage.parseHeader<Grammar.ViaHeader>(
 						this.#headers,
 						'Via'
 					);
+
 					if (parsed) {
 						this.#via = parsed;
-						this.#via_branch = parsed.branch;
+						this.#viaBranch = parsed.branch;
 					}
 				} else {
 					parsed = 0;
 				}
+
 				break;
 			}
+
 			case 'from':
 			case 'f': {
 				IncomingMessage.setHeader(this.#headers, 'from', value);
@@ -98,12 +102,15 @@ export class IncomingMessageBuilder {
 					this.#headers,
 					'from'
 				);
+
 				if (parsed) {
 					this.#from = parsed;
-					this.#from_tag = parsed.getParam('tag');
+					this.#fromTag = parsed.getParam('tag');
 				}
+
 				break;
 			}
+
 			case 'to':
 			case 't': {
 				IncomingMessage.setHeader(this.#headers, 'to', value);
@@ -111,12 +118,15 @@ export class IncomingMessageBuilder {
 					this.#headers,
 					'to'
 				);
+
 				if (parsed) {
 					this.#to = parsed;
-					this.#to_tag = parsed.getParam('tag');
+					this.#toTag = parsed.getParam('tag');
 				}
+
 				break;
 			}
+
 			case 'record-route': {
 				parsed = Grammar.parse(value, 'Record_Route');
 
@@ -135,17 +145,22 @@ export class IncomingMessageBuilder {
 						]!.parsed = header.parsed;
 					}
 				}
+
 				break;
 			}
+
 			case 'call-id':
 			case 'i': {
 				IncomingMessage.setHeader(this.#headers, 'call-id', value);
 				parsed = IncomingMessage.parseHeader(this.#headers, 'call-id');
+
 				if (parsed) {
-					this.#call_id = value;
+					this.#callId = value;
 				}
+
 				break;
 			}
+
 			case 'contact':
 			case 'm': {
 				parsed = Grammar.parse(value, 'Contact');
@@ -164,54 +179,69 @@ export class IncomingMessageBuilder {
 						]!.parsed = header.parsed;
 					}
 				}
+
 				break;
 			}
+
 			case 'content-length':
 			case 'l': {
 				IncomingMessage.setHeader(this.#headers, 'content-length', value);
 				parsed = IncomingMessage.parseHeader(this.#headers, 'content-length');
+
 				break;
 			}
+
 			case 'content-type':
 			case 'c': {
 				IncomingMessage.setHeader(this.#headers, 'content-type', value);
 				parsed = IncomingMessage.parseHeader(this.#headers, 'content-type');
+
 				break;
 			}
+
 			case 'cseq': {
 				IncomingMessage.setHeader(this.#headers, 'cseq', value);
 				parsed = IncomingMessage.parseHeader<Grammar.CSeqHeader>(
 					this.#headers,
 					'cseq'
 				);
+
 				if (parsed) {
 					this.#cseq = parsed.value;
 
 					// NOTE: Only a response uses it, but it is recorded
 					// unconditionally so that the builder does not need to know
 					// which kind of message is being built.
-					this.#cseq_method = parsed.method;
+					this.#cseqMethod = parsed.method;
 				}
+
 				break;
 			}
+
 			case 'max-forwards': {
 				IncomingMessage.setHeader(this.#headers, 'max-forwards', value);
 				parsed = IncomingMessage.parseHeader(this.#headers, 'max-forwards');
+
 				break;
 			}
+
 			case 'www-authenticate': {
 				IncomingMessage.setHeader(this.#headers, 'www-authenticate', value);
 				parsed = IncomingMessage.parseHeader(this.#headers, 'www-authenticate');
+
 				break;
 			}
+
 			case 'proxy-authenticate': {
 				IncomingMessage.setHeader(this.#headers, 'proxy-authenticate', value);
 				parsed = IncomingMessage.parseHeader(
 					this.#headers,
 					'proxy-authenticate'
 				);
+
 				break;
 			}
+
 			case 'session-expires':
 			case 'x': {
 				IncomingMessage.setHeader(this.#headers, 'session-expires', value);
@@ -219,12 +249,15 @@ export class IncomingMessageBuilder {
 					this.#headers,
 					'session-expires'
 				);
+
 				if (parsed) {
-					this.#session_expires = parsed.expires;
-					this.#session_expires_refresher = parsed.refresher;
+					this.#sessionExpires = parsed.expires;
+					this.#sessionExpiresRefresher = parsed.refresher;
 				}
+
 				break;
 			}
+
 			case 'refer-to':
 			case 'r': {
 				IncomingMessage.setHeader(this.#headers, 'refer-to', value);
@@ -232,22 +265,28 @@ export class IncomingMessageBuilder {
 					this.#headers,
 					'refer-to'
 				);
+
 				if (parsed) {
-					this.#refer_to = parsed;
+					this.#referTo = parsed;
 				}
+
 				break;
 			}
+
 			case 'replaces': {
 				IncomingMessage.setHeader(this.#headers, 'replaces', value);
 				parsed = IncomingMessage.parseHeader<Grammar.ReplacesHeader>(
 					this.#headers,
 					'replaces'
 				);
+
 				if (parsed) {
 					this.#replaces = parsed;
 				}
+
 				break;
 			}
+
 			case 'event':
 			case 'o': {
 				IncomingMessage.setHeader(this.#headers, 'event', value);
@@ -255,11 +294,14 @@ export class IncomingMessageBuilder {
 					this.#headers,
 					'event'
 				);
+
 				if (parsed) {
 					this.#event = parsed;
 				}
+
 				break;
 			}
+
 			default: {
 				// Do not parse this header.
 				IncomingMessage.addHeader(this.#headers, name, value);
@@ -301,13 +343,13 @@ export class IncomingMessageBuilder {
 		body: string
 	): IncomingResponse | undefined {
 		// RFC 3261 8.1.3.3. A response takes its method from its CSeq.
-		if (this.#cseq_method === undefined) {
+		if (this.#cseqMethod === undefined) {
 			logger.debug('missing mandatory header field : cseq, dropping message');
 
 			return undefined;
 		}
 
-		const params = this.#params(data, this.#cseq_method, body);
+		const params = this.#params(data, this.#cseqMethod, body);
 
 		if (!params) {
 			return undefined;
@@ -339,17 +381,17 @@ export class IncomingMessageBuilder {
 			headers: this.#headers,
 			method,
 			via: this.#via,
-			via_branch: this.#via_branch,
-			call_id: this.#call_id,
+			via_branch: this.#viaBranch,
+			call_id: this.#callId,
 			cseq: this.#cseq,
 			from: this.#from,
-			from_tag: this.#from_tag,
+			from_tag: this.#fromTag,
 			to: this.#to,
-			to_tag: this.#to_tag,
+			to_tag: this.#toTag,
 			body,
-			session_expires: this.#session_expires,
-			session_expires_refresher: this.#session_expires_refresher,
-			refer_to: this.#refer_to,
+			session_expires: this.#sessionExpires,
+			session_expires_refresher: this.#sessionExpiresRefresher,
+			refer_to: this.#referTo,
 			replaces: this.#replaces,
 			event: this.#event,
 		};

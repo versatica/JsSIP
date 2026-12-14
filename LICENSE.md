@@ -3,7 +3,6 @@ Author: José Luis Millán <jmillan@aliax.net>
 Core Developer: Iñaki Baz Castillo <ibc@aliax.net>
 Copyright (c) 2012-2015 José Luis Millán - Versatica <https://github.com/versatica/>
 
-
 License: The MIT License
 
 Permission is hereby granted, free of charge, to any person obtaining

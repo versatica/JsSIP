@@ -4,8 +4,8 @@
  * @module WebSocketInterface
  */
 
-import { Logger } from './Logger';
 import * as Grammar from './Grammar';
+import { Logger } from './Logger';
 import type { Socket } from './Socket';
 
 const logger = new Logger('WebSocketInterface');
@@ -28,9 +28,9 @@ const logger = new Logger('WebSocketInterface');
  */
 export class WebSocketInterface implements Socket {
 	#url: string;
-	#sip_uri: string;
-	#via_transport: string;
-	#ws: WebSocket | null;
+	#sipUri: string;
+	#viaTransport: string;
+	#ws?: WebSocket;
 
 	/**
 	 * Called once the WebSocket is open.
@@ -77,19 +77,21 @@ export class WebSocketInterface implements Socket {
 		logger.debug('new() [url:"%s"]', url);
 
 		this.#url = url;
-		this.#ws = null;
+		this.#ws = undefined;
 
-		const parsed_url = Grammar.parse(url, 'absoluteURI');
+		const parsedUrl = Grammar.parse(url, 'absoluteURI');
 
-		if (parsed_url === -1) {
+		if (parsedUrl === -1) {
 			logger.warn(`invalid WebSocket URI: ${url}`);
+
 			throw new TypeError(`Invalid argument: ${url}`);
-		} else if (parsed_url.scheme !== 'wss' && parsed_url.scheme !== 'ws') {
-			logger.warn(`invalid WebSocket URI scheme: ${parsed_url.scheme}`);
+		} else if (parsedUrl.scheme !== 'wss' && parsedUrl.scheme !== 'ws') {
+			logger.warn(`invalid WebSocket URI scheme: ${parsedUrl.scheme}`);
+
 			throw new TypeError(`Invalid argument: ${url}`);
 		} else {
-			this.#sip_uri = `sip:${parsed_url.host}${parsed_url.port ? `:${parsed_url.port}` : ''};transport=ws`;
-			this.#via_transport = parsed_url.scheme.toUpperCase();
+			this.#sipUri = `sip:${parsedUrl.host}${parsedUrl.port ? `:${parsedUrl.port}` : ''};transport=ws`;
+			this.#viaTransport = parsedUrl.scheme.toUpperCase();
 		}
 	}
 
@@ -103,11 +105,11 @@ export class WebSocketInterface implements Socket {
 	 * ```
 	 */
 	get via_transport(): string {
-		return this.#via_transport;
+		return this.#viaTransport;
 	}
 
 	set via_transport(value: string) {
-		this.#via_transport = value.toUpperCase();
+		this.#viaTransport = value.toUpperCase();
 	}
 
 	/**
@@ -120,7 +122,7 @@ export class WebSocketInterface implements Socket {
 	 * ```
 	 */
 	get sip_uri(): string {
-		return this.#sip_uri;
+		return this.#sipUri;
 	}
 
 	/**
@@ -181,12 +183,15 @@ export class WebSocketInterface implements Socket {
 		if (this.#ws) {
 			// Unbind websocket event callbacks.
 			this.#ws.onopen = () => {};
+
 			this.#ws.onclose = () => {};
+
 			this.#ws.onmessage = () => {};
+
 			this.#ws.onerror = () => {};
 
 			this.#ws.close();
-			this.#ws = null;
+			this.#ws = undefined;
 		}
 	}
 
@@ -214,14 +219,16 @@ export class WebSocketInterface implements Socket {
 	 * Whether the WebSocket is open.
 	 */
 	isConnected(): boolean {
-		return this.#ws !== null && this.#ws.readyState === this.#ws.OPEN;
+		return this.#ws !== undefined && this.#ws.readyState === this.#ws.OPEN;
 	}
 
 	/**
 	 * Whether the WebSocket is still opening.
 	 */
 	isConnecting(): boolean {
-		return this.#ws !== null && this.#ws.readyState === this.#ws.CONNECTING;
+		return (
+			this.#ws !== undefined && this.#ws.readyState === this.#ws.CONNECTING
+		);
 	}
 
 	// WebSocket event handlers.

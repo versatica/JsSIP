@@ -67,7 +67,6 @@ const config = {
 		'RTCSessionEventMap',
 		'TerminateOptions',
 		// Not part of the public API.
-		'Transport',
 		'TransportConnectingEvent',
 		'TransportConnectedEvent',
 		'TransportDisconnectedEvent',

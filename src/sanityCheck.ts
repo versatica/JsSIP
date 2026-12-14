@@ -1,9 +1,13 @@
-import type { UA } from './UA';
 import * as JsSIP_C from './Constants';
+import { Method } from './Constants';
 import { Logger } from './Logger';
-import { IncomingRequest, IncomingResponse } from './SIPMessage';
-import type { IncomingMessage } from './SIPMessage';
+import {
+	type IncomingMessage,
+	IncomingRequest,
+	IncomingResponse,
+} from './SIPMessage';
 import type { Transport } from './Transport';
+import type { UA } from './UA';
 import * as Utils from './Utils';
 
 const logger = new Logger('sanityCheck');
@@ -142,7 +146,7 @@ function rfc3261_8_2_2_2(
 	}
 
 	// INVITE request.
-	if (message.method === JsSIP_C.INVITE) {
+	if (message.method === Method.INVITE) {
 		// If the branch matches the key of any IST then assume it is a retransmission
 		// and ignore the INVITE.
 		// TODO: we should reply the last response.

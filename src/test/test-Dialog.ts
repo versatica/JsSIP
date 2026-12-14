@@ -1,17 +1,27 @@
 import { setTimeout as delay } from 'timers/promises';
-
-import './include/common';
-import * as consts from './include/consts';
-import { buildRequest, buildResponse } from './include/sipMessage';
-import TestSocket from './include/TestSocket';
-import { startUA, stopUA } from './include/ua';
-
-import { Dialog, DialogError, DialogErrorReason } from '../Dialog';
-import type { DialogOwner } from '../Dialog';
+import {
+	Dialog,
+	DialogError,
+	DialogErrorReason,
+	type DialogOwner,
+} from '../Dialog';
 import { UA, WebSocketInterface } from '../JsSIP';
 import type { Notifier } from '../Notifier';
 import * as Parser from '../Parser';
+import type { RTCSession } from '../RTCSession';
 import type { IncomingMessage } from '../SIPMessage';
+import * as consts from './include/consts';
+import {
+	buildRequest,
+	buildResponse,
+	header,
+	status,
+} from './include/sipMessage';
+import TestSocket from './include/TestSocket';
+import { startUA, stopUA } from './include/ua';
+import { installWebRTC } from './include/webrtc';
+
+import './include/common';
 
 const AOR = 'sip:alice@example.com';
 const REMOTE = '<sip:bob@example.com>';
@@ -172,5 +182,81 @@ describe('notifier receiving a SUBSCRIBE that cannot establish a dialog', () => 
 		await expect(
 			subscribeStatus([`From: ${REMOTE};tag=remotetag`, CONTACT])
 		).resolves.toBe(200);
+	});
+});
+
+/**
+ * Feeds a UA an INVITE carrying the given header fields and reports the
+ * status codes it was answered with, along with how many sessions reached the
+ * application.
+ */
+async function receiveInvite(
+	fields: string[]
+): Promise<{ statuses: number[]; sessionCount: number }> {
+	installWebRTC();
+
+	const callId = 'the-call-id';
+	const socket = new PlainSocket();
+	const ua = new UA({ sockets: socket, uri: AOR, register: false });
+	const sessions: RTCSession[] = [];
+
+	// Without a listener the UA answers an INVITE 405 and builds no session at
+	// all, which would hide what is being checked here.
+	ua.on('newRTCSession', ({ session }) => sessions.push(session));
+
+	await startUA(ua);
+
+	socket.receive(
+		buildRequest('INVITE', AOR, {
+			from: REMOTE,
+			to: `<${AOR}>`,
+			callId,
+			cseq: 1,
+			extraHeaders: fields,
+		})
+	);
+
+	await delay(50);
+
+	for (const session of sessions) {
+		session.terminate();
+	}
+
+	await stopUA(ua);
+
+	const statuses = socket
+		.responses()
+		.filter(response => header(response, 'Call-ID') === callId)
+		.map(response => status(response));
+
+	return { statuses, sessionCount: sessions.length };
+}
+
+describe('a session receiving an INVITE that cannot establish a dialog', () => {
+	// The counterpart of the SUBSCRIBE cases above. `init_incoming()` creates
+	// the early dialog before the UA emits 'newRTCSession', so an INVITE that
+	// cannot form one is answered before any session reaches the application
+	// and none is ever registered with the UA.
+	test('answers an INVITE with no From tag and builds no session', async () => {
+		// 100 is the Trying the INVITE server transaction sends on its own.
+		await expect(receiveInvite([CONTACT])).resolves.toEqual({
+			statuses: [100, 400],
+			sessionCount: 0,
+		});
+	});
+
+	test('answers an INVITE with no Contact and builds no session', async () => {
+		await expect(
+			receiveInvite([`From: ${REMOTE};tag=remotetag`])
+		).resolves.toEqual({ statuses: [100, 400], sessionCount: 0 });
+	});
+
+	// The control: the very same INVITE, only well formed, gets its dialog and
+	// reaches the application. 180 is the ringing the session sends once it is
+	// handed over, and 480 the `terminate()` the helper ends it with.
+	test('accepts a well formed INVITE', async () => {
+		await expect(
+			receiveInvite([`From: ${REMOTE};tag=remotetag`, CONTACT])
+		).resolves.toEqual({ statuses: [100, 180, 480], sessionCount: 1 });
 	});
 });

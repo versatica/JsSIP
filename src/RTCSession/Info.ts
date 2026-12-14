@@ -1,7 +1,5 @@
 import { EventEmitter } from 'events';
-
-import * as JsSIP_C from '../Constants';
-import type { Direction, Originator } from '../Constants';
+import { type Direction, Method, type Originator } from '../Constants';
 import type { DialogSendRequestOptions } from '../Dialog';
 import { InvalidStateError } from '../Exceptions';
 import type { IncomingRequest, IncomingResponse } from '../SIPMessage';
@@ -63,7 +61,7 @@ export interface InfoSession {
  */
 export class Info extends EventEmitter {
 	#session: InfoSession;
-	#direction: Direction | null;
+	#direction?: Direction;
 	#contentType?: string;
 	#body?: string;
 
@@ -76,14 +74,14 @@ export class Info extends EventEmitter {
 		super();
 
 		this.#session = session;
-		this.#direction = null;
+		this.#direction = undefined;
 	}
 
 	/**
 	 * Whether the INFO was sent or received.
 	 */
 	get direction(): Direction | null {
-		return this.#direction;
+		return this.#direction ?? null;
 	}
 
 	/**
@@ -140,7 +138,7 @@ export class Info extends EventEmitter {
 			request: this.request,
 		});
 
-		this.#session.sendRequest(JsSIP_C.INFO, {
+		this.#session.sendRequest(Method.INFO, {
 			extraHeaders,
 			eventHandlers: {
 				onSuccessResponse: response => {

@@ -4,23 +4,22 @@
  * @module Message
  */
 
-import type { UA } from './UA';
 import { EventEmitter } from 'events';
-
 import * as JsSIP_C from './Constants';
-import type { Direction, Originator } from './Constants';
+import { type Direction, Method, type Originator } from './Constants';
 import { NotSupportedError } from './Exceptions';
 import { Logger } from './Logger';
-import { RequestSender } from './RequestSender';
-import * as SIPMessage from './SIPMessage';
-import type {
-	IncomingRequest,
-	IncomingResponse,
-	OutgoingRequestParams,
-} from './SIPMessage';
-import * as Utils from './Utils';
 import { NameAddrHeader } from './NameAddrHeader';
+import { RequestSender } from './RequestSender';
+import {
+	type IncomingRequest,
+	type IncomingResponse,
+	OutgoingRequest,
+	type OutgoingRequestParams,
+} from './SIPMessage';
+import type { UA } from './UA';
 import { URI } from './URI';
+import * as Utils from './Utils';
 
 const logger = new Logger('Message');
 
@@ -173,14 +172,14 @@ export type RejectOptions = {
  */
 export class Message extends EventEmitter<MessageEventMap> {
 	#ua: UA;
-	#request: SIPMessage.OutgoingRequest | IncomingRequest | null;
+	#request?: OutgoingRequest | IncomingRequest;
 	#closed: boolean;
-	#direction: Direction | null;
-	#local_identity: NameAddrHeader | null;
-	#remote_identity: NameAddrHeader | null;
+	#direction?: Direction;
+	#localIdentity?: NameAddrHeader;
+	#remoteIdentity?: NameAddrHeader;
 
 	// Whether an incoming message has been replied.
-	#is_replied: boolean;
+	#isReplied: boolean;
 
 	// Custom message empty object for high level use.
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -199,14 +198,14 @@ export class Message extends EventEmitter<MessageEventMap> {
 		super();
 
 		this.#ua = ua;
-		this.#request = null;
+		this.#request = undefined;
 		this.#closed = false;
 
-		this.#direction = null;
-		this.#local_identity = null;
-		this.#remote_identity = null;
+		this.#direction = undefined;
+		this.#localIdentity = undefined;
+		this.#remoteIdentity = undefined;
 
-		this.#is_replied = false;
+		this.#isReplied = false;
 
 		this.#data = {};
 	}
@@ -215,7 +214,7 @@ export class Message extends EventEmitter<MessageEventMap> {
 	 * Whether the message was sent or received.
 	 */
 	get direction(): Direction | null {
-		return this.#direction;
+		return this.#direction ?? null;
 	}
 
 	/**
@@ -238,14 +237,14 @@ export class Message extends EventEmitter<MessageEventMap> {
 	 * Address of the local peer.
 	 */
 	get local_identity(): NameAddrHeader | null {
-		return this.#local_identity;
+		return this.#localIdentity ?? null;
 	}
 
 	/**
 	 * Address of the remote peer.
 	 */
 	get remote_identity(): NameAddrHeader | null {
-		return this.#remote_identity;
+		return this.#remoteIdentity ?? null;
 	}
 
 	/**
@@ -314,8 +313,8 @@ export class Message extends EventEmitter<MessageEventMap> {
 
 		extraHeaders.push(`Content-Type: ${contentType}`);
 
-		const request = new SIPMessage.OutgoingRequest(
-			JsSIP_C.MESSAGE,
+		const request = new OutgoingRequest(
+			Method.MESSAGE,
 			uri,
 			this.#ua,
 			requestParams,
@@ -328,7 +327,7 @@ export class Message extends EventEmitter<MessageEventMap> {
 			request.body = body;
 		}
 
-		const request_sender = new RequestSender(this.#ua, request, {
+		const requestSender = new RequestSender(this.#ua, request, {
 			onRequestTimeout: () => {
 				this.#onRequestTimeout();
 			},
@@ -342,7 +341,7 @@ export class Message extends EventEmitter<MessageEventMap> {
 
 		this.#newMessage('local', request);
 
-		request_sender.send();
+		requestSender.send();
 	}
 
 	/**
@@ -359,8 +358,8 @@ export class Message extends EventEmitter<MessageEventMap> {
 		this.#newMessage('remote', request);
 
 		// Reply with a 200 OK if the user didn't reply.
-		if (!this.#is_replied) {
-			this.#is_replied = true;
+		if (!this.#isReplied) {
+			this.#isReplied = true;
 			request.reply(200);
 		}
 
@@ -386,11 +385,11 @@ export class Message extends EventEmitter<MessageEventMap> {
 			);
 		}
 
-		if (this.#is_replied) {
+		if (this.#isReplied) {
 			throw new Error('incoming Message already replied');
 		}
 
-		this.#is_replied = true;
+		this.#isReplied = true;
 		this.#incomingRequest().reply(200, null, extraHeaders, body);
 	}
 
@@ -417,7 +416,7 @@ export class Message extends EventEmitter<MessageEventMap> {
 			);
 		}
 
-		if (this.#is_replied) {
+		if (this.#isReplied) {
 			throw new Error('incoming Message already replied');
 		}
 
@@ -425,7 +424,7 @@ export class Message extends EventEmitter<MessageEventMap> {
 			throw new TypeError(`Invalid status_code: ${status_code}`);
 		}
 
-		this.#is_replied = true;
+		this.#isReplied = true;
 		this.#incomingRequest().reply(
 			status_code,
 			reason_phrase,
@@ -446,6 +445,7 @@ export class Message extends EventEmitter<MessageEventMap> {
 		if (this.#closed) {
 			return;
 		}
+
 		switch (true) {
 			case /^1[0-9]{2}$/.test(String(response.status_code)): {
 				// Ignore provisional responses.
@@ -454,6 +454,7 @@ export class Message extends EventEmitter<MessageEventMap> {
 
 			case /^2[0-9]{2}$/.test(String(response.status_code)): {
 				this.#succeeded('remote', response);
+
 				break;
 			}
 
@@ -461,6 +462,7 @@ export class Message extends EventEmitter<MessageEventMap> {
 				const cause = Utils.sipErrorCause(response.status_code);
 
 				this.#failed('remote', response, cause);
+
 				break;
 			}
 		}
@@ -470,6 +472,7 @@ export class Message extends EventEmitter<MessageEventMap> {
 		if (this.#closed) {
 			return;
 		}
+
 		this.#failed('system', null, JsSIP_C.causes.REQUEST_TIMEOUT);
 	}
 
@@ -477,6 +480,7 @@ export class Message extends EventEmitter<MessageEventMap> {
 		if (this.#closed) {
 			return;
 		}
+
 		this.#failed('system', null, JsSIP_C.causes.CONNECTION_ERROR);
 	}
 
@@ -489,16 +493,16 @@ export class Message extends EventEmitter<MessageEventMap> {
 
 	#newMessage(
 		originator: Originator,
-		request: SIPMessage.OutgoingRequest | IncomingRequest
+		request: OutgoingRequest | IncomingRequest
 	): void {
 		if (originator === 'remote') {
 			this.#direction = 'incoming';
-			this.#local_identity = request.to;
-			this.#remote_identity = request.from;
+			this.#localIdentity = request.to;
+			this.#remoteIdentity = request.from;
 		} else if (originator === 'local') {
 			this.#direction = 'outgoing';
-			this.#local_identity = request.from;
-			this.#remote_identity = request.to;
+			this.#localIdentity = request.from;
+			this.#remoteIdentity = request.to;
 		}
 
 		this.#ua.newMessage(this, {

@@ -1,17 +1,23 @@
+import { Method } from './Constants';
+import {
+	DialogRequestSender,
+	type DialogRequestSenderEventHandlers,
+} from './Dialog/RequestSender';
+import { Logger } from './Logger';
+import { NameAddrHeader } from './NameAddrHeader';
 import type { Notifier } from './Notifier';
 import type { RTCSession } from './RTCSession';
+import {
+	type IncomingMessage,
+	type IncomingRequest,
+	IncomingResponse,
+	OutgoingRequest,
+} from './SIPMessage';
 import type { Subscriber } from './Subscriber';
-import type { UA } from './UA';
-import * as JsSIP_C from './Constants';
-import { DialogRequestSender } from './Dialog/RequestSender';
-import type { DialogRequestSenderEventHandlers } from './Dialog/RequestSender';
-import { Logger } from './Logger';
-import * as SIPMessage from './SIPMessage';
-import type { IncomingMessage, IncomingRequest } from './SIPMessage';
 import * as Transactions from './Transactions';
-import * as Utils from './Utils';
-import { NameAddrHeader } from './NameAddrHeader';
+import type { UA } from './UA';
 import { URI } from './URI';
+import * as Utils from './Utils';
 
 const logger = new Logger('Dialog');
 
@@ -158,26 +164,26 @@ export class Dialog {
 	#owner: DialogOwner;
 	#ua: UA;
 
-	#uac_pending_reply = false;
-	#uas_pending_reply = false;
+	#uacPendingReply = false;
+	#uasPendingReply = false;
 
-	#incoming_ack_seqnum: number | null = null;
-	#outgoing_ack_seqnum: number | null = null;
+	#incomingAckSeqnum?: number;
+	#outgoingAckSeqnum?: number;
 
 	/**
 	 * Only set while there is a sequence number to remember.
-	 * `#local_seqnum` is lazily initialized by `#createRequest()` on dialogs
+	 * `#localSeqnum` is lazily initialized by `#createRequest()` on dialogs
 	 * created by an incoming request.
 	 */
-	#local_seqnum?: number;
-	#remote_seqnum?: number;
+	#localSeqnum?: number;
+	#remoteSeqnum?: number;
 
 	#id: DialogId;
 	#state: Status;
-	#local_uri: URI;
-	#remote_uri: URI;
-	#remote_target: URI;
-	#route_set: string[];
+	#localUri: URI;
+	#remoteUri: URI;
+	#remoteTarget: URI;
+	#routeSet: string[];
 
 	/**
 	 * Private so that a dialog can only be built through `Create()`, which
@@ -195,7 +201,7 @@ export class Dialog {
 		this.#ua = owner.ua;
 		this.#id = id;
 
-		if (message instanceof SIPMessage.IncomingResponse) {
+		if (message instanceof IncomingResponse) {
 			state = message.status_code < 200 ? Status.EARLY : Status.CONFIRMED;
 		}
 
@@ -206,24 +212,24 @@ export class Dialog {
 		// RFC 3261 12.1.1.
 		if (type === 'UAS') {
 			this.#state = state;
-			this.#remote_seqnum = message.cseq;
-			this.#local_uri = message.parseHeader<NameAddrHeader>('to')!.uri;
-			this.#remote_uri = message.parseHeader<NameAddrHeader>('from')!.uri;
-			this.#remote_target = contact.uri;
-			this.#route_set = message.getHeaders('record-route');
-			this.#incoming_ack_seqnum = message.cseq ?? null;
-			this.#outgoing_ack_seqnum = null;
+			this.#remoteSeqnum = message.cseq;
+			this.#localUri = message.parseHeader<NameAddrHeader>('to')!.uri;
+			this.#remoteUri = message.parseHeader<NameAddrHeader>('from')!.uri;
+			this.#remoteTarget = contact.uri;
+			this.#routeSet = message.getHeaders('record-route');
+			this.#incomingAckSeqnum = message.cseq;
+			this.#outgoingAckSeqnum = undefined;
 		}
 		// RFC 3261 12.1.2.
 		else {
 			this.#state = state;
-			this.#local_seqnum = message.cseq;
-			this.#local_uri = message.parseHeader<NameAddrHeader>('from')!.uri;
-			this.#remote_uri = message.parseHeader<NameAddrHeader>('to')!.uri;
-			this.#remote_target = contact.uri;
-			this.#route_set = message.getHeaders('record-route').reverse();
-			this.#incoming_ack_seqnum = null;
-			this.#outgoing_ack_seqnum = this.#local_seqnum ?? null;
+			this.#localSeqnum = message.cseq;
+			this.#localUri = message.parseHeader<NameAddrHeader>('from')!.uri;
+			this.#remoteUri = message.parseHeader<NameAddrHeader>('to')!.uri;
+			this.#remoteTarget = contact.uri;
+			this.#routeSet = message.getHeaders('record-route').reverse();
+			this.#incomingAckSeqnum = undefined;
+			this.#outgoingAckSeqnum = this.#localSeqnum;
 		}
 
 		this.#ua.newDialog(this);
@@ -244,11 +250,11 @@ export class Dialog {
 	}
 
 	get local_seqnum(): number | undefined {
-		return this.#local_seqnum;
+		return this.#localSeqnum;
 	}
 
 	set local_seqnum(num: number | undefined) {
-		this.#local_seqnum = num;
+		this.#localSeqnum = num;
 	}
 
 	get owner(): DialogOwner {
@@ -256,15 +262,15 @@ export class Dialog {
 	}
 
 	get uac_pending_reply(): boolean {
-		return this.#uac_pending_reply;
+		return this.#uacPendingReply;
 	}
 
 	set uac_pending_reply(pending: boolean) {
-		this.#uac_pending_reply = pending;
+		this.#uacPendingReply = pending;
 	}
 
 	get uas_pending_reply(): boolean {
-		return this.#uas_pending_reply;
+		return this.#uasPendingReply;
 	}
 
 	isTerminated(): boolean {
@@ -278,7 +284,7 @@ export class Dialog {
 
 		if (type === 'UAC') {
 			// RFC 3261 13.2.2.4.
-			this.#route_set = message.getHeaders('record-route').reverse();
+			this.#routeSet = message.getHeaders('record-route').reverse();
 		}
 	}
 
@@ -292,7 +298,7 @@ export class Dialog {
 	sendRequest(
 		method: string,
 		options: DialogSendRequestOptions = {}
-	): SIPMessage.OutgoingRequest {
+	): OutgoingRequest {
 		const extraHeaders = Utils.cloneArray(options.extraHeaders);
 		const eventHandlers = Utils.cloneObject(options.eventHandlers);
 		const body = options.body || undefined;
@@ -305,23 +311,19 @@ export class Dialog {
 		eventHandlers.onAuthenticated = authenticated_request => {
 			// NOTE: `#createRequest()` above made sure there is a local sequence
 			// number.
-			this.#local_seqnum = (this.#local_seqnum ?? 0) + 1;
+			this.#localSeqnum = (this.#localSeqnum ?? 0) + 1;
 
 			// In case of re-INVITE store outgoing ack_seqnum for its CANCEL or ACK.
-			if (request.method === JsSIP_C.INVITE) {
-				this.#outgoing_ack_seqnum = this.#local_seqnum;
+			if (request.method === Method.INVITE) {
+				this.#outgoingAckSeqnum = this.#localSeqnum;
 			}
 
 			onAuthenticated(authenticated_request);
 		};
 
-		const request_sender = new DialogRequestSender(
-			this,
-			request,
-			eventHandlers
-		);
+		const requestSender = new DialogRequestSender(this, request, eventHandlers);
 
-		request_sender.send();
+		requestSender.send();
 
 		// Return the instance of OutgoingRequest.
 		return request;
@@ -333,13 +335,16 @@ export class Dialog {
 			return;
 		}
 
-		// ACK received. Cleanup this.#incoming_ack_seqnum.
-		if (request.method === JsSIP_C.ACK && this.#incoming_ack_seqnum !== null) {
-			this.#incoming_ack_seqnum = null;
+		// ACK received. Cleanup this.#incomingAckSeqnum.
+		if (
+			request.method === Method.ACK &&
+			this.#incomingAckSeqnum !== undefined
+		) {
+			this.#incomingAckSeqnum = undefined;
 		}
-		// INVITE received. Set this.#incoming_ack_seqnum.
-		else if (request.method === JsSIP_C.INVITE) {
-			this.#incoming_ack_seqnum = request.cseq ?? null;
+		// INVITE received. Set this.#incomingAckSeqnum.
+		else if (request.method === Method.INVITE) {
+			this.#incomingAckSeqnum = request.cseq;
 		}
 
 		this.#owner.receiveRequest(request);
@@ -350,36 +355,36 @@ export class Dialog {
 		method: string,
 		extraHeaders: string[],
 		body?: string
-	): SIPMessage.OutgoingRequest {
+	): OutgoingRequest {
 		extraHeaders = Utils.cloneArray(extraHeaders);
 
-		if (!this.#local_seqnum) {
-			this.#local_seqnum = Math.floor(Math.random() * 10000);
+		if (!this.#localSeqnum) {
+			this.#localSeqnum = Math.floor(Math.random() * 10000);
 		}
 
 		// CANCEL and ACK must use the same sequence number as the INVITE.
 		const cseq =
-			method === JsSIP_C.CANCEL || method === JsSIP_C.ACK
-				? this.#outgoing_ack_seqnum
-				: (this.#local_seqnum += 1);
+			method === Method.CANCEL || method === Method.ACK
+				? this.#outgoingAckSeqnum
+				: (this.#localSeqnum += 1);
 
 		// In case of re-INVITE store ack_seqnum for future CANCEL or ACK.
-		if (method === JsSIP_C.INVITE) {
-			this.#outgoing_ack_seqnum = cseq;
+		if (method === Method.INVITE) {
+			this.#outgoingAckSeqnum = cseq;
 		}
 
-		const request = new SIPMessage.OutgoingRequest(
+		const request = new OutgoingRequest(
 			method,
-			this.#remote_target,
+			this.#remoteTarget,
 			this.#ua,
 			{
 				cseq: cseq ?? undefined,
 				call_id: this.#id.call_id,
-				from_uri: this.#local_uri,
+				from_uri: this.#localUri,
 				from_tag: this.#id.local_tag,
-				to_uri: this.#remote_uri,
+				to_uri: this.#remoteUri,
 				to_tag: this.#id.remote_tag,
-				route_set: this.#route_set,
+				route_set: this.#routeSet,
 			},
 			extraHeaders,
 			body
@@ -394,15 +399,15 @@ export class Dialog {
 		// dropped the request if it had none.
 		const cseq = request.cseq!;
 
-		if (!this.#remote_seqnum) {
-			this.#remote_seqnum = cseq;
-		} else if (cseq < this.#remote_seqnum) {
-			if (request.method === JsSIP_C.ACK) {
+		if (!this.#remoteSeqnum) {
+			this.#remoteSeqnum = cseq;
+		} else if (cseq < this.#remoteSeqnum) {
+			if (request.method === Method.ACK) {
 				// We are not expecting any ACK with lower seqnum than the current one.
 				// Or this is not the ACK we are waiting for.
 				if (
-					this.#incoming_ack_seqnum === null ||
-					cseq !== this.#incoming_ack_seqnum
+					this.#incomingAckSeqnum === undefined ||
+					cseq !== this.#incomingAckSeqnum
 				) {
 					return false;
 				}
@@ -411,8 +416,8 @@ export class Dialog {
 
 				return false;
 			}
-		} else if (cseq > this.#remote_seqnum) {
-			this.#remote_seqnum = cseq;
+		} else if (cseq > this.#remoteSeqnum) {
+			this.#remoteSeqnum = cseq;
 		}
 
 		// NOTE: An in-dialog request always reaches the dialog through its server
@@ -421,19 +426,19 @@ export class Dialog {
 
 		// RFC3261 14.2 Modifying an Existing Session -UAS BEHAVIOR-.
 		if (
-			request.method === JsSIP_C.INVITE ||
-			(request.method === JsSIP_C.UPDATE && request.body)
+			request.method === Method.INVITE ||
+			(request.method === Method.UPDATE && request.body)
 		) {
-			if (this.#uac_pending_reply === true) {
+			if (this.#uacPendingReply === true) {
 				request.reply(491);
-			} else if (this.#uas_pending_reply === true) {
+			} else if (this.#uasPendingReply === true) {
 				const retryAfter = ((Math.random() * 10) | 0) + 1;
 
 				request.reply(500, null, [`Retry-After:${retryAfter}`]);
 
 				return false;
 			} else {
-				this.#uas_pending_reply = true;
+				this.#uasPendingReply = true;
 
 				const stateChanged = (): void => {
 					if (
@@ -442,7 +447,7 @@ export class Dialog {
 						server_transaction.state === Transactions.Status.TERMINATED
 					) {
 						server_transaction.removeListener('stateChanged', stateChanged);
-						this.#uas_pending_reply = false;
+						this.#uasPendingReply = false;
 					}
 				};
 
@@ -453,17 +458,17 @@ export class Dialog {
 			if (request.hasHeader('contact')) {
 				server_transaction.on('stateChanged', () => {
 					if (server_transaction.state === Transactions.Status.ACCEPTED) {
-						this.#remote_target =
+						this.#remoteTarget =
 							request.parseHeader<NameAddrHeader>('contact')!.uri;
 					}
 				});
 			}
-		} else if (request.method === JsSIP_C.NOTIFY) {
+		} else if (request.method === Method.NOTIFY) {
 			// RFC6665 3.2 Replace the dialog`s remote target URI if the request is accepted.
 			if (request.hasHeader('contact')) {
 				server_transaction.on('stateChanged', () => {
 					if (server_transaction.state === Transactions.Status.COMPLETED) {
-						this.#remote_target =
+						this.#remoteTarget =
 							request.parseHeader<NameAddrHeader>('contact')!.uri;
 					}
 				});

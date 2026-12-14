@@ -1,10 +1,12 @@
-import type { UA } from './UA';
-import * as JsSIP_C from './Constants';
-import { DigestAuthentication } from './DigestAuthentication';
-import type { DigestChallenge } from './DigestAuthentication';
+import { Method } from './Constants';
+import {
+	DigestAuthentication,
+	type DigestChallenge,
+} from './DigestAuthentication';
 import { Logger } from './Logger';
 import type { IncomingResponse, OutgoingRequest } from './SIPMessage';
 import * as Transactions from './Transactions';
+import type { UA } from './UA';
 
 const logger = new Logger('RequestSender');
 
@@ -48,7 +50,7 @@ export class RequestSender {
 	#eventHandlers: RequestSenderEventHandlers;
 	#method: string;
 	#request: OutgoingRequest;
-	#auth: DigestAuthentication | null = null;
+	#auth?: DigestAuthentication;
 	#challenged = false;
 	#staled = false;
 
@@ -80,8 +82,8 @@ export class RequestSender {
 		// If ua is in closing process or even closed just allow sending Bye and ACK.
 		if (
 			ua.status === ua.C.STATUS_USER_CLOSED &&
-			this.#method !== JsSIP_C.BYE &&
-			this.#method !== JsSIP_C.ACK
+			this.#method !== Method.BYE &&
+			this.#method !== Method.ACK
 		) {
 			this.#eventHandlers.onTransportError();
 		}
@@ -111,8 +113,10 @@ export class RequestSender {
 					this.#request,
 					eventHandlers
 				);
+
 				break;
 			}
+
 			case 'ACK': {
 				this.clientTransaction = new Transactions.AckClientTransaction(
 					this.#ua,
@@ -120,8 +124,10 @@ export class RequestSender {
 					this.#request,
 					eventHandlers
 				);
+
 				break;
 			}
+
 			default: {
 				this.clientTransaction = new Transactions.NonInviteClientTransaction(
 					this.#ua,
@@ -194,6 +200,7 @@ export class RequestSender {
 
 					return;
 				}
+
 				this.#challenged = true;
 
 				// Update ha1 and realm in the UA.

@@ -1,47 +1,45 @@
 import { EventEmitter } from 'events';
-
-import * as config from './Configuration';
 import type { Configuration } from './Configuration';
+import * as config from './Configuration';
 import * as JsSIP_C from './Constants';
-import type { Originator } from './Constants';
+import { Method, type Originator } from './Constants';
 import type { Dialog } from './Dialog';
 import { ConfigurationError } from './Exceptions';
 import { Logger } from './Logger';
-import { Message } from './Message';
-import type { SendMessageOptions } from './Message';
-import { Notifier } from './Notifier';
-import type { NotifierOptions } from './Notifier';
-import { Options } from './Options';
-import type { SendOptionsOptions } from './Options';
+import { Message, type SendMessageOptions } from './Message';
+import { Notifier, type NotifierOptions } from './Notifier';
+import { Options, type SendOptionsOptions } from './Options';
 import * as Parser from './Parser';
-import { Registrator } from './Registrator';
-import type {
-	RegisteredEvent,
-	UnregisteredEvent,
-	UnregisterOptions,
+import {
+	type RegisteredEvent,
+	Registrator,
+	type UnregisteredEvent,
+	type UnregisterOptions,
 } from './Registrator';
-import { RTCSession } from './RTCSession';
-import type {
-	AnswerOptions,
-	RTCSessionEventMap,
-	TerminateOptions,
+import {
+	type AnswerOptions,
+	RTCSession,
+	type RTCSessionEventMap,
+	type TerminateOptions,
 } from './RTCSession';
 import { sanityCheck } from './sanityCheck';
-import * as SIPMessage from './SIPMessage';
-import type { IncomingRequest, OutgoingRequest } from './SIPMessage';
+import {
+	IncomingRequest,
+	IncomingResponse,
+	type OutgoingRequest,
+} from './SIPMessage';
 import type { Socket, WeightedSocket } from './Socket';
-import { Subscriber } from './Subscriber';
-import type { SubscriberOptions } from './Subscriber';
+import { Subscriber, type SubscriberOptions } from './Subscriber';
 import * as Transactions from './Transactions';
-import { Transport } from './Transport';
-import type {
-	TransportConnectedEvent,
-	TransportConnectingEvent,
-	TransportDataEvent,
-	TransportDisconnectedEvent,
+import {
+	Transport,
+	type TransportConnectedEvent,
+	type TransportConnectingEvent,
+	type TransportDataEvent,
+	type TransportDisconnectedEvent,
 } from './Transport';
-import * as Utils from './Utils';
 import { URI } from './URI';
+import * as Utils from './Utils';
 
 const logger = new Logger('UA');
 
@@ -716,7 +714,7 @@ export class UA extends EventEmitter<UAEventMap> {
 	#contact!: UAContact;
 	#status: Status = Status.INIT;
 	#registrator: Registrator;
-	#closeTimer: ReturnType<typeof setTimeout> | null = null;
+	#closeTimer?: ReturnType<typeof setTimeout>;
 	#data: unknown = {};
 
 	constructor(configuration: UAConfiguration) {
@@ -744,6 +742,7 @@ export class UA extends EventEmitter<UAEventMap> {
 			this.#loadConfig(configuration);
 		} catch (error) {
 			this.#status = Status.NOT_READY;
+
 			throw error;
 		}
 
@@ -822,9 +821,9 @@ export class UA extends EventEmitter<UAEventMap> {
 			logger.debug('restarting UA');
 
 			// Disconnect.
-			if (this.#closeTimer !== null) {
+			if (this.#closeTimer) {
 				clearTimeout(this.#closeTimer);
-				this.#closeTimer = null;
+				this.#closeTimer = undefined;
 				this.#transport.disconnect();
 			}
 
@@ -1028,6 +1027,7 @@ export class UA extends EventEmitter<UAEventMap> {
 		// Terminate every session.
 		for (const [id, session] of this.#sessions) {
 			logger.debug(`closing session ${id}`);
+
 			try {
 				session.terminate();
 			} catch (error) {}
@@ -1038,6 +1038,7 @@ export class UA extends EventEmitter<UAEventMap> {
 		// requests to a gone UA until the subscription expires.
 		for (const subscriber of this.#subscribers) {
 			logger.debug('closing subscriber');
+
 			try {
 				subscriber.terminate();
 			} catch (error) {}
@@ -1126,16 +1127,19 @@ export class UA extends EventEmitter<UAEventMap> {
 		switch (parameter) {
 			case 'authorization_user': {
 				this.#configuration.authorization_user = String(value);
+
 				break;
 			}
 
 			case 'password': {
 				this.#configuration.password = String(value);
+
 				break;
 			}
 
 			case 'realm': {
 				this.#configuration.realm = String(value);
+
 				break;
 			}
 
@@ -1143,21 +1147,25 @@ export class UA extends EventEmitter<UAEventMap> {
 				this.#configuration.ha1 = String(value);
 				// Delete the plain SIP password.
 				this.#configuration.password = null;
+
 				break;
 			}
 
 			case 'authorization_jwt': {
 				this.#configuration.authorization_jwt = String(value);
+
 				break;
 			}
 
 			case 'display_name': {
 				this.#configuration.display_name = value as string;
+
 				break;
 			}
 
 			case 'extra_headers': {
 				this.#configuration.extra_headers = value as string[];
+
 				break;
 			}
 
@@ -1343,7 +1351,8 @@ export class UA extends EventEmitter<UAEventMap> {
 		// Check that request URI points to us.
 		if (!this.#doesRuriPointToUs(request.ruri)) {
 			logger.debug('Request-URI does not point to us');
-			if (request.method !== JsSIP_C.ACK) {
+
+			if (request.method !== Method.ACK) {
 				request.reply_sl(404);
 			}
 
@@ -1367,9 +1376,9 @@ export class UA extends EventEmitter<UAEventMap> {
 		// transaction table of the UA, so there is nothing left to do with the
 		// value it returns.
 		/* eslint-disable no-new */
-		if (method === JsSIP_C.INVITE) {
+		if (method === Method.INVITE) {
 			new Transactions.InviteServerTransaction(this, this.#transport, request);
-		} else if (method !== JsSIP_C.ACK && method !== JsSIP_C.CANCEL) {
+		} else if (method !== Method.ACK && method !== Method.CANCEL) {
 			new Transactions.NonInviteServerTransaction(
 				this,
 				this.#transport,
@@ -1382,7 +1391,7 @@ export class UA extends EventEmitter<UAEventMap> {
 		// Requests that do not change in any way the state of a dialog may be
 		// received within a dialog (for example, an OPTIONS request).
 		// They are processed as if they had been received outside the dialog.
-		if (method === JsSIP_C.OPTIONS) {
+		if (method === Method.OPTIONS) {
 			if (this.listeners('newOptions').length === 0) {
 				request.reply(200);
 
@@ -1392,22 +1401,23 @@ export class UA extends EventEmitter<UAEventMap> {
 			const message = new Options(this);
 
 			message.init_incoming(request);
-		} else if (method === JsSIP_C.MESSAGE) {
+		} else if (method === Method.MESSAGE) {
 			if (this.listeners('newMessage').length === 0) {
 				request.reply(405);
 
 				return;
 			}
+
 			const message = new Message(this);
 
 			message.init_incoming(request);
-		} else if (method === JsSIP_C.SUBSCRIBE) {
+		} else if (method === Method.SUBSCRIBE) {
 			if (this.listeners('newSubscribe').length === 0) {
 				request.reply(405);
 
 				return;
 			}
-		} else if (method === JsSIP_C.INVITE) {
+		} else if (method === Method.INVITE) {
 			// Initial INVITE.
 			if (!request.to_tag && this.listeners('newRTCSession').length === 0) {
 				request.reply(405);
@@ -1422,7 +1432,7 @@ export class UA extends EventEmitter<UAEventMap> {
 		// Initial Request.
 		if (!request.to_tag) {
 			switch (method) {
-				case JsSIP_C.INVITE: {
+				case Method.INVITE: {
 					if (window.RTCPeerConnection) {
 						// TODO
 						if (request.hasHeader('replaces')) {
@@ -1433,11 +1443,13 @@ export class UA extends EventEmitter<UAEventMap> {
 								replaces.from_tag,
 								replaces.to_tag
 							);
+
 							// Only a call can be replaced. A Replaces naming the
 							// dialog of a subscription is answered as the one it
 							// asks for not existing.
 							if (dialog?.owner instanceof RTCSession) {
 								session = dialog.owner;
+
 								if (!session.isEnded()) {
 									session.receiveRequest(request);
 								} else {
@@ -1454,48 +1466,61 @@ export class UA extends EventEmitter<UAEventMap> {
 						logger.warn('INVITE received but WebRTC is not supported');
 						request.reply(488);
 					}
+
 					break;
 				}
-				case JsSIP_C.BYE: {
+
+				case Method.BYE: {
 					// Out of dialog BYE received.
 					request.reply(481);
+
 					break;
 				}
-				case JsSIP_C.CANCEL: {
+
+				case Method.CANCEL: {
 					session = this.#findSession(request);
+
 					if (session) {
 						session.receiveRequest(request);
 					} else {
 						logger.debug('received CANCEL request for a non existent session');
 					}
+
 					break;
 				}
-				case JsSIP_C.ACK: {
+
+				case Method.ACK: {
 					// Absorb it.
 					// ACK request without a corresponding Invite Transaction
 					// and without To tag.
 					break;
 				}
-				case JsSIP_C.NOTIFY: {
+
+				case Method.NOTIFY: {
 					// Receive new sip event.
 					this.emit('sipEvent', {
 						event: request.event,
 						request,
 					});
 					request.reply(200);
+
 					break;
 				}
-				case JsSIP_C.SUBSCRIBE: {
+
+				case Method.SUBSCRIBE: {
 					Notifier.init_incoming(request, () => {
 						this.emit('newSubscribe', {
 							event: request.event,
 							request,
 						});
 					});
+
 					break;
 				}
+
 				default: {
 					request.reply(405);
+
 					break;
 				}
 			}
@@ -1510,7 +1535,7 @@ export class UA extends EventEmitter<UAEventMap> {
 
 			if (dialog) {
 				dialog.receiveRequest(request);
-			} else if (method === JsSIP_C.NOTIFY) {
+			} else if (method === Method.NOTIFY) {
 				session = this.#findSession(request);
 
 				if (session) {
@@ -1527,7 +1552,7 @@ export class UA extends EventEmitter<UAEventMap> {
 						request.reply(481, 'Subscription does not exist');
 					}
 				}
-			} else if (method !== JsSIP_C.ACK) {
+			} else if (method !== Method.ACK) {
 				// RFC3261 12.2.2
 				// Request with to tag, but no matching dialog found.
 				// Exception: ACK for an Invite request for which a dialog has not
@@ -1573,7 +1598,7 @@ export class UA extends EventEmitter<UAEventMap> {
 	 * Ends the shutdown begun by stop().
 	 */
 	#close(): void {
-		this.#closeTimer = null;
+		this.#closeTimer = undefined;
 		this.#transport.disconnect();
 	}
 
@@ -1583,7 +1608,7 @@ export class UA extends EventEmitter<UAEventMap> {
 	 */
 	#mayClose(): void {
 		// A close timer is only pending while the UA is stopping.
-		if (this.#closeTimer === null || !this.#isIdle()) {
+		if (!this.#closeTimer || !this.#isIdle()) {
 			return;
 		}
 
@@ -1697,6 +1722,7 @@ export class UA extends EventEmitter<UAEventMap> {
 		} else {
 			id = `${call_id}${to_tag}${from_tag}`;
 			dialog = this.#dialogs.get(id);
+
 			if (dialog) {
 				return dialog;
 			} else {
@@ -1753,6 +1779,7 @@ export class UA extends EventEmitter<UAEventMap> {
 			this.#transport.ondata = event => this.#onTransportData(event);
 		} catch (error) {
 			logger.warn(error);
+
 			throw new ConfigurationError('sockets', this.#configuration.sockets);
 		}
 
@@ -1823,7 +1850,7 @@ export class UA extends EventEmitter<UAEventMap> {
 		};
 
 		// Seal the configuration.
-		const writable_parameters = [
+		const writableParameters = [
 			'authorization_user',
 			'password',
 			'realm',
@@ -1835,7 +1862,7 @@ export class UA extends EventEmitter<UAEventMap> {
 		];
 
 		for (const parameter of Object.keys(this.#configuration)) {
-			if (writable_parameters.includes(parameter)) {
+			if (writableParameters.includes(parameter)) {
 				Object.defineProperty(this.#configuration, parameter, {
 					writable: true,
 					configurable: false,
@@ -1864,14 +1891,18 @@ export class UA extends EventEmitter<UAEventMap> {
 					case 'uri':
 					case 'registrar_server': {
 						logger.debug(`- ${parameter}: ${shown[parameter]}`);
+
 						break;
 					}
+
 					case 'password':
 					case 'ha1':
 					case 'authorization_jwt': {
 						logger.debug(`- ${parameter}: NOT SHOWN`);
+
 						break;
 					}
+
 					default: {
 						logger.debug(`- ${parameter}: ${JSON.stringify(shown[parameter])}`);
 					}
@@ -1934,7 +1965,7 @@ export class UA extends EventEmitter<UAEventMap> {
 
 		if (
 			this.#status === Status.USER_CLOSED &&
-			message instanceof SIPMessage.IncomingRequest
+			message instanceof IncomingRequest
 		) {
 			return;
 		}
@@ -1944,33 +1975,37 @@ export class UA extends EventEmitter<UAEventMap> {
 			return;
 		}
 
-		if (message instanceof SIPMessage.IncomingRequest) {
+		if (message instanceof IncomingRequest) {
 			message.transport = transport;
 			this.receiveRequest(message);
-		} else if (message instanceof SIPMessage.IncomingResponse) {
+		} else if (message instanceof IncomingResponse) {
 			// Unike stated in 18.1.2, if a response does not match
 			// any transaction, it is discarded here and no passed to the core
 			// in order to be discarded there.
 
 			switch (message.method) {
-				case JsSIP_C.INVITE: {
+				case Method.INVITE: {
 					const transaction = this.transactions.ict.get(message.via_branch!);
 
 					if (transaction) {
 						transaction.receiveResponse(message);
 					}
+
 					break;
 				}
-				case JsSIP_C.ACK: {
+
+				case Method.ACK: {
 					// Just in case ;-).
 					break;
 				}
+
 				default: {
 					const transaction = this.transactions.nict.get(message.via_branch!);
 
 					if (transaction) {
 						transaction.receiveResponse(message);
 					}
+
 					break;
 				}
 			}

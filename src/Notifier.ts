@@ -4,15 +4,13 @@
  * @module Notifier
  */
 
-import type { UA } from './UA';
 import { EventEmitter } from 'events';
-
-import * as JsSIP_C from './Constants';
-import { Dialog } from './Dialog';
-import type { DialogId } from './Dialog';
+import { Method } from './Constants';
+import { Dialog, type DialogId } from './Dialog';
 import { InvalidStateError } from './Exceptions';
 import { Logger } from './Logger';
 import type { IncomingRequest } from './SIPMessage';
+import type { UA } from './UA';
 import * as Utils from './Utils';
 
 export type { DialogId } from './Dialog';
@@ -225,21 +223,25 @@ export class Notifier extends EventEmitter<NotifierEventMap> {
 		if (!subscribe) {
 			throw new TypeError('Not enough arguments. Missing subscribe request');
 		}
-		if (subscribe.method !== JsSIP_C.SUBSCRIBE) {
+
+		if (subscribe.method !== Method.SUBSCRIBE) {
 			throw new TypeError('Invalid method for Subscribe request');
 		}
+
 		if (!subscribe.hasHeader('contact')) {
 			throw new TypeError('Missing Contact header in subscribe request');
 		}
+
 		if (!subscribe.hasHeader('event')) {
 			throw new TypeError('Missing Event header in subscribe request');
 		}
+
 		const expires = subscribe.getHeader('expires');
 
 		if (expires) {
-			const parsed_expires = parseInt(expires);
+			const parsedExpires = parseInt(expires);
 
-			if (!Utils.isDecimal(parsed_expires) || parsed_expires < 0) {
+			if (!Utils.isDecimal(parsedExpires) || parsedExpires < 0) {
 				throw new TypeError(
 					'Invalid Expires header field in subscribe request'
 				);
@@ -263,14 +265,14 @@ export class Notifier extends EventEmitter<NotifierEventMap> {
 	 */
 	readonly ua: UA;
 
-	#initial_subscribe: IncomingRequest;
-	#dialog: Dialog | null = null;
+	#initialSubscribe: IncomingRequest;
+	#dialog?: Dialog;
 	#expires: number = 0;
-	#expires_timestamp: number | null = null;
-	#expires_timer: ReturnType<typeof setTimeout> | null = null;
+	#expiresTimestamp?: number;
+	#expiresTimer?: ReturnType<typeof setTimeout>;
 	#defaultExpires: number;
 	#state: State;
-	#content_type: string;
+	#contentType: string;
 	#headers: string[];
 	#contact: string;
 	#data: unknown = {};
@@ -312,13 +314,13 @@ export class Notifier extends EventEmitter<NotifierEventMap> {
 		const eventName = subscribe.getHeader('event');
 
 		this.ua = ua;
-		this.#initial_subscribe = subscribe;
+		this.#initialSubscribe = subscribe;
 		this.#defaultExpires = defaultExpires || C.DEFAULT_EXPIRES_SEC;
 
 		// Notifier state: pending, active, terminated.
 		this.#state = pending ? State.PENDING : State.ACTIVE;
 
-		this.#content_type = contentType;
+		this.#contentType = contentType;
 		this.#headers = Utils.cloneArray(extraHeaders);
 		this.#headers.push(`Event: ${eventName}`);
 
@@ -392,7 +394,7 @@ export class Notifier extends EventEmitter<NotifierEventMap> {
 	 * @internal
 	 */
 	receiveRequest(request: IncomingRequest): void {
-		if (request.method !== JsSIP_C.SUBSCRIBE) {
+		if (request.method !== Method.SUBSCRIBE) {
 			request.reply(405);
 
 			return;
@@ -415,7 +417,7 @@ export class Notifier extends EventEmitter<NotifierEventMap> {
 		request.reply(200, null, [`Expires: ${this.#expires}`, `${this.#contact}`]);
 
 		const body = request.body;
-		const content_type = request.getHeader('content-type');
+		const contentType = request.getHeader('content-type');
 		const is_unsubscribe = this.#expires === 0;
 
 		if (!is_unsubscribe) {
@@ -424,7 +426,7 @@ export class Notifier extends EventEmitter<NotifierEventMap> {
 
 		logger.debug('emit "subscribe"');
 
-		this.emit('subscribe', is_unsubscribe, request, body, content_type);
+		this.emit('subscribe', is_unsubscribe, request, body, contentType);
 
 		if (is_unsubscribe) {
 			this.#terminateDialog(TerminationCode.UNSUBSCRIBE_RECEIVED);
@@ -449,7 +451,7 @@ export class Notifier extends EventEmitter<NotifierEventMap> {
 			throw new InvalidStateError(this.#state);
 		}
 
-		this.receiveRequest(this.#initial_subscribe);
+		this.receiveRequest(this.#initialSubscribe);
 	}
 
 	/**
@@ -491,16 +493,16 @@ export class Notifier extends EventEmitter<NotifierEventMap> {
 		}
 
 		const expires = Math.floor(
-			(this.#expires_timestamp! - new Date().getTime()) / 1000
+			(this.#expiresTimestamp! - new Date().getTime()) / 1000
 		);
 
 		// expires_timer is about to trigger. Clean up the timer and terminate.
 		if (expires <= 0) {
-			if (!this.#expires_timer) {
+			if (!this.#expiresTimer) {
 				logger.error('expires timer is not set');
 			}
 
-			clearTimeout(this.#expires_timer!);
+			clearTimeout(this.#expiresTimer);
 
 			this.terminate(body, 'timeout');
 		} else {
@@ -554,13 +556,16 @@ export class Notifier extends EventEmitter<NotifierEventMap> {
 		if (this.#state === State.TERMINATED) {
 			return;
 		}
+
 		this.#state = State.TERMINATED;
 
-		clearTimeout(this.#expires_timer!);
+		clearTimeout(this.#expiresTimer);
+
 		if (this.#dialog) {
 			this.#dialog.terminate();
-			this.#dialog = null;
+			this.#dialog = undefined;
 		}
+
 		logger.debug(`emit "terminated" code=${termination_code}`);
 
 		this.emit('terminated', termination_code);
@@ -615,10 +620,10 @@ export class Notifier extends EventEmitter<NotifierEventMap> {
 		}
 
 		if (body) {
-			headers.push(`Content-Type: ${this.#content_type}`);
+			headers.push(`Content-Type: ${this.#contentType}`);
 		}
 
-		this.#dialog!.sendRequest(JsSIP_C.NOTIFY, {
+		this.#dialog!.sendRequest(Method.NOTIFY, {
 			body,
 			extraHeaders: headers,
 			eventHandlers: {
@@ -643,10 +648,10 @@ export class Notifier extends EventEmitter<NotifierEventMap> {
 	}
 
 	#setExpiresTimer(): void {
-		this.#expires_timestamp = new Date().getTime() + this.#expires * 1000;
+		this.#expiresTimestamp = new Date().getTime() + this.#expires * 1000;
 
-		clearTimeout(this.#expires_timer!);
-		this.#expires_timer = setTimeout(() => {
+		clearTimeout(this.#expiresTimer);
+		this.#expiresTimer = setTimeout(() => {
 			if (this.#state === State.TERMINATED) {
 				return;
 			}
@@ -666,12 +671,15 @@ export class Notifier extends EventEmitter<NotifierEventMap> {
 			case State.PENDING: {
 				return 'pending';
 			}
+
 			case State.ACTIVE: {
 				return 'active';
 			}
+
 			case State.TERMINATED: {
 				return 'terminated';
 			}
+
 			default: {
 				throw new TypeError('wrong state value');
 			}

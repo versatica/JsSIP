@@ -5,8 +5,8 @@
  */
 
 import { SIP } from './Constants';
-import { escapeUser, headerize } from './Utils';
 import * as Grammar from './Grammar';
+import { escapeUser, headerize } from './Utils';
 
 /**
  * Scheme of a SIP URI. `sip` and `sips` are the ones SIP defines, but the
@@ -242,6 +242,7 @@ export class URI {
 	 */
 	deleteParam(parameter: string): string | null | undefined {
 		parameter = parameter.toLowerCase();
+
 		if (Object.prototype.hasOwnProperty.call(this.#parameters, parameter)) {
 			const value = this.#parameters[parameter];
 
@@ -309,6 +310,7 @@ export class URI {
 	 */
 	deleteHeader(header: string): string[] | undefined {
 		header = headerize(header);
+
 		if (Object.prototype.hasOwnProperty.call(this.#headers, header)) {
 			const value = this.#headers[header];
 
@@ -359,7 +361,9 @@ export class URI {
 		if (this.#user) {
 			uri += `${escapeUser(this.#user)}@`;
 		}
+
 		uri += this.#host;
+
 		if (this.#port || this.#port === 0) {
 			uri += `:${this.#port}`;
 		}
@@ -408,7 +412,9 @@ export class URI {
 		if (this.#user) {
 			aor += `${escapeUser(this.#user)}@`;
 		}
+
 		aor += this.#host;
+
 		if (show_port && (this.#port || this.#port === 0)) {
 			aor += `:${this.#port}`;
 		}

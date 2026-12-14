@@ -4,9 +4,9 @@
  * @module Socket
  */
 
+import * as Grammar from './Grammar';
 import { Logger } from './Logger';
 import { isFunction, isString } from './Utils';
-import * as Grammar from './Grammar';
 
 const logger = new Logger('Socket');
 
@@ -160,16 +160,19 @@ export const isSocket = (socket: unknown): socket is Socket => {
 	try {
 		if (!isString(candidate.url)) {
 			logger.warn('missing or invalid JsSIP.Socket url property');
+
 			throw new Error('Missing or invalid JsSIP.Socket url property');
 		}
 
 		if (!isString(candidate.via_transport)) {
 			logger.warn('missing or invalid JsSIP.Socket via_transport property');
+
 			throw new Error('Missing or invalid JsSIP.Socket via_transport property');
 		}
 
 		if (Grammar.parse(candidate.sip_uri!, 'SIP_URI') === -1) {
 			logger.warn('missing or invalid JsSIP.Socket sip_uri property');
+
 			throw new Error('missing or invalid JsSIP.Socket sip_uri property');
 		}
 	} catch (error) {
@@ -181,6 +184,7 @@ export const isSocket = (socket: unknown): socket is Socket => {
 		['connect', 'disconnect', 'send'].forEach(method => {
 			if (!isFunction(candidate[method])) {
 				logger.warn(`missing or invalid JsSIP.Socket method: ${method}`);
+
 				throw new Error(`Missing or invalid JsSIP.Socket method: ${method}`);
 			}
 		});

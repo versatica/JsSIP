@@ -240,7 +240,7 @@ export class DigestAuthentication {
 	 * Return the Proxy-Authorization or WWW-Authorization header value.
 	 */
 	toString(): string {
-		const auth_params: string[] = [];
+		const authParams: string[] = [];
 
 		if (!this.#response) {
 			throw new Error(
@@ -248,21 +248,23 @@ export class DigestAuthentication {
 			);
 		}
 
-		auth_params.push(`algorithm=${this.#algorithm}`);
-		auth_params.push(`username="${this.#credentials.username}"`);
-		auth_params.push(`realm="${this.#realm}"`);
-		auth_params.push(`nonce="${this.#nonce}"`);
-		auth_params.push(`uri="${this.#uri}"`);
-		auth_params.push(`response="${this.#response}"`);
+		authParams.push(`algorithm=${this.#algorithm}`);
+		authParams.push(`username="${this.#credentials.username}"`);
+		authParams.push(`realm="${this.#realm}"`);
+		authParams.push(`nonce="${this.#nonce}"`);
+		authParams.push(`uri="${this.#uri}"`);
+		authParams.push(`response="${this.#response}"`);
+
 		if (this.#opaque) {
-			auth_params.push(`opaque="${this.#opaque}"`);
-		}
-		if (this.#qop) {
-			auth_params.push(`qop=${this.#qop}`);
-			auth_params.push(`cnonce="${this.#cnonce}"`);
-			auth_params.push(`nc=${this.#ncHex}`);
+			authParams.push(`opaque="${this.#opaque}"`);
 		}
 
-		return `Digest ${auth_params.join(', ')}`;
+		if (this.#qop) {
+			authParams.push(`qop=${this.#qop}`);
+			authParams.push(`cnonce="${this.#cnonce}"`);
+			authParams.push(`nc=${this.#ncHex}`);
+		}
+
+		return `Digest ${authParams.join(', ')}`;
 	}
 }

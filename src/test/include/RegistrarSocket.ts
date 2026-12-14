@@ -1,5 +1,5 @@
-import TestSocket from './TestSocket';
 import { buildResponse, header, method } from './sipMessage';
+import TestSocket from './TestSocket';
 
 export type RegistrarOptions = {
 	// The lifetime granted, when it is not the one the UA asked for.

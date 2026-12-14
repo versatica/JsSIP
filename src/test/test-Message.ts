@@ -1,6 +1,8 @@
 import { setTimeout as delay } from 'timers/promises';
-
-import './include/common';
+import { causes } from '../Constants';
+import { NotSupportedError } from '../Exceptions';
+import { UA } from '../JsSIP';
+import type { Message, MessageFailedEvent } from '../Message';
 import {
 	body,
 	buildRequest,
@@ -11,10 +13,7 @@ import {
 import TestSocket from './include/TestSocket';
 import { startUA, stopUA } from './include/ua';
 
-import { causes } from '../Constants';
-import { NotSupportedError } from '../Exceptions';
-import type { Message, MessageFailedEvent } from '../Message';
-import { UA } from '../JsSIP';
+import './include/common';
 
 const AOR = 'sip:alice@example.com';
 const TARGET = 'sip:bob@example.com';

@@ -7,16 +7,14 @@
 import {
 	CONNECTION_RECOVERY_MAX_INTERVAL,
 	CONNECTION_RECOVERY_MIN_INTERVAL,
-	INVITE,
+	Method,
 	SIP,
-	UPDATE,
 } from './Constants';
 import { ConfigurationError } from './Exceptions';
 import * as Grammar from './Grammar';
-import { isSocket } from './Socket';
-import type { WeightedSocket } from './Socket';
-import { createRandomToken, isDecimal, isEmpty } from './Utils';
+import { isSocket, type WeightedSocket } from './Socket';
 import { URI } from './URI';
+import { createRandomToken, isDecimal, isEmpty } from './Utils';
 
 // TODO: `UA` mutates this object in ways this type cannot express: it deletes
 // `sockets`, adds `jssip_id` and `hostport_params`, and rewrites
@@ -110,7 +108,7 @@ export const DEFAULT_CONFIGURATION: Configuration = {
 
 	// Session parameters.
 	session_timers: true,
-	session_timers_refresh_method: UPDATE,
+	session_timers_refresh_method: Method.UPDATE,
 	session_timers_force_refresher: false,
 	no_answer_timeout: 60,
 
@@ -198,6 +196,7 @@ const checks: {
 			if (!/^sip:/i.test(uri)) {
 				uri = `${SIP}:${uri}`;
 			}
+
 			const parsed = URI.parse(uri);
 
 			if (!parsed) {
@@ -319,7 +318,7 @@ const checks: {
 			if (typeof method === 'string') {
 				method = method.toUpperCase();
 
-				if (method === INVITE || method === UPDATE) {
+				if (method === Method.INVITE || method === Method.UPDATE) {
 					return method;
 				}
 			}
@@ -459,10 +458,10 @@ export const load = (
 			throw new ConfigurationError(parameter);
 		} else {
 			const value = src[parameter];
-			const checked_value = checks.mandatory[parameter](value);
+			const checkedValue = checks.mandatory[parameter](value);
 
-			if (checked_value !== undefined) {
-				assign(dst, parameter, checked_value);
+			if (checkedValue !== undefined) {
+				assign(dst, parameter, checkedValue);
 			} else {
 				throw new ConfigurationError(parameter, value);
 			}
@@ -480,10 +479,10 @@ export const load = (
 				continue;
 			}
 
-			const checked_value = checks.optional[parameter](value);
+			const checkedValue = checks.optional[parameter](value);
 
-			if (checked_value !== undefined) {
-				assign(dst, parameter, checked_value);
+			if (checkedValue !== undefined) {
+				assign(dst, parameter, checkedValue);
 			} else {
 				throw new ConfigurationError(parameter, value);
 			}

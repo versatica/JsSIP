@@ -2,7 +2,6 @@
 
 You just need to have [Node.js](https://nodejs.org/) and [Git](https://git-scm.com/).
 
-
 ## How to build JsSIP
 
 Clone JsSIP git repository by running:
@@ -23,7 +22,6 @@ $ npm install
 ```bash
 $ npm run test
 ```
-
 
 ## Development
 

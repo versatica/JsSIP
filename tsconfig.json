@@ -1,6 +1,7 @@
 {
 	"compileOnSave": true,
 	"compilerOptions": {
+		"target": "ES2024",
 		"lib": ["es2024", "dom"],
 		"types": ["node", "jest"],
 		"module": "NodeNext",
@@ -38,9 +39,9 @@
 		"strictNullChecks": true,
 		"strictPropertyInitialization": true,
 		"useUnknownInCatchVariables": true,
-		"noUncheckedSideEffectImports": true,
+		"noUncheckedSideEffectImports": true
 	},
 	// NOTE: The tests are included so that `tsc --noEmit` type checks them too.
 	// `tsconfig.build.json` excludes them, so that they don't end in lib/.
-	"include": ["src"],
+	"include": ["src"]
 }

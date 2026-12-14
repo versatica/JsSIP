@@ -1,4 +1,4 @@
-import { SIP, SIP_ERROR_CAUSES, causes } from './Constants';
+import { causes, SIP, SIP_ERROR_CAUSES } from './Constants';
 import * as Grammar from './Grammar';
 import { URI } from './URI';
 
@@ -163,40 +163,45 @@ export const normalizeTarget = (
 		// - Last fragment is the desired domain.
 		// - Otherwise append the given domain argument.
 	} else if (typeof target === 'string') {
-		const target_array = target.split('@');
-		let target_user: string;
+		const targetArray = target.split('@');
+		let targetUser: string;
 		let target_domain: string;
 
-		switch (target_array.length) {
+		switch (targetArray.length) {
 			case 1: {
 				if (!domain) {
 					return undefined;
 				}
-				target_user = target;
+
+				targetUser = target;
 				target_domain = domain;
+
 				break;
 			}
+
 			case 2: {
-				target_user = target_array[0]!;
-				target_domain = target_array[1]!;
+				targetUser = targetArray[0]!;
+				target_domain = targetArray[1]!;
+
 				break;
 			}
+
 			default: {
-				target_user = target_array.slice(0, target_array.length - 1).join('@');
-				target_domain = target_array[target_array.length - 1]!;
+				targetUser = targetArray.slice(0, targetArray.length - 1).join('@');
+				target_domain = targetArray[targetArray.length - 1]!;
 			}
 		}
 
 		// Remove the URI scheme (if present).
-		target_user = target_user.replace(/^(sips?|tel):/i, '');
+		targetUser = targetUser.replace(/^(sips?|tel):/i, '');
 
 		// Remove 'tel' visual separators if the user portion just contains 'tel' number symbols.
-		if (/^[-.()]*\+?[0-9\-.()]+$/.test(target_user)) {
-			target_user = target_user.replace(/[-.()]/g, '');
+		if (/^[-.()]*\+?[0-9\-.()]+$/.test(targetUser)) {
+			targetUser = targetUser.replace(/[-.()]/g, '');
 		}
 
 		// Build the complete SIP URI.
-		target = `${SIP}:${escapeUser(target_user)}@${target_domain}`;
+		target = `${SIP}:${escapeUser(targetUser)}@${target_domain}`;
 
 		// Finally parse the resulting URI.
 		let uri;
@@ -227,8 +232,10 @@ export const headerize = (string: string): string => {
 		if (part !== 0) {
 			hname += '-';
 		}
+
 		hname += name[part]!.charAt(0).toUpperCase() + name[part]!.substring(1);
 	}
+
 	if (exceptions[hname]) {
 		hname = exceptions[hname]!;
 	}
@@ -273,6 +280,7 @@ export const calculateMD5 = (string: string): string => {
 		if (lX4 & lY4) {
 			return lResult ^ 0x80000000 ^ lX8 ^ lY8;
 		}
+
 		if (lX4 | lY4) {
 			if (lResult & 0x40000000) {
 				return lResult ^ 0xc0000000 ^ lX8 ^ lY8;
@@ -375,6 +383,7 @@ export const calculateMD5 = (string: string): string => {
 				(str.charCodeAt(lByteCount) << lBytePosition);
 			lByteCount++;
 		}
+
 		lWordCount = (lByteCount - (lByteCount % 4)) / 4;
 		lBytePosition = (lByteCount % 4) * 8;
 		lWordArray[lWordCount] =
@@ -547,15 +556,19 @@ export const closeMediaStream = (stream?: MediaStream): void => {
 
 		if (stream.getTracks) {
 			tracks = stream.getTracks();
+
 			for (const track of tracks) {
 				track.stop();
 			}
 		} else {
 			tracks = stream.getAudioTracks();
+
 			for (const track of tracks) {
 				track.stop();
 			}
+
 			tracks = stream.getVideoTracks();
+
 			for (const track of tracks) {
 				track.stop();
 			}

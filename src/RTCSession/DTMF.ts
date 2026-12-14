@@ -1,7 +1,5 @@
 import { EventEmitter } from 'events';
-
-import * as JsSIP_C from '../Constants';
-import type { Direction, Originator } from '../Constants';
+import { type Direction, Method, type Originator } from '../Constants';
 import type { DialogSendRequestOptions } from '../Dialog';
 import { InvalidStateError } from '../Exceptions';
 import { Logger } from '../Logger';
@@ -105,10 +103,10 @@ export interface DTMFSession {
  */
 export class DTMF extends EventEmitter {
 	#session: DTMFSession;
-	#direction: Direction | null;
+	#direction?: Direction;
 	#tone?: string;
 	#duration?: number;
-	#request: IncomingRequest | null;
+	#request?: IncomingRequest;
 
 	/**
 	 * Callbacks given by the `RTCSession` that is sending a string of tones.
@@ -121,15 +119,15 @@ export class DTMF extends EventEmitter {
 		super();
 
 		this.#session = session;
-		this.#direction = null;
-		this.#request = null;
+		this.#direction = undefined;
+		this.#request = undefined;
 	}
 
 	/**
 	 * Whether the tone was sent or received.
 	 */
 	get direction(): Direction | null {
-		return this.#direction;
+		return this.#direction ?? null;
 	}
 
 	/**
@@ -203,10 +201,10 @@ export class DTMF extends EventEmitter {
 		this.#session.newDTMF({
 			originator: 'local',
 			dtmf: this,
-			request: this.#request,
+			request: this.#request ?? null,
 		});
 
-		this.#session.sendRequest(JsSIP_C.INFO, {
+		this.#session.sendRequest(Method.INFO, {
 			extraHeaders,
 			eventHandlers: {
 				onSuccessResponse: response => {
@@ -249,8 +247,8 @@ export class DTMF extends EventEmitter {
 	 *   event is reported for it.
 	 */
 	init_incoming(request: IncomingRequest): void {
-		const reg_tone = /^(Signal\s*?=\s*?)([0-9A-D#*]{1})(\s)?.*/;
-		const reg_duration = /^(Duration\s?=\s?)([0-9]{1,4})(\s)?.*/;
+		const regTone = /^(Signal\s*?=\s*?)([0-9A-D#*]{1})(\s)?.*/;
+		const regDuration = /^(Duration\s?=\s?)([0-9]{1,4})(\s)?.*/;
 
 		this.#direction = 'incoming';
 		this.#request = request;
@@ -261,13 +259,14 @@ export class DTMF extends EventEmitter {
 			const body = request.body.split('\n');
 
 			if (body.length >= 1) {
-				if (reg_tone.test(body[0]!)) {
-					this.#tone = body[0]!.replace(reg_tone, '$2');
+				if (regTone.test(body[0]!)) {
+					this.#tone = body[0]!.replace(regTone, '$2');
 				}
 			}
+
 			if (body.length >= 2) {
-				if (reg_duration.test(body[1]!)) {
-					this.#duration = parseInt(body[1]!.replace(reg_duration, '$2'), 10);
+				if (regDuration.test(body[1]!)) {
+					this.#duration = parseInt(body[1]!.replace(regDuration, '$2'), 10);
 				}
 			}
 		}

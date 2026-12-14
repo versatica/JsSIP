@@ -1,11 +1,14 @@
-import type { UA } from './UA';
 import { EventEmitter } from 'events';
-
-import * as JsSIP_C from './Constants';
+import { Method } from './Constants';
 import { Logger } from './Logger';
-import * as SIPMessage from './SIPMessage';
+import {
+	type IncomingRequest,
+	type IncomingResponse,
+	OutgoingRequest,
+} from './SIPMessage';
 import * as Timers from './Timers';
 import type { Transport } from './Transport';
+import type { UA } from './UA';
 
 const loggernict = new Logger('NonInviteClientTransaction');
 const loggerict = new Logger('InviteClientTransaction');
@@ -43,7 +46,7 @@ export enum Type {
 export interface ClientTransactionEventHandlers {
 	onRequestTimeout(): void;
 	onTransportError(): void;
-	onReceiveResponse(response: SIPMessage.IncomingResponse): void;
+	onReceiveResponse(response: IncomingResponse): void;
 }
 
 /**
@@ -70,7 +73,7 @@ export class NonInviteClientTransaction extends EventEmitter {
 	id: string;
 	ua: UA;
 	transport: Transport;
-	request: SIPMessage.OutgoingRequest;
+	request: OutgoingRequest;
 	eventHandlers: ClientTransactionEventHandlers;
 
 	/**
@@ -84,7 +87,7 @@ export class NonInviteClientTransaction extends EventEmitter {
 	constructor(
 		ua: UA,
 		transport: Transport,
-		request: SIPMessage.OutgoingRequest,
+		request: OutgoingRequest,
 		eventHandlers: ClientTransactionEventHandlers
 	) {
 		super();
@@ -144,7 +147,7 @@ export class NonInviteClientTransaction extends EventEmitter {
 		this.ua.destroyTransaction(this);
 	}
 
-	receiveResponse(response: SIPMessage.IncomingResponse): void {
+	receiveResponse(response: IncomingResponse): void {
 		const status_code = response.status_code;
 
 		if (status_code < 200) {
@@ -153,6 +156,7 @@ export class NonInviteClientTransaction extends EventEmitter {
 				case Status.PROCEEDING: {
 					this.stateChanged(Status.PROCEEDING);
 					this.eventHandlers.onReceiveResponse(response);
+
 					break;
 				}
 			}
@@ -172,8 +176,10 @@ export class NonInviteClientTransaction extends EventEmitter {
 					this.K = setTimeout(() => {
 						this.timer_K();
 					}, Timers.TIMER_K);
+
 					break;
 				}
+
 				case Status.COMPLETED: {
 					break;
 				}
@@ -187,7 +193,7 @@ export class InviteClientTransaction extends EventEmitter {
 	id: string;
 	ua: UA;
 	transport: Transport;
-	request: SIPMessage.OutgoingRequest;
+	request: OutgoingRequest;
 	eventHandlers: ClientTransactionEventHandlers;
 
 	/**
@@ -202,7 +208,7 @@ export class InviteClientTransaction extends EventEmitter {
 	constructor(
 		ua: UA,
 		transport: Transport,
-		request: SIPMessage.OutgoingRequest,
+		request: OutgoingRequest,
 		eventHandlers: ClientTransactionEventHandlers
 	) {
 		super();
@@ -270,6 +276,7 @@ export class InviteClientTransaction extends EventEmitter {
 	// RFC 3261 17.1.1.
 	timer_B(): void {
 		loggerict.debug(`Timer B expired for transaction ${this.id}`);
+
 		if (this.state === Status.CALLING) {
 			this.stateChanged(Status.TERMINATED);
 			this.ua.destroyTransaction(this);
@@ -284,19 +291,14 @@ export class InviteClientTransaction extends EventEmitter {
 		this.ua.destroyTransaction(this);
 	}
 
-	sendACK(response: SIPMessage.IncomingResponse): void {
+	sendACK(response: IncomingResponse): void {
 		// NOTE: The header getters are typed as possibly `undefined`, but their
 		// value is forwarded unconditionally.
-		const ack = new SIPMessage.OutgoingRequest(
-			JsSIP_C.ACK,
-			this.request.ruri,
-			this.ua,
-			{
-				route_set: this.request.getHeaders('route'),
-				call_id: this.request.getHeader('call-id') as string,
-				cseq: this.request.cseq,
-			}
-		);
+		const ack = new OutgoingRequest(Method.ACK, this.request.ruri, this.ua, {
+			route_set: this.request.getHeaders('route'),
+			call_id: this.request.getHeader('call-id') as string,
+			cseq: this.request.cseq,
+		});
 
 		ack.setHeader('from', this.request.getHeader('from')!);
 		ack.setHeader('via', this.request.getHeader('via')!);
@@ -315,8 +317,8 @@ export class InviteClientTransaction extends EventEmitter {
 			return;
 		}
 
-		const cancel = new SIPMessage.OutgoingRequest(
-			JsSIP_C.CANCEL,
+		const cancel = new OutgoingRequest(
+			Method.CANCEL,
 			this.request.ruri,
 			this.ua,
 			{
@@ -337,7 +339,7 @@ export class InviteClientTransaction extends EventEmitter {
 		this.transport.send(cancel);
 	}
 
-	receiveResponse(response: SIPMessage.IncomingResponse): void {
+	receiveResponse(response: IncomingResponse): void {
 		const status_code = response.status_code;
 
 		if (status_code >= 100 && status_code <= 199) {
@@ -345,10 +347,13 @@ export class InviteClientTransaction extends EventEmitter {
 				case Status.CALLING: {
 					this.stateChanged(Status.PROCEEDING);
 					this.eventHandlers.onReceiveResponse(response);
+
 					break;
 				}
+
 				case Status.PROCEEDING: {
 					this.eventHandlers.onReceiveResponse(response);
+
 					break;
 				}
 			}
@@ -361,10 +366,13 @@ export class InviteClientTransaction extends EventEmitter {
 						this.timer_M();
 					}, Timers.TIMER_M);
 					this.eventHandlers.onReceiveResponse(response);
+
 					break;
 				}
+
 				case Status.ACCEPTED: {
 					this.eventHandlers.onReceiveResponse(response);
+
 					break;
 				}
 			}
@@ -375,10 +383,13 @@ export class InviteClientTransaction extends EventEmitter {
 					this.stateChanged(Status.COMPLETED);
 					this.sendACK(response);
 					this.eventHandlers.onReceiveResponse(response);
+
 					break;
 				}
+
 				case Status.COMPLETED: {
 					this.sendACK(response);
+
 					break;
 				}
 			}
@@ -389,13 +400,13 @@ export class InviteClientTransaction extends EventEmitter {
 export class AckClientTransaction extends EventEmitter {
 	id: string;
 	transport: Transport;
-	request: SIPMessage.OutgoingRequest;
+	request: OutgoingRequest;
 	eventHandlers: ClientTransactionEventHandlers;
 
 	constructor(
 		ua: UA,
 		transport: Transport,
-		request: SIPMessage.OutgoingRequest,
+		request: OutgoingRequest,
 		eventHandlers: ClientTransactionEventHandlers
 	) {
 		super();
@@ -429,7 +440,7 @@ export class NonInviteServerTransaction extends EventEmitter {
 	id: string;
 	ua: UA;
 	transport: Transport;
-	request: SIPMessage.IncomingRequest;
+	request: IncomingRequest;
 	last_response: string;
 	state: Status;
 
@@ -440,11 +451,7 @@ export class NonInviteServerTransaction extends EventEmitter {
 	transportError?: boolean;
 	J?: ReturnType<typeof setTimeout>;
 
-	constructor(
-		ua: UA,
-		transport: Transport,
-		request: SIPMessage.IncomingRequest
-	) {
+	constructor(ua: UA, transport: Transport, request: IncomingRequest) {
 		super();
 
 		this.type = Type.NON_INVITE_SERVER;
@@ -497,21 +504,27 @@ export class NonInviteServerTransaction extends EventEmitter {
 			switch (this.state) {
 				case Status.TRYING: {
 					this.stateChanged(Status.PROCEEDING);
+
 					if (!this.transport.send(response)) {
 						this.onTransportError();
 					}
+
 					break;
 				}
+
 				case Status.PROCEEDING: {
 					this.last_response = response;
+
 					if (!this.transport.send(response)) {
 						this.onTransportError();
+
 						if (onFailure) {
 							onFailure();
 						}
 					} else if (onSuccess) {
 						onSuccess();
 					}
+
 					break;
 				}
 			}
@@ -524,16 +537,20 @@ export class NonInviteServerTransaction extends EventEmitter {
 					this.J = setTimeout(() => {
 						this.timer_J();
 					}, Timers.TIMER_J);
+
 					if (!this.transport.send(response)) {
 						this.onTransportError();
+
 						if (onFailure) {
 							onFailure();
 						}
 					} else if (onSuccess) {
 						onSuccess();
 					}
+
 					break;
 				}
+
 				case Status.COMPLETED: {
 					break;
 				}
@@ -547,10 +564,10 @@ export class InviteServerTransaction extends EventEmitter {
 	id: string;
 	ua: UA;
 	transport: Transport;
-	request: SIPMessage.IncomingRequest;
+	request: IncomingRequest;
 	last_response: string;
 	state: Status;
-	resendProvisionalTimer: ReturnType<typeof setInterval> | null;
+	resendProvisionalTimer: ReturnType<typeof setInterval> | undefined;
 
 	/**
 	 * Not set by the constructor. `transportError` is set by
@@ -561,11 +578,7 @@ export class InviteServerTransaction extends EventEmitter {
 	I?: ReturnType<typeof setTimeout>;
 	L?: ReturnType<typeof setTimeout>;
 
-	constructor(
-		ua: UA,
-		transport: Transport,
-		request: SIPMessage.IncomingRequest
-	) {
+	constructor(ua: UA, transport: Transport, request: IncomingRequest) {
 		super();
 
 		this.type = Type.INVITE_SERVER;
@@ -580,7 +593,7 @@ export class InviteServerTransaction extends EventEmitter {
 
 		ua.newTransaction(this);
 
-		this.resendProvisionalTimer = null;
+		this.resendProvisionalTimer = undefined;
 
 		request.reply(100);
 	}
@@ -624,9 +637,9 @@ export class InviteServerTransaction extends EventEmitter {
 				`transport error occurred, deleting transaction ${this.id}`
 			);
 
-			if (this.resendProvisionalTimer !== null) {
+			if (this.resendProvisionalTimer) {
 				clearInterval(this.resendProvisionalTimer);
-				this.resendProvisionalTimer = null;
+				this.resendProvisionalTimer = undefined;
 			}
 
 			clearTimeout(this.L);
@@ -657,7 +670,9 @@ export class InviteServerTransaction extends EventEmitter {
 					if (!this.transport.send(response)) {
 						this.onTransportError();
 					}
+
 					this.last_response = response;
+
 					break;
 				}
 			}
@@ -669,7 +684,7 @@ export class InviteServerTransaction extends EventEmitter {
 			this.state === Status.PROCEEDING
 		) {
 			// Trigger the resendProvisionalTimer only for the first non 100 provisional response.
-			if (this.resendProvisionalTimer === null) {
+			if (!this.resendProvisionalTimer) {
 				this.resendProvisionalTimer = setInterval(() => {
 					this.resend_provisional();
 				}, Timers.PROVISIONAL_RESPONSE_INTERVAL);
@@ -679,46 +694,49 @@ export class InviteServerTransaction extends EventEmitter {
 			// `Status.PROCEEDING` case into the `Status.ACCEPTED` one, so the
 			// proceeding part is guarded by the state read before entering the
 			// switch.
-			const was_proceeding = this.state === Status.PROCEEDING;
+			const wasProceeding = this.state === Status.PROCEEDING;
 
 			switch (this.state) {
 				case Status.PROCEEDING:
 				case Status.ACCEPTED: {
-					if (was_proceeding) {
+					if (wasProceeding) {
 						this.stateChanged(Status.ACCEPTED);
 						this.last_response = response;
 						this.L = setTimeout(() => {
 							this.timer_L();
 						}, Timers.TIMER_L);
 
-						if (this.resendProvisionalTimer !== null) {
+						if (this.resendProvisionalTimer) {
 							clearInterval(this.resendProvisionalTimer);
-							this.resendProvisionalTimer = null;
+							this.resendProvisionalTimer = undefined;
 						}
 					}
 
 					// Note that this point will be reached for proceeding this.state also.
 					if (!this.transport.send(response)) {
 						this.onTransportError();
+
 						if (onFailure) {
 							onFailure();
 						}
 					} else if (onSuccess) {
 						onSuccess();
 					}
+
 					break;
 				}
 			}
 		} else if (status_code >= 300 && status_code <= 699) {
 			switch (this.state) {
 				case Status.PROCEEDING: {
-					if (this.resendProvisionalTimer !== null) {
+					if (this.resendProvisionalTimer) {
 						clearInterval(this.resendProvisionalTimer);
-						this.resendProvisionalTimer = null;
+						this.resendProvisionalTimer = undefined;
 					}
 
 					if (!this.transport.send(response)) {
 						this.onTransportError();
+
 						if (onFailure) {
 							onFailure();
 						}
@@ -727,10 +745,12 @@ export class InviteServerTransaction extends EventEmitter {
 						this.H = setTimeout(() => {
 							this.timer_H();
 						}, Timers.TIMER_H);
+
 						if (onSuccess) {
 							onSuccess();
 						}
 					}
+
 					break;
 				}
 			}
@@ -790,18 +810,19 @@ export function isPending(transaction: Transaction): boolean {
 
 export function checkTransaction(
 	{ transactions }: { transactions: TransactionRegistry },
-	request: SIPMessage.IncomingRequest
+	request: IncomingRequest
 ): boolean | undefined {
 	// NOTE: `tr` is declared per case so that each one gets the matching
 	// transaction type.
 	switch (request.method) {
-		case JsSIP_C.INVITE: {
+		case Method.INVITE: {
 			const tr = transactions.ist.get(request.via_branch!);
 
 			if (tr) {
 				switch (tr.state) {
 					case Status.PROCEEDING: {
 						tr.transport.send(tr.last_response);
+
 						break;
 					}
 
@@ -814,9 +835,11 @@ export function checkTransaction(
 
 				return true;
 			}
+
 			break;
 		}
-		case JsSIP_C.ACK: {
+
+		case Method.ACK: {
 			const tr = transactions.ist.get(request.via_branch!);
 
 			// RFC 6026 7.1.
@@ -836,13 +859,16 @@ export function checkTransaction(
 			else {
 				return false;
 			}
+
 			break;
 		}
-		case JsSIP_C.CANCEL: {
+
+		case Method.CANCEL: {
 			const tr = transactions.ist.get(request.via_branch!);
 
 			if (tr) {
 				request.reply_sl(200);
+
 				if (tr.state === Status.PROCEEDING) {
 					return false;
 				} else {
@@ -854,6 +880,7 @@ export function checkTransaction(
 				return true;
 			}
 		}
+
 		default: {
 			// Non-INVITE Server Transaction RFC 3261 17.2.2.
 			const tr = transactions.nist.get(request.via_branch!);
@@ -863,15 +890,18 @@ export function checkTransaction(
 					case Status.TRYING: {
 						break;
 					}
+
 					case Status.PROCEEDING:
 					case Status.COMPLETED: {
 						tr.transport.send(tr.last_response);
+
 						break;
 					}
 				}
 
 				return true;
 			}
+
 			break;
 		}
 	}

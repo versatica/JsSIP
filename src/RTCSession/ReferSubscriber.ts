@@ -1,6 +1,6 @@
 import { EventEmitter } from 'events';
-
 import * as JsSIP_C from '../Constants';
+import { Method } from '../Constants';
 import type { DialogId, DialogSendRequestOptions } from '../Dialog';
 import * as Grammar from '../Grammar';
 import { Logger } from '../Logger';
@@ -9,8 +9,8 @@ import type {
 	IncomingResponse,
 	OutgoingRequest,
 } from '../SIPMessage';
-import * as Utils from '../Utils';
 import { URI } from '../URI';
+import * as Utils from '../Utils';
 
 const logger = new Logger('RTCSession:ReferSubscriber');
 
@@ -131,12 +131,12 @@ export interface ReferSubscriberSession {
  */
 export class ReferSubscriber extends EventEmitter {
 	#session: ReferSubscriberSession;
-	#id: number | null;
+	#id?: number;
 
 	constructor(session: ReferSubscriberSession) {
 		super();
 
-		this.#id = null;
+		this.#id = undefined;
 		this.#session = session;
 	}
 
@@ -149,7 +149,7 @@ export class ReferSubscriber extends EventEmitter {
 	 *   challenged, which the `authenticated` event reports.
 	 */
 	get id(): number | null {
-		return this.#id;
+		return this.#id ?? null;
 	}
 
 	/**
@@ -237,7 +237,7 @@ export class ReferSubscriber extends EventEmitter {
 
 		extraHeaders.push(`Contact: ${this.#session.contact}`);
 
-		const request = this.#session.sendRequest(JsSIP_C.REFER, {
+		const request = this.#session.sendRequest(Method.REFER, {
 			extraHeaders,
 			eventHandlers: {
 				onSuccessResponse: response => {
@@ -305,6 +305,7 @@ export class ReferSubscriber extends EventEmitter {
 					request,
 					status_line,
 				});
+
 				break;
 			}
 
@@ -313,6 +314,7 @@ export class ReferSubscriber extends EventEmitter {
 					request,
 					status_line,
 				});
+
 				break;
 			}
 
@@ -321,6 +323,7 @@ export class ReferSubscriber extends EventEmitter {
 					request,
 					status_line,
 				});
+
 				break;
 			}
 
@@ -329,6 +332,7 @@ export class ReferSubscriber extends EventEmitter {
 					request,
 					status_line,
 				});
+
 				break;
 			}
 		}

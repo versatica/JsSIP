@@ -1,4 +1,5 @@
 import * as JsSIP_C from '../Constants';
+import { Method } from '../Constants';
 import type { DialogSendRequestOptions } from '../Dialog';
 import { Logger } from '../Logger';
 
@@ -72,7 +73,7 @@ export class ReferNotifier {
 		}
 
 		// Put this in a try/catch block.
-		this.#session.sendRequest(JsSIP_C.NOTIFY, {
+		this.#session.sendRequest(Method.NOTIFY, {
 			extraHeaders: [
 				`Event: ${C.event_type};id=${this.#id}`,
 				`Subscription-State: ${state}`,

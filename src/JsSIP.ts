@@ -1,14 +1,13 @@
 import debug from 'debug';
-
 import * as C from './Constants';
 import * as Exceptions from './Exceptions';
 import * as Grammar from './Grammar';
+import { NameAddrHeader } from './NameAddrHeader';
 import { RTCSession } from './RTCSession';
 import { UA } from './UA';
+import { URI } from './URI';
 import * as Utils from './Utils';
 import { WebSocketInterface } from './WebSocketInterface';
-import { NameAddrHeader } from './NameAddrHeader';
-import { URI } from './URI';
 
 export { C, Exceptions, Grammar, Utils };
 export { NameAddrHeader, RTCSession, UA, URI, WebSocketInterface };
@@ -25,11 +24,10 @@ export type { Socket, WeightedSocket } from './Socket';
  */
 export { debug };
 
-// The two values below are placeholders that `npm-scripts.mjs` rewrites in
-// `lib/` with what `package.json` holds, so that nothing has to read the
-// manifest at run time. Renaming one here without renaming it there would
-// ship the literal text as the value, so the build fails when a placeholder
-// is found in no built file.
+// `__JSSIP_NAME__` and `__JSSIP_VERSION__` are placeholders that
+// `npm-scripts.mjs` rewrites in `lib/` with what `package.json` holds, so that
+// nothing has to read the manifest at run time. They are used below and in
+// `C.USER_AGENT`.
 
 /**
  * Name of the library.

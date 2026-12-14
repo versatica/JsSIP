@@ -1,11 +1,10 @@
 import { setTimeout as delay } from 'timers/promises';
-
-import './include/common';
+import { UA } from '../JsSIP';
 import { buildRequest, buildResponse, method } from './include/sipMessage';
 import TestSocket from './include/TestSocket';
 import { startUA, stopUA } from './include/ua';
 
-import { UA } from '../JsSIP';
+import './include/common';
 
 const AOR = 'sip:alice@example.com';
 const REMOTE = 'sip:bob@example.com';

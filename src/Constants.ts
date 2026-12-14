@@ -9,23 +9,20 @@
  * @module Constants
  */
 
-// `package.json` lives outside `rootDir` so it cannot be `import`ed. A plain
-// `require()` is not resolved by TypeScript against `rootDir`, so it is used
-// here instead.
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const pkg = require('../package.json') as { title: string; version: string };
-
 /**
  * Value of the User-Agent header field of outgoing requests, unless the
  * `user_agent` configuration parameter overrides it.
  *
+ * @remarks
+ * - The two placeholders are rewritten in `lib/` by `npm-scripts.mjs` with
+ *   what `package.json` holds, so that nothing has to read the manifest at
+ *   run time. See the note in `src/JsSIP.ts`.
+ *
  * @internal
  */
-export const USER_AGENT = `${pkg.title} ${pkg.version}`;
+export const USER_AGENT: string = '__JSSIP_NAME__ __JSSIP_VERSION__';
 
 /**
- * The `sip` URI scheme.
- *
  * @internal
  */
 export const SIP = 'sip';
@@ -186,88 +183,31 @@ export const SIP_ERROR_CAUSES: Record<string, number[]> = {
 };
 
 /**
- * The ACK request method.
+ * The SIP request methods the library sends and receives.
  *
  * @internal
  */
-export const ACK = 'ACK';
+export const Method = {
+	ACK: 'ACK',
+	BYE: 'BYE',
+	CANCEL: 'CANCEL',
+	INFO: 'INFO',
+	INVITE: 'INVITE',
+	MESSAGE: 'MESSAGE',
+	NOTIFY: 'NOTIFY',
+	OPTIONS: 'OPTIONS',
+	REGISTER: 'REGISTER',
+	REFER: 'REFER',
+	UPDATE: 'UPDATE',
+	SUBSCRIBE: 'SUBSCRIBE',
+} as const;
 
 /**
- * The BYE request method.
+ * One of the request methods {@link Method} holds.
  *
  * @internal
  */
-export const BYE = 'BYE';
-
-/**
- * The CANCEL request method.
- *
- * @internal
- */
-export const CANCEL = 'CANCEL';
-
-/**
- * The INFO request method.
- *
- * @internal
- */
-export const INFO = 'INFO';
-
-/**
- * The INVITE request method.
- *
- * @internal
- */
-export const INVITE = 'INVITE';
-
-/**
- * The MESSAGE request method.
- *
- * @internal
- */
-export const MESSAGE = 'MESSAGE';
-
-/**
- * The NOTIFY request method.
- *
- * @internal
- */
-export const NOTIFY = 'NOTIFY';
-
-/**
- * The OPTIONS request method.
- *
- * @internal
- */
-export const OPTIONS = 'OPTIONS';
-
-/**
- * The REGISTER request method.
- *
- * @internal
- */
-export const REGISTER = 'REGISTER';
-
-/**
- * The REFER request method.
- *
- * @internal
- */
-export const REFER = 'REFER';
-
-/**
- * The UPDATE request method.
- *
- * @internal
- */
-export const UPDATE = 'UPDATE';
-
-/**
- * The SUBSCRIBE request method.
- *
- * @internal
- */
-export const SUBSCRIBE = 'SUBSCRIBE';
+export type Method = (typeof Method)[keyof typeof Method];
 
 /**
  * How DTMF tones are sent within a session.
@@ -281,7 +221,6 @@ export enum DTMF_TRANSPORT {
 	/**
 	 * In an INFO request carrying an `application/dtmf-relay` body.
 	 */
-	// eslint-disable-next-line no-shadow
 	INFO = 'INFO',
 	/**
 	 * In the media stream, as the RTP payload defined by

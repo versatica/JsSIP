@@ -1,8 +1,8 @@
+import { execSync } from 'child_process';
 import esbuild from 'esbuild';
 import fs from 'fs';
 import path from 'path';
 import process from 'process';
-import { execSync } from 'child_process';
 import pkg from './package.json' with { type: 'json' };
 
 const task = process.argv.slice(2).join(' ');
@@ -11,15 +11,31 @@ const taskArgs = process.argv.slice(3).join(' ');
 // Paths for ESLint to check. Converted to string for convenience.
 const ESLINT_PATHS = [
 	'eslint.config.mjs',
-	// "jest.config.mjs",
+	'jest.config.mjs',
+	'knip.config.mjs',
 	'npm-scripts.mjs',
 	'src',
 ].join(' ');
 
-// Paths for ESLint to ignore. Converted to string argument for convenience.
-const ESLINT_IGNORE_PATTERN_ARGS = ['src/Grammar.pegs', 'src/Grammar.js']
-	.map(entry => `--ignore-pattern ${entry}`)
-	.join(' ');
+// NOTE: What ESLint leaves out is declared in `eslint.config.mjs`, rather
+// than passed here as `--ignore-pattern`, so that the editor leaves it out
+// too.
+
+// Paths for Prettier to check/write. Converted to string for convenience.
+// NOTE: Prettier ignores paths in .gitignore and .prettierignore, the latter
+// holding the generated `src/Grammar.js`.
+const PRETTIER_PATHS = [
+	'.github',
+	'*.md',
+	'eslint.config.mjs',
+	'jest.config.mjs',
+	'knip.config.mjs',
+	'npm-scripts.mjs',
+	'package.json',
+	'src',
+	'tsconfig*.json',
+	'typedoc.config.mjs',
+].join(' ');
 
 logInfo(`running task "${task}"`);
 logInfo(taskArgs ? `[args:"${taskArgs}"]` : '');
@@ -28,6 +44,17 @@ void run();
 
 async function run() {
 	switch (task) {
+		// As per the NPM documentation, the `prepare` script runs when the
+		// package is installed from a git URL and when `npm install` is run in
+		// this directory, but not when it is installed from the registry, which
+		// already carries lib/. So this is what builds the library for a git
+		// install, and why `npm-scripts.mjs` is in the `files` list.
+		case 'prepare': {
+			buildTypescript({ force: false });
+
+			break;
+		}
+
 		case 'grammar': {
 			grammar();
 
@@ -42,6 +69,12 @@ async function run() {
 
 		case 'lint:fix': {
 			lint(true);
+
+			break;
+		}
+
+		case 'format': {
+			format();
 
 			break;
 		}
@@ -67,22 +100,37 @@ async function run() {
 		}
 
 		case 'typescript:build': {
-			buildTypescript();
+			buildTypescript({ force: true });
+
+			break;
+		}
+
+		case 'typescript:watch': {
+			watchTypescript();
+
+			break;
+		}
+
+		case 'publish:dry-run': {
+			publishDryRun();
+
+			break;
+		}
+
+		case 'release:check': {
+			checkRelease();
 
 			break;
 		}
 
 		case 'release': {
-			lint();
-			test();
-			buildTypescript();
+			checkRelease();
 			executeCmd(`git commit -am '${pkg.version}'`);
 			executeCmd(`git tag -a ${pkg.version} -m '${pkg.version}'`);
 			executeCmd('git push origin master && git push origin --tags');
 			executeCmd('npm publish');
 
-			// eslint-disable-next-line no-console
-			console.log('update tryit-jssip and JsSIP website');
+			logInfo('update tryit-jssip and JsSIP website');
 
 			break;
 		}
@@ -117,9 +165,24 @@ async function run() {
 function lint(fix = false) {
 	logInfo(`lint() [fix:${fix}]`);
 
+	// Ensure there are no rules that are unnecessary or conflict with Prettier
+	// rules.
+	executeCmd('eslint-config-prettier eslint.config.mjs');
+
 	executeCmd(
-		`eslint -c eslint.config.mjs --max-warnings 0 ${fix ? '--fix' : ''} ${ESLINT_PATHS} ${ESLINT_IGNORE_PATTERN_ARGS}`
+		`eslint -c eslint.config.mjs --max-warnings 0 ${fix ? '--fix' : ''} ${ESLINT_PATHS}`
 	);
+
+	executeCmd(`prettier ${fix ? '--write' : '--check'} ${PRETTIER_PATHS}`);
+
+	// Report unused files, dependencies and exports.
+	executeCmd('knip --config knip.config.mjs --treat-config-hints-as-errors');
+}
+
+function format() {
+	logInfo('format()');
+
+	executeCmd(`prettier --write ${PRETTIER_PATHS}`);
 }
 
 function test() {
@@ -201,8 +264,50 @@ async function build(minify = true) {
 	});
 }
 
-function buildTypescript() {
-	logInfo('buildTypescript()');
+/**
+ * Everything `release` does before the first step that cannot be undone, so
+ * that a release can be rehearsed.
+ */
+function checkRelease() {
+	logInfo('checkRelease()');
+
+	lint();
+	test();
+	buildTypescript();
+	publishDryRun();
+}
+
+/**
+ * Assembles the tarball exactly as a publish would and reports what it holds,
+ * which is what validates the `files` list in `package.json`.
+ *
+ * NOTE: `npm pack --dry-run` rather than `npm publish --dry-run`, since the
+ * latter contacts the registry and fails whenever the version in
+ * `package.json` is already published, which is the usual state between
+ * releases.
+ */
+function publishDryRun() {
+	logInfo('publishDryRun()');
+
+	executeCmd('npm pack --dry-run');
+}
+
+function watchTypescript() {
+	logInfo('watchTypescript()');
+
+	deleteLib();
+
+	executeCmd(`tsc --watch -p tsconfig.build.json ${taskArgs}`);
+}
+
+function buildTypescript({ force = true } = {}) {
+	logInfo(`buildTypescript() [force:${force}]`);
+
+	if (!force && fs.existsSync('lib')) {
+		logInfo('lib/ is already there, skipping');
+
+		return;
+	}
 
 	deleteLib();
 
@@ -268,12 +373,9 @@ function replacePlaceholders() {
 	// the built library would ship the literal text in place of the value.
 	for (const placeholder of Object.keys(values)) {
 		if (!replaced.has(placeholder)) {
-			// eslint-disable-next-line no-console
-			console.error(
-				`npm-scripts.mjs [ERROR] replacePlaceholders() | no built file carries ${placeholder}`
-			);
+			logError(`replacePlaceholders() | no built file carries ${placeholder}`);
 
-			process.exit(1);
+			exitWithError();
 		}
 	}
 }
@@ -301,17 +403,27 @@ function checkDocs() {
 }
 
 function executeCmd(command) {
-	// eslint-disable-next-line no-console
-	console.log(`npm-scripts.js [INFO] executing command: ${command}`);
+	logInfo(`executeCmd(): ${command}`);
 
 	try {
 		execSync(command, { stdio: ['ignore', process.stdout, process.stderr] });
 	} catch (error) {
-		process.exit(1);
+		logError(`executeCmd() failed, exiting: ${error}`);
+
+		exitWithError();
 	}
 }
 
 function logInfo(...args) {
 	// eslint-disable-next-line no-console
 	console.log(`npm-scripts.mjs \x1b[36m[INFO] [${task}]\x1b[0m`, ...args);
+}
+
+function logError(...args) {
+	// eslint-disable-next-line no-console
+	console.error(`npm-scripts.mjs \x1b[31m[ERROR] [${task}]\x1b[0m`, ...args);
+}
+
+function exitWithError() {
+	process.exit(1);
 }

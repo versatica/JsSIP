@@ -4,15 +4,15 @@
  * @module Registrator
  */
 
-import type { UA } from './UA';
 import * as JsSIP_C from './Constants';
+import { Method } from './Constants';
 import { Logger } from './Logger';
-import { RequestSender } from './RequestSender';
-import * as SIPMessage from './SIPMessage';
-import type { IncomingResponse } from './SIPMessage';
-import * as Utils from './Utils';
 import { NameAddrHeader } from './NameAddrHeader';
+import { RequestSender } from './RequestSender';
+import { type IncomingResponse, OutgoingRequest } from './SIPMessage';
+import type { UA } from './UA';
 import { URI } from './URI';
+import * as Utils from './Utils';
 
 const logger = new Logger('Registrator');
 
@@ -81,10 +81,10 @@ export class Registrator {
 	#ua: UA;
 	#registrar: URI;
 	#expires: number;
-	#call_id: string;
+	#callId: string;
 	#cseq: number;
-	#to_uri: URI;
-	#registrationTimer: ReturnType<typeof setTimeout> | null;
+	#toUri: URI;
+	#registrationTimer?: ReturnType<typeof setTimeout>;
 	#registering: boolean;
 	#registered: boolean;
 	#contact: string;
@@ -93,7 +93,7 @@ export class Registrator {
 	#sipInstance: string;
 
 	// Forced to 1.
-	readonly #reg_id = 1;
+	readonly #regId = 1;
 
 	/**
 	 * @param ua - The UA the registrator registers.
@@ -107,12 +107,12 @@ export class Registrator {
 		this.#expires = ua.configuration.register_expires;
 
 		// Call-ID and CSeq values RFC3261 10.2.
-		this.#call_id = Utils.createRandomToken(22);
+		this.#callId = Utils.createRandomToken(22);
 		this.#cseq = 0;
 
-		this.#to_uri = ua.configuration.uri;
+		this.#toUri = ua.configuration.uri;
 
-		this.#registrationTimer = null;
+		this.#registrationTimer = undefined;
 
 		// Ongoing Register request.
 		this.#registering = false;
@@ -135,7 +135,7 @@ export class Registrator {
 		// Contents of the sip.instance Contact header parameter.
 		this.#sipInstance = `"<urn:uuid:${this.#ua.configuration.instance_id}>"`;
 
-		this.#contact += `;reg-id=${this.#reg_id}`;
+		this.#contact += `;reg-id=${this.#regId}`;
 		this.#contact += `;+sip.instance=${this.#sipInstance}`;
 	}
 
@@ -193,6 +193,7 @@ export class Registrator {
 				const param_value = extraContactParams[param_key];
 
 				this.#extraContactParams += `;${param_key}`;
+
 				if (param_value) {
 					this.#extraContactParams += `=${param_value}`;
 				}
@@ -240,20 +241,20 @@ export class Registrator {
 			}
 		}
 
-		const request = new SIPMessage.OutgoingRequest(
-			JsSIP_C.REGISTER,
+		const request = new OutgoingRequest(
+			Method.REGISTER,
 			this.#registrar,
 			this.#ua,
 			{
-				to_uri: this.#to_uri,
-				call_id: this.#call_id,
+				to_uri: this.#toUri,
+				call_id: this.#callId,
 				cseq: (this.#cseq += 1),
 				from_tag: fromTag,
 			},
 			extraHeaders
 		);
 
-		const request_sender = new RequestSender(this.#ua, request, {
+		const requestSender = new RequestSender(this.#ua, request, {
 			onRequestTimeout: () => {
 				this.#registrationFailure(null, JsSIP_C.causes.REQUEST_TIMEOUT);
 			},
@@ -271,9 +272,9 @@ export class Registrator {
 				}
 
 				// Clear registration timer.
-				if (this.#registrationTimer !== null) {
+				if (this.#registrationTimer) {
 					clearTimeout(this.#registrationTimer);
-					this.#registrationTimer = null;
+					this.#registrationTimer = undefined;
 				}
 
 				switch (true) {
@@ -302,7 +303,7 @@ export class Registrator {
 						let contact = contacts.find(
 							element =>
 								this.#sipInstance === element.getParam('+sip.instance') &&
-								this.#reg_id === parseInt(element.getParam('reg-id')!)
+								this.#regId === parseInt(element.getParam('reg-id')!)
 						);
 
 						// If no match was found using the sip.instance try comparing the URIs.
@@ -336,7 +337,7 @@ export class Registrator {
 						// The binding lifetime the registrar granted, as given. The
 						// value below is clamped for the refresh timer only, so it
 						// may outlive the binding and must not be reported.
-						const granted_expires = expires;
+						const grantedExpires = expires;
 
 						if (expires < MIN_REGISTER_EXPIRES) {
 							expires = MIN_REGISTER_EXPIRES;
@@ -351,7 +352,8 @@ export class Registrator {
 						// Re-Register or emit an event before the expiration interval has elapsed.
 						// For that, decrease the expires value. ie: 3 seconds.
 						this.#registrationTimer = setTimeout(() => {
-							this.#registrationTimer = null;
+							this.#registrationTimer = undefined;
+
 							// If there are no listeners for registrationExpiring, renew registration.
 							// If there are listeners, let the function listening do the register call.
 							if (this.#ua.listeners('registrationExpiring').length === 0) {
@@ -367,6 +369,7 @@ export class Registrator {
 								.getParam('temp-gruu')!
 								.replace(/"/g, '');
 						}
+
 						if (contact.hasParam('pub-gruu')) {
 							this.#ua.contact.pub_gruu = contact
 								.getParam('pub-gruu')!
@@ -377,13 +380,13 @@ export class Registrator {
 							this.#registered = true;
 							this.#ua.registered({
 								response,
-								expires: granted_expires,
+								expires: grantedExpires,
 							});
 						} else {
 							// The binding was renewed, not created.
 							this.#ua.registrationRefreshed({
 								response,
-								expires: granted_expires,
+								expires: grantedExpires,
 							});
 						}
 
@@ -430,7 +433,7 @@ export class Registrator {
 		});
 
 		this.#registering = true;
-		request_sender.send();
+		requestSender.send();
 	}
 
 	/**
@@ -454,9 +457,9 @@ export class Registrator {
 		this.#registered = false;
 
 		// Clear the registration timer.
-		if (this.#registrationTimer !== null) {
+		if (this.#registrationTimer) {
 			clearTimeout(this.#registrationTimer);
-			this.#registrationTimer = null;
+			this.#registrationTimer = undefined;
 		}
 
 		const extraHeaders = Utils.cloneArray(this.#extraHeaders);
@@ -471,19 +474,19 @@ export class Registrator {
 
 		extraHeaders.push('Expires: 0');
 
-		const request = new SIPMessage.OutgoingRequest(
-			JsSIP_C.REGISTER,
+		const request = new OutgoingRequest(
+			Method.REGISTER,
 			this.#registrar,
 			this.#ua,
 			{
-				to_uri: this.#to_uri,
-				call_id: this.#call_id,
+				to_uri: this.#toUri,
+				call_id: this.#callId,
 				cseq: (this.#cseq += 1),
 			},
 			extraHeaders
 		);
 
-		const request_sender = new RequestSender(this.#ua, request, {
+		const requestSender = new RequestSender(this.#ua, request, {
 			onRequestTimeout: () => {
 				this.#unregistered(null, JsSIP_C.causes.REQUEST_TIMEOUT);
 			},
@@ -500,10 +503,13 @@ export class Registrator {
 						// Ignore provisional responses.
 						break;
 					}
+
 					case /^2[0-9]{2}$/.test(String(response.status_code)): {
 						this.#unregistered(response);
+
 						break;
 					}
+
 					default: {
 						const cause = Utils.sipErrorCause(response.status_code);
 
@@ -513,7 +519,7 @@ export class Registrator {
 			},
 		});
 
-		request_sender.send();
+		requestSender.send();
 	}
 
 	/**
@@ -534,9 +540,10 @@ export class Registrator {
 	 */
 	onTransportClosed(): void {
 		this.#registering = false;
-		if (this.#registrationTimer !== null) {
+
+		if (this.#registrationTimer) {
 			clearTimeout(this.#registrationTimer);
-			this.#registrationTimer = null;
+			this.#registrationTimer = undefined;
 		}
 
 		if (this.#registered) {

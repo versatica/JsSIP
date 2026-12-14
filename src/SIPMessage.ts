@@ -9,14 +9,17 @@
  * @module SIPMessage
  */
 
-import type { UA } from './UA';
 import type { EventEmitter } from 'events';
-
+import * as sdp_transform from 'sdp-transform';
 import * as JsSIP_C from './Constants';
-import { Logger } from './Logger';
+import { Method } from './Constants';
 import * as Grammar from './Grammar';
+import { Logger } from './Logger';
+import { NameAddrHeader } from './NameAddrHeader';
 import type { Status as TransactionStatus } from './Transactions';
 import type { Transport } from './Transport';
+import type { UA } from './UA';
+import { URI } from './URI';
 import {
 	cloneArray,
 	createRandomToken,
@@ -24,58 +27,15 @@ import {
 	newTag,
 	str_utf8_length,
 } from './Utils';
-import { NameAddrHeader } from './NameAddrHeader';
-import { URI } from './URI';
-
-// NOTE: `sdp-transform` ships no type declarations and `@types/sdp-transform`
-// is not a dependency of this project, so it is consumed through a `require()`
-// narrowed to the single function used here.
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const sdp_transform = require('sdp-transform') as {
-	parse(sdp: string): SDP;
-};
 
 const logger = new Logger('SIPMessage');
 
 /**
- * A single media description of a parsed SDP.
- */
-export type SDPMediaDescription = {
-	/**
-	 * Media type, such as `audio` or `video`.
-	 */
-	type: string;
-	/**
-	 * Direction attribute of the media description, such as `sendrecv` or
-	 * `inactive`. Only set when the media description carries one.
-	 */
-	direction?: string;
-	/**
-	 * Every other attribute, as `sdp-transform` returns it.
-	 */
-	// eslint-disable-next-line @typescript-eslint/no-explicit-any
-	[key: string]: any;
-};
-
-/**
  * An SDP as returned by `sdp-transform`'s `parse()`.
+ *
+ * @internal
  */
-export type SDP = {
-	/**
-	 * Media descriptions of the session, one per `m=` line.
-	 */
-	media: SDPMediaDescription[];
-	/**
-	 * Direction attribute of the session, only set when the session level
-	 * carries one.
-	 */
-	direction?: string;
-	/**
-	 * Every other attribute, as `sdp-transform` returns it.
-	 */
-	// eslint-disable-next-line @typescript-eslint/no-explicit-any
-	[key: string]: any;
-};
+export type SDP = sdp_transform.SessionDescription;
 
 /**
  * A header value as stored by an `OutgoingRequest`.
@@ -190,11 +150,15 @@ export interface ServerTransactionLike extends EventEmitter {
 export class OutgoingRequest {
 	/**
 	 * The UA that sends the request.
+	 *
+	 * @internal
 	 */
 	ua: UA;
 	/**
 	 * Header fields set by the library, indexed by their capitalized name. A
 	 * header field may appear several times, hence the array.
+	 *
+	 * @internal
 	 */
 	headers: Record<string, OutgoingHeaderValue[]>;
 	/**
@@ -212,6 +176,8 @@ export class OutgoingRequest {
 	/**
 	 * Header fields the application added through the `extraHeaders` option,
 	 * each a whole `Name: value` line written as given.
+	 *
+	 * @internal
 	 */
 	extraHeaders: string[];
 	/**
@@ -237,10 +203,14 @@ export class OutgoingRequest {
 	 * instance, which is what `useDefineForClassFields` would otherwise do.
 	 * `sdp` is created by `parseSDP()` and `transaction` is assigned by
 	 * `Transactions` when the request is sent.
+	 *
+	 * @internal
 	 */
 	declare sdp?: SDP;
 	/**
 	 * Client transaction the request is sent over, assigned once it is sent.
+	 *
+	 * @internal
 	 */
 	declare transaction?: ClientTransactionLike | null;
 
@@ -304,7 +274,7 @@ export class OutgoingRequest {
 
 		// To
 		const to_uri = params.to_uri || ruri;
-		const to_params = params.to_tag ? { tag: params.to_tag } : null;
+		const toParams = params.to_tag ? { tag: params.to_tag } : null;
 		// NOTE: `NameAddrHeader` tolerates a `null` display name, its setter
 		// stores it as is, hence the cast.
 		const to_display_name = (
@@ -313,12 +283,12 @@ export class OutgoingRequest {
 				: null
 		) as string | undefined;
 
-		this.to = new NameAddrHeader(to_uri, to_display_name, to_params);
+		this.to = new NameAddrHeader(to_uri, to_display_name, toParams);
 		this.setHeader('to', this.to.toString());
 
 		// From.
 		const from_uri = params.from_uri || ua.configuration.uri;
-		const from_params = { tag: params.from_tag || newTag() };
+		const fromParams = { tag: params.from_tag || newTag() };
 		let display_name: string | null;
 
 		if (typeof params.from_display_name !== 'undefined') {
@@ -332,7 +302,7 @@ export class OutgoingRequest {
 		this.from = new NameAddrHeader(
 			from_uri,
 			display_name as string | undefined,
-			from_params
+			fromParams
 		);
 		this.setHeader('from', this.from.toString());
 
@@ -459,6 +429,8 @@ export class OutgoingRequest {
 	 * result in {@link OutgoingRequest.sdp}.
 	 *
 	 * @param force - Parse again even if the body was already parsed.
+	 *
+	 * @internal
 	 */
 	parseSDP(force?: boolean): SDP {
 		if (!force && this.sdp) {
@@ -492,25 +464,33 @@ export class OutgoingRequest {
 		const supported: string[] = [];
 
 		switch (this.method) {
-			case JsSIP_C.REGISTER: {
+			case Method.REGISTER: {
 				supported.push('path', 'gruu');
+
 				break;
 			}
-			case JsSIP_C.INVITE: {
+
+			case Method.INVITE: {
 				if (this.ua.configuration.session_timers) {
 					supported.push('timer');
 				}
+
 				if (this.ua.contact.pub_gruu || this.ua.contact.temp_gruu) {
 					supported.push('gruu');
 				}
+
 				supported.push('ice', 'replaces');
+
 				break;
 			}
-			case JsSIP_C.UPDATE: {
+
+			case Method.UPDATE: {
 				if (this.ua.configuration.session_timers) {
 					supported.push('timer');
 				}
+
 				supported.push('ice');
+
 				break;
 			}
 		}
@@ -539,6 +519,8 @@ export class OutgoingRequest {
 	/**
 	 * A copy of the request whose header fields can be modified without
 	 * affecting the original.
+	 *
+	 * @internal
 	 */
 	clone(): OutgoingRequest {
 		const request = new OutgoingRequest(this.method, this.ruri, this.ua);
@@ -566,6 +548,8 @@ export class InitialOutgoingInviteRequest extends OutgoingRequest {
 	/**
 	 * Unlike in `OutgoingRequest`, declared normally, so every instance
 	 * gets it as an own property initialized to `null`.
+	 *
+	 * @internal
 	 */
 	override transaction: ClientTransactionLike | null = null;
 
@@ -576,7 +560,7 @@ export class InitialOutgoingInviteRequest extends OutgoingRequest {
 		extraHeaders?: string[] | null,
 		body?: string
 	) {
-		super(JsSIP_C.INVITE, ruri, ua, params, extraHeaders, body);
+		super(Method.INVITE, ruri, ua, params, extraHeaders, body);
 	}
 
 	/**
@@ -584,6 +568,8 @@ export class InitialOutgoingInviteRequest extends OutgoingRequest {
 	 * answers it.
 	 *
 	 * @param reason - Value of the Reason header field of the CANCEL.
+	 *
+	 * @internal
 	 */
 	cancel(reason?: string): void {
 		this.transaction!.cancel(reason);
@@ -746,6 +732,8 @@ export class IncomingMessage {
 	/**
 	 * Insert a header of the given name and value into the last position of the
 	 * given header store.
+	 *
+	 * @internal
 	 */
 	static addHeader(
 		headers: IncomingHeaders,
@@ -767,6 +755,8 @@ export class IncomingMessage {
 
 	/**
 	 * Replace the value of the given header by the value.
+	 *
+	 * @internal
 	 */
 	static setHeader(
 		headers: IncomingHeaders,
@@ -779,6 +769,8 @@ export class IncomingMessage {
 	/**
 	 * Get the value of the given header name at the first position, or undefined
 	 * if the header field is not present.
+	 *
+	 * @internal
 	 */
 	static getHeader(headers: IncomingHeaders, name: string): string | undefined {
 		const header = headers[headerize(name)];
@@ -792,6 +784,8 @@ export class IncomingMessage {
 
 	/**
 	 * Get the header/s of the given name.
+	 *
+	 * @internal
 	 */
 	static getHeaders(headers: IncomingHeaders, name: string): string[] {
 		const found = headers[headerize(name)];
@@ -810,17 +804,18 @@ export class IncomingMessage {
 
 	/**
 	 * Verify the existence of the given header.
+	 *
+	 * @internal
 	 */
 	static hasHeader(headers: IncomingHeaders, name: string): boolean {
 		return headers[headerize(name)] ? true : false;
 	}
 
 	/**
-	 * Parse the given header on the given index, caching the result.
-	 */
-	/**
 	 * Parse the given header on the given index, caching the result. Returns
 	 * undefined if the header field is not present or cannot be parsed.
+	 *
+	 * @internal
 	 */
 	static parseHeader<T = unknown>(
 		headers: IncomingHeaders,
@@ -867,11 +862,15 @@ export class IncomingMessage {
 
 	/**
 	 * The message as it arrived on the wire.
+	 *
+	 * @internal
 	 */
 	data: string;
 	/**
 	 * Header fields of the message, indexed by their capitalized name. Each
 	 * entry keeps the raw value and, once read, its parsed form.
+	 *
+	 * @internal
 	 */
 	headers: IncomingHeaders;
 	/**
@@ -919,6 +918,8 @@ export class IncomingMessage {
 	/**
 	 * Body parsed as a session description, `null` until
 	 * {@link IncomingMessage.parseSDP} is called.
+	 *
+	 * @internal
 	 */
 	sdp: SDP | null;
 
@@ -989,6 +990,8 @@ export class IncomingMessage {
 	/**
 	 * Insert a header of the given name and value into the last position of the
 	 * header array.
+	 *
+	 * @internal
 	 */
 	addHeader(name: string, value: string): void {
 		IncomingMessage.addHeader(this.headers, name, value);
@@ -1037,20 +1040,10 @@ export class IncomingMessage {
 	}
 
 	/**
-	 * Alias of {@link IncomingMessage.parseHeader}.
-	 *
-	 * @example
-	 * ```ts
-	 * message.s('via', 3).port;
-	 * ```
-	 */
-	s<T = unknown>(name: string, idx?: number): T | undefined {
-		return this.parseHeader<T>(name, idx);
-	}
-
-	/**
 	 * Replace every header field of the given name by a single one with the
 	 * given value.
+	 *
+	 * @internal
 	 */
 	setHeader(name: string, value: string): void {
 		IncomingMessage.setHeader(this.headers, name, value);
@@ -1061,6 +1054,8 @@ export class IncomingMessage {
 	 * result in {@link IncomingMessage.sdp}.
 	 *
 	 * @param force - Parse again even if the body was already parsed.
+	 *
+	 * @internal
 	 */
 	parseSDP(force?: boolean): SDP {
 		if (!force && this.sdp) {
@@ -1086,6 +1081,8 @@ export class IncomingMessage {
 export class IncomingRequest extends IncomingMessage {
 	/**
 	 * The UA that received the request.
+	 *
+	 * @internal
 	 */
 	ua: UA;
 	/**
@@ -1094,11 +1091,15 @@ export class IncomingRequest extends IncomingMessage {
 	ruri: URI;
 	/**
 	 * Transport the request arrived through, `null` until the UA routes it.
+	 *
+	 * @internal
 	 */
 	transport: Transport | null;
 	/**
 	 * Server transaction the request belongs to, `null` until the UA creates
 	 * it.
+	 *
+	 * @internal
 	 */
 	server_transaction: ServerTransactionLike | null;
 
@@ -1179,7 +1180,7 @@ export class IncomingRequest extends IncomingMessage {
 		let response = `SIP/2.0 ${status_code} ${reason}\r\n`;
 
 		if (
-			this.method === JsSIP_C.INVITE &&
+			this.method === Method.INVITE &&
 			status_code > 100 &&
 			status_code <= 200
 		) {
@@ -1213,23 +1214,29 @@ export class IncomingRequest extends IncomingMessage {
 
 		// Supported.
 		switch (this.method) {
-			case JsSIP_C.INVITE: {
+			case Method.INVITE: {
 				if (this.ua.configuration.session_timers) {
 					supported.push('timer');
 				}
+
 				if (this.ua.contact.pub_gruu || this.ua.contact.temp_gruu) {
 					supported.push('gruu');
 				}
+
 				supported.push('ice', 'replaces');
+
 				break;
 			}
-			case JsSIP_C.UPDATE: {
+
+			case Method.UPDATE: {
 				if (this.ua.configuration.session_timers) {
 					supported.push('timer');
 				}
+
 				if (body) {
 					supported.push('ice');
 				}
+
 				supported.push('replaces');
 			}
 		}
@@ -1237,7 +1244,7 @@ export class IncomingRequest extends IncomingMessage {
 		supported.push('outbound');
 
 		// Allow and Accept.
-		if (this.method === JsSIP_C.OPTIONS) {
+		if (this.method === Method.OPTIONS) {
 			response += `Allow: ${JsSIP_C.ALLOWED_METHODS}\r\n`;
 			response += `Accept: ${JsSIP_C.ACCEPTED_BODY_TYPES}\r\n`;
 		} else if (status_code === 405) {
@@ -1287,6 +1294,8 @@ export class IncomingRequest extends IncomingMessage {
 	 * @remarks
 	 * - Used for requests the UA rejects before creating a transaction for
 	 *   them, such as those that fail the sanity checks.
+	 *
+	 * @internal
 	 */
 	reply_sl(code: number | null = null, reason: string | null = null): void {
 		const vias = this.getHeaders('via');

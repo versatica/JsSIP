@@ -1,11 +1,7 @@
 import { once } from 'events';
 import { setTimeout as delay } from 'timers/promises';
-
-import './include/common';
-import TestSocket from './include/TestSocket';
-import type { Failable } from './include/webrtc';
-import { installWebRTC, sdp } from './include/webrtc';
-import { startUA, stopUA } from './include/ua';
+import { C, UA } from '../JsSIP';
+import type { RTCSession } from '../RTCSession';
 import {
 	body,
 	buildRequest,
@@ -18,9 +14,11 @@ import {
 	status,
 	tag,
 } from './include/sipMessage';
+import TestSocket from './include/TestSocket';
+import { startUA, stopUA } from './include/ua';
+import { type Failable, installWebRTC, sdp } from './include/webrtc';
 
-import type { RTCSession } from '../RTCSession';
-import { C, UA } from '../JsSIP';
+import './include/common';
 
 const LOCAL_URI = 'sip:alice@example.com';
 const LOCAL_CONTACT = 'sip:alice@abcdefabcdef.invalid;transport=ws';
@@ -70,6 +68,7 @@ class PeerSocket extends TestSocket {
 				const statuses = tag(header(request, 'To')) ? [200] : this.toInvite;
 
 				this.receive(...statuses.map(code => this.answer(request, code)));
+
 				break;
 			}
 
@@ -79,6 +78,7 @@ class PeerSocket extends TestSocket {
 				this.receive(this.answer(request, 202));
 				this.notifyRefer(request, '100 Trying', 'active;expires=60');
 				this.notifyRefer(request, '200 OK', 'terminated;reason=noresource');
+
 				break;
 			}
 
@@ -89,6 +89,7 @@ class PeerSocket extends TestSocket {
 			case 'UPDATE':
 			case 'BYE': {
 				this.receive(this.answer(request, 200));
+
 				break;
 			}
 		}
