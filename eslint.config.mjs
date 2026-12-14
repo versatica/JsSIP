@@ -290,8 +290,8 @@ const config = tsEslint.config(
 	{
 		name: 'generated and built files',
 		ignores: [
-			// Generated from src/Grammar.pegjs by the `grammar` task.
-			'src/Grammar.js',
+			// Generated from src/Grammar.peggy by the `grammar` task.
+			'src/GrammarParser.js',
 			'lib/**',
 		],
 	}

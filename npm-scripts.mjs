@@ -23,7 +23,7 @@ const ESLINT_PATHS = [
 
 // Paths for Prettier to check/write. Converted to string for convenience.
 // NOTE: Prettier ignores paths in .gitignore and .prettierignore, the latter
-// holding the generated `src/Grammar.js`.
+// holding the generated `src/GrammarParser.js`.
 const PRETTIER_PATHS = [
 	'.github',
 	'*.md',
@@ -204,27 +204,9 @@ function coverage() {
 function grammar() {
 	logInfo('grammar()');
 
-	const local_pegjs = path.resolve('./node_modules/.bin/pegjs');
-	const Grammar_pegjs = path.resolve('src/Grammar.pegjs');
-	const Grammar_js = path.resolve('src/Grammar.js');
-
-	logInfo('compiling Grammar.pegjs into Grammar.js...');
-
-	executeCmd(`${local_pegjs} ${Grammar_pegjs} ${Grammar_js}`);
-
-	logInfo('grammar compiled');
-
-	// Modify the generated Grammar.js file with custom changes.
-	logInfo('applying custom changes to Grammar.js...');
-
-	const current_grammar = fs.readFileSync('src/Grammar.js').toString();
-	let modified_grammar = current_grammar.replace(
-		/throw new this\.SyntaxError\(([\s\S]*?)\);([\s\S]*?)}([\s\S]*?)return result;/,
-		'new this.SyntaxError($1);\n        return -1;$2}$3return data;'
+	executeCmd(
+		"peggy --allowed-start-rules '*' -o src/GrammarParser.js src/Grammar.peggy"
 	);
-
-	modified_grammar = modified_grammar.replace(/\s+$/gm, '');
-	fs.writeFileSync('src/Grammar.js', modified_grammar);
 
 	logInfo('grammar done');
 }

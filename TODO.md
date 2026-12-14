@@ -95,7 +95,7 @@ insensitive and such a notifier is within its rights.
 
 Fix it in whichever of the two places: lowercase in the grammar action, or
 lowercase before the switch. The grammar is generated from
-`src/Grammar.pegjs`, and the same pattern is worth checking on the other
+`src/Grammar.peggy`, and the same pattern is worth checking on the other
 rules that capture a matched literal.
 
 ### A subscriber can be pushed back to its initial state by the peer

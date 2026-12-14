@@ -27,8 +27,9 @@ $ npm run test
 
 ### Changes in JsSIP Grammar
 
-If you modify `src/Grammar.pegjs` then you need to recompile it:
+If you modify `src/Grammar.peggy` then you need to recompile it into
+`src/GrammarParser.js`:
 
 ```bash
-$ node npm-scripts.js grammar
+$ npm run grammar
 ```

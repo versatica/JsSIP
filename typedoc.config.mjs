@@ -70,7 +70,7 @@ const config = {
 		'TransportConnectingEvent',
 		'TransportConnectedEvent',
 		'TransportDisconnectedEvent',
-		// Declared in the hand written `Grammar.d.ts`, which is excluded above.
+		// Declared in `Grammar.ts`, which is not an entry point.
 		'Grammar',
 		'ViaHeader',
 		'ReplacesHeader',

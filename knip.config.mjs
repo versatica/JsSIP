@@ -38,7 +38,7 @@ const config = {
 		// the command strings it builds, which Knip does not read.
 		'cpx',
 		'open-cli',
-		'pegjs',
+		'peggy',
 	],
 	typescript: {
 		config: ['tsconfig.json', 'tsconfig.build.json'],

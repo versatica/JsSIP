@@ -2,7 +2,17 @@
   var URI = require('./URI').URI;
   var NameAddrHeader = require('./NameAddrHeader').NameAddrHeader;
 
+  // The parser reports what it read through `data` rather than through the
+  // value of the start rule, so `parse()` hands it back on the options
+  // object it was given. Actions replacing it whole go through `setData()`,
+  // so that the two stay the same object.
   var data = {};
+
+  options.data = data;
+
+  function setData(value) {
+    data = options.data = value;
+  }
 }
 
 
@@ -38,7 +48,7 @@ SWS = LWS?
 HCOLON  = ( SP / HTAB )* ":" SWS {return ':'; }
 
 TEXT_UTF8_TRIM  = TEXT_UTF8char+ ( LWS* TEXT_UTF8char)* {
-                    return input.substring(pos, offset); }
+                    return text(); }
 
 TEXT_UTF8char   = [\x21-\x7E] / UTF8_NONASCII
 
@@ -50,11 +60,11 @@ LHEX            = DIGIT / [\x61-\x66]
 
 token           = (alphanum / "-" / "." / "!" / "%" / "*"
                   / "_" / "+" / "`" / "'" / "~" )+ {
-                  return input.substring(pos, offset); }
+                  return text(); }
 
 token_nodot     = ( alphanum / "-"  / "!" / "%" / "*"
                   / "_" / "+" / "`" / "'" / "~" )+ {
-                  return input.substring(pos, offset); }
+                  return text(); }
 
 separators      = "(" / ")" / "<" / ">" / "@" / "," / ";" / ":" / "\\"
                   / DQUOTE / "/" / "[" / "]" / "?" / "=" / "{" / "}"
@@ -66,7 +76,7 @@ word            = (alphanum / "-" / "." / "!" / "%" / "*" /
                   ":" / "\\" / DQUOTE /
                   "/" / "[" / "]" / "?" /
                   "{" / "}" )+ {
-                  return input.substring(pos, offset); }
+                  return text(); }
 
 STAR        = SWS "*" SWS   {return "*"; }
 SLASH       = SWS "/" SWS   {return "/"; }
@@ -86,11 +96,10 @@ comment     = LPAREN (ctext / quoted_pair / comment)* RPAREN
 ctext       = [\x21-\x27] / [\x2A-\x5B] / [\x5D-\x7E] / UTF8_NONASCII / LWS
 
 quoted_string = SWS DQUOTE ( qdtext / quoted_pair )* DQUOTE {
-                  return input.substring(pos, offset); }
+                  return text(); }
 
 quoted_string_clean = SWS DQUOTE ( qdtext / quoted_pair )* DQUOTE {
-                  var trimmed = input
-                      .substring(pos, offset)
+                  var trimmed = text()
                       .trim();
 
                   return trimmed
@@ -115,7 +124,7 @@ SIP_URI_noparams  = uri_scheme ":"  userinfo ? hostport {
                         delete data.host_type;
                         delete data.port;
                       } catch(e) {
-                        data = -1;
+                        setData(-1);
                       }}
 
 SIP_URI         = uri_scheme ":"  userinfo ? hostport uri_parameters headers ? {
@@ -129,9 +138,9 @@ SIP_URI         = uri_scheme ":"  userinfo ? hostport uri_parameters headers ? {
                         delete data.port;
                         delete data.uri_params;
 
-                        if (startRule === 'SIP_URI') { data = data.uri;}
+                        if (options.startRule === 'SIP_URI') { setData(data.uri);}
                       } catch(e) {
-                        data = -1;
+                        setData(-1);
                       }}
 
 uri_scheme      = uri_scheme_sips / uri_scheme_sip
@@ -143,19 +152,19 @@ uri_scheme_sip = scheme: "sip"i {
                     data.scheme = scheme.toLowerCase(); }
 
 userinfo        = user (":" password)? "@" {
-                    data.user = decodeURIComponent(input.substring(pos-1, offset));}
+                    data.user = decodeURIComponent(text().slice(0, -1));}
 
 user            = ( unreserved / escaped / user_unreserved )+
 
 user_unreserved = "&" / "=" / "+" / "$" / "," / ";" / "?" / "/"
 
 password        = ( unreserved / escaped / "&" / "=" / "+" / "$" / "," )* {
-                    data.password = input.substring(pos, offset); }
+                    data.password = text(); }
 
 hostport        = host ( ":" port )?
 
 host            = ( hostname / IPv4address / IPv6reference ) {
-                    data.host = input.substring(pos, offset).toLowerCase();
+                    data.host = text().toLowerCase();
                     return data.host; }
 
 // 'hostname' grammar is relaxed from RFC 3261:
@@ -163,7 +172,7 @@ host            = ( hostname / IPv4address / IPv6reference ) {
 
 hostname        = ( domainlabel "." )* toplabel  "." ? {
                   data.host_type = 'domain';
-                  return input.substring(pos, offset); }
+                  return text(); }
 
 domainlabel     = alphanum ( alphanum / "-" / "_" )*
 
@@ -171,7 +180,7 @@ toplabel        = ALPHA ( alphanum / "-" / "_" )*
 
 IPv6reference   = "[" IPv6address "]" {
                     data.host_type = 'IPv6';
-                    return input.substring(pos, offset); }
+                    return text(); }
 
 IPv6address     = ( h16 ":" h16 ":" h16 ":" h16 ":" h16 ":" h16 ":" ls32
                   / "::" h16 ":" h16 ":" h16 ":" h16 ":" h16 ":" ls32
@@ -190,7 +199,7 @@ IPv6address     = ( h16 ":" h16 ":" h16 ":" h16 ":" h16 ":" h16 ":" ls32
                   / h16 (":" h16)? (":" h16)? (":" h16)? (":" h16)? (":" h16)? (":" h16)? "::"
                   ) {
                   data.host_type = 'IPv6';
-                  return input.substring(pos, offset); }
+                  return text(); }
 
 
 h16             = HEXDIG HEXDIG? HEXDIG? HEXDIG?
@@ -200,7 +209,7 @@ ls32            = ( h16 ":" h16 ) / IPv4address
 
 IPv4address     = dec_octet "." dec_octet "." dec_octet "." dec_octet {
                     data.host_type = 'IPv4';
-                    return input.substring(pos, offset); }
+                    return text(); }
 
 dec_octet       = "25" [\x30-\x35]          // 250-255
                 / "2" [\x30-\x34] DIGIT     // 200-249
@@ -251,13 +260,9 @@ lr_param          = "lr"i ('=' token)? {
 
 other_param       = param: pname value: ( "=" pvalue )? {
                       if(!data.uri_params) data.uri_params = {};
-                      if (typeof value === 'undefined'){
-                        value = undefined;
-                      }
-                      else {
-                        value = value[1];
-                      }
-                      data.uri_params[param.toLowerCase()] = value;}
+                      // A parameter with no value matches the optional as null.
+                      data.uri_params[param.toLowerCase()] =
+                        value === null ? undefined : value[1];}
 
 pname             = pname: paramchar + {return pname.join(''); }
 
@@ -325,7 +330,7 @@ pchar             = unreserved / escaped /
                     ":" / "@" / "&" / "=" / "+" / "$" / ","
 
 scheme            = ( ALPHA ( ALPHA / DIGIT / "+" / "-" / "." )* ){
-                    data.scheme= input.substring(pos, offset); }
+                    data.scheme= text(); }
 
 authority         = srvr / reg_name
 
@@ -337,7 +342,7 @@ reg_name          = ( unreserved / escaped / "$" / ","
 query             = uric *
 
 SIP_Version       = "SIP"i "/" DIGIT + "." DIGIT + {
-                    data.sip_version = input.substring(pos, offset); }
+                    data.sip_version = text(); }
 
 // SIP METHODS
 
@@ -361,7 +366,7 @@ REFERm            = "\x52\x45\x46\x45\x52" // REFER in caps
 
 Method            = ( INVITEm / ACKm / OPTIONSm / BYEm / CANCELm / REGISTERm
                     / SUBSCRIBEm / NOTIFYm / REFERm / extension_method ){
-                    data.method = input.substring(pos, offset);
+                    data.method = text();
                     return data.method; }
 
 extension_method  = token
@@ -378,7 +383,7 @@ extension_code  = DIGIT DIGIT DIGIT
 
 Reason_Phrase   = (reserved / unreserved / escaped
                   / UTF8_NONASCII / UTF8_CONT / SP / HTAB)* {
-                  data.reason_phrase = input.substring(pos, offset); }
+                  data.reason_phrase = text(); }
 
 
 //=======================
@@ -393,7 +398,7 @@ Allow_Events = event_type (COMMA event_type)*
 // CALL-ID
 
 Call_ID  =  word ( "@" word )? {
-              data = input.substring(pos, offset); }
+              setData(text()); }
 
 // CONTACT
 
@@ -402,14 +407,14 @@ Contact             = ( STAR / (contact_param (COMMA contact_param)*) ) {
                         length = data.multi_header.length;
                         for (idx = 0; idx < length; idx++) {
                           if (data.multi_header[idx].parsed === null) {
-                            data = null;
+                            setData(null);
                             break;
                           }
                         }
                         if (data !== null) {
-                          data = data.multi_header;
+                          setData(data.multi_header);
                         } else {
-                          data = -1;
+                          setData(-1);
                         }}
 
 contact_param       = (addr_spec / name_addr) (SEMI contact_params)* {
@@ -423,8 +428,8 @@ contact_param       = (addr_spec / name_addr) (SEMI contact_params)* {
                         } catch(e) {
                           header = null;
                         }
-                        data.multi_header.push( { 'possition': pos,
-                                                  'offset': offset,
+                        data.multi_header.push( { 'possition': location().end.offset,
+                                                  'offset': location().start.offset,
                                                   'parsed': header
                                                 });}
 
@@ -459,17 +464,13 @@ delta_seconds       = delta_seconds: DIGIT+ {
                         return parseInt(delta_seconds.join('')); }
 
 qvalue              = "0" ( "." DIGIT? DIGIT? DIGIT? )? {
-                        return parseFloat(input.substring(pos, offset)); }
+                        return parseFloat(text()); }
 
 generic_param       = param: token  value: ( EQUAL gen_value )? {
                         if(!data.params) data.params = {};
-                        if (typeof value === 'undefined'){
-                          value = undefined;
-                        }
-                        else {
-                          value = value[1];
-                        }
-                        data.params[param.toLowerCase()] = value;}
+                        // A parameter with no value matches the optional as null.
+                        data.params[param.toLowerCase()] =
+                          value === null ? undefined : value[1];}
 
 gen_value           = token / host / quoted_string
 
@@ -499,12 +500,12 @@ content_coding      = token
 // CONTENT-LENGTH
 
 Content_Length      = length: (DIGIT +) {
-                        data = parseInt(length.join('')); }
+                        setData(parseInt(length.join(''))); }
 
 // CONTENT-TYPE
 
 Content_Type        = media_type {
-                        data = input.substring(pos, offset); }
+                        setData(text()); }
 
 media_type          = m_type SLASH m_subtype (SEMI m_parameter)*
 
@@ -544,7 +545,7 @@ CSeq_method   = Method
 
 // EXPIRES
 
-Expires     = expires: delta_seconds {data = expires; }
+Expires     = expires: delta_seconds {setData(expires); }
 
 
 Event             = event_type: event_type ( SEMI event_param )* {
@@ -563,10 +564,10 @@ event_param       = generic_param
 From        = ( addr_spec / name_addr ) ( SEMI from_param )* {
                 var tag = data.tag;
                 try {
-                  data = new NameAddrHeader(data.uri, data.display_name, data.params);
+                  setData(new NameAddrHeader(data.uri, data.display_name, data.params));
                   if (tag) {data.setParam('tag',tag)}
                 } catch(e) {
-                  data = -1;
+                  setData(-1);
                 }}
 
 from_param  = tag_param / generic_param
@@ -577,20 +578,20 @@ tag_param   = "tag"i EQUAL tag: token {data.tag = tag; }
 // MAX-FORWARDS
 
 Max_Forwards  = forwards: DIGIT+ {
-                  data = parseInt(forwards.join('')); }
+                  setData(parseInt(forwards.join(''))); }
 
 
 // MIN-EXPIRES
 
-Min_Expires  = min_expires: delta_seconds {data = min_expires; }
+Min_Expires  = min_expires: delta_seconds {setData(min_expires); }
 
 // Name_Addr
 
 Name_Addr_Header =  ( display_name )* LAQUOT SIP_URI RAQUOT ( SEMI generic_param )* {
                       try {
-                        data = new NameAddrHeader(data.uri, data.display_name, data.params);
+                        setData(new NameAddrHeader(data.uri, data.display_name, data.params));
                       } catch(e) {
-                        data = -1;
+                        setData(-1);
                       }}
 
 // PROXY-AUTHENTICATE
@@ -652,14 +653,14 @@ Record_Route  = rec_route (COMMA rec_route)* {
                   length = data.multi_header.length;
                   for (idx = 0; idx < length; idx++) {
                     if (data.multi_header[idx].parsed === null) {
-                      data = null;
+                      setData(null);
                       break;
                     }
                   }
                   if (data !== null) {
-                    data = data.multi_header;
+                    setData(data.multi_header);
                   } else {
-                    data = -1;
+                    setData(-1);
                   }}
 
 rec_route     = name_addr ( SEMI rr_param )* {
@@ -673,8 +674,8 @@ rec_route     = name_addr ( SEMI rr_param )* {
                   } catch(e) {
                     header = null;
                   }
-                  data.multi_header.push( { 'possition': pos,
-                                            'offset': offset,
+                  data.multi_header.push( { 'possition': location().end.offset,
+                                            'offset': location().start.offset,
                                             'parsed': header
                                           });}
 
@@ -729,15 +730,17 @@ Subscription_State   = substate_value ( SEMI subexp_params )*
 
 substate_value       = ( "active"i / "pending"i / "terminated"i
                        / extension_substate ) {
-                        data.state = input.substring(pos, offset); }
+                        data.state = text(); }
 
 extension_substate   = token
 
-subexp_params        = ("reason"i EQUAL reason: event_reason_value) {
+// NOTE: The labels are outside the parentheses they used to be in, since an
+// action only sees the labels of its own sequence.
+subexp_params        = "reason"i EQUAL reason: event_reason_value {
                         if (typeof reason !== 'undefined') data.reason = reason; }
-                       / ("expires"i EQUAL expires: delta_seconds) {
+                       / "expires"i EQUAL expires: delta_seconds {
                         if (typeof expires !== 'undefined') data.expires = expires; }
-                       / ("retry_after"i EQUAL retry_after: delta_seconds) {
+                       / "retry_after"i EQUAL retry_after: delta_seconds {
                         if (typeof retry_after !== 'undefined') data.retry_after = retry_after; }
                        / generic_param
 
@@ -768,10 +771,10 @@ Supported  = ( option_tag (COMMA option_tag)* )?
 To         = ( addr_spec / name_addr ) ( SEMI to_param )* {
               var tag = data.tag;
               try {
-                data = new NameAddrHeader(data.uri, data.display_name, data.params);
+                setData(new NameAddrHeader(data.uri, data.display_name, data.params));
                 if (tag) {data.setParam('tag',tag)}
               } catch(e) {
-                data = -1;
+                setData(-1);
               }}
 
 to_param   = tag_param / generic_param
@@ -816,7 +819,7 @@ transport         = via_transport: ("UDP"i / "TCP"i / "TLS"i / "SCTP"i / other_t
 sent_by           = via_host ( COLON via_port )?
 
 via_host          = ( IPv4address / IPv6reference / hostname ) {
-                      data.host = input.substring(pos, offset); }
+                      data.host = text(); }
 
 via_port          = via_sent_by_port: (DIGIT ? DIGIT ? DIGIT ? DIGIT ? DIGIT ?) {
                       data.port = parseInt(via_sent_by_port.join('')); }
@@ -858,7 +861,7 @@ message_body      = OCTET*
 
 uuid_URI      = "uuid:" uuid
 uuid          = uuid: hex8 "-" hex4 "-" hex4 "-" hex4 "-" hex12 {
-                  data = input.substring(pos+5, offset); }
+                  setData(text()); }
 hex4          = HEXDIG HEXDIG HEXDIG HEXDIG
 hex8          = hex4 hex4
 hex12         = hex4 hex4 hex4
@@ -868,16 +871,16 @@ hex12         = hex4 hex4 hex4
 
 Refer_To        = ( addr_spec / name_addr ) ( SEMI generic_param )* {
                 try {
-                  data = new NameAddrHeader(data.uri, data.display_name, data.params);
+                  setData(new NameAddrHeader(data.uri, data.display_name, data.params));
                 } catch(e) {
-                  data = -1;
+                  setData(-1);
                 }}
 
 // Replaces
 Replaces        = call_id: call_id (SEMI replaces_param)*
 
 call_id          =  word ( "@" word )? {
-                  data.call_id = input.substring(pos, offset); }
+                  data.call_id = text(); }
 
 replaces_param  = to_tag / from_tag / early_flag / generic_param
 

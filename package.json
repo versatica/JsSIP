@@ -37,6 +37,7 @@
 	],
 	"scripts": {
 		"prepare": "node npm-scripts.mjs prepare",
+		"grammar": "node npm-scripts.mjs grammar",
 		"lint": "node npm-scripts.mjs lint",
 		"lint:fix": "node npm-scripts.mjs lint:fix",
 		"format": "node npm-scripts.mjs format",
@@ -77,7 +78,7 @@
 		"jest": "^30.2.0",
 		"knip": "^6.56.0",
 		"open-cli": "^9.0.0",
-		"pegjs": "^0.7.0",
+		"peggy": "^5.1.1",
 		"prettier": "^3.8.1",
 		"ts-jest": "^29.4.6",
 		"typedoc": "^0.28.16",

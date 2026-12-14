@@ -1,5 +1,6 @@
-import { NameAddrHeader } from './NameAddrHeader';
-import { URI } from './URI';
+import * as parser from './GrammarParser';
+import type { NameAddrHeader } from './NameAddrHeader';
+import type { URI } from './URI';
 
 /**
  * The result of `parse()`, whose shape depends on the start rule used.
@@ -114,7 +115,31 @@ export type RequestLine = {
  */
 export type RequestResponse = StatusLine | RequestLine;
 
-export function parse(input: string, startRule?: string): Grammar;
+/**
+ * Parse the given text with the given rule of `Grammar.peggy`, the first one
+ * of the grammar when none is given.
+ *
+ * @remarks
+ * - The grammar reports what it read through its `data` object rather than
+ *   through the value of the start rule, and that is what this returns.
+ *
+ * @returns What the rule collected, or -1 if the text does not match it.
+ */
+export function parse(input: string, startRule?: string): Grammar {
+	const options: parser.ParseOptions = { startRule };
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function toSource(): any;
+	try {
+		parser.parse(input, options);
+	} catch (error) {
+		// NOTE: Only a text that does not match is reported as -1. Anything
+		// else, such as a start rule that does not exist, is a programming
+		// error and is left to reach the caller.
+		if (error instanceof parser.SyntaxError) {
+			return -1;
+		}
+
+		throw error;
+	}
+
+	return options.data;
+}
