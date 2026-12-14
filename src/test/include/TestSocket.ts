@@ -15,10 +15,11 @@ export default abstract class TestSocket implements Socket {
 	url = 'ws://localhost:12345';
 	via_transport = 'WS';
 	sip_uri = 'sip:localhost:12345;transport=ws';
-
 	// Every message the UA has written, in order.
 	readonly sent: string[] = [];
-
+	// Whatever the UA threw while processing a message. In a real host these
+	// escape the socket's data handler and go uncaught.
+	readonly thrown: unknown[] = [];
 	// Delivery instant of the last message handed to the UA. Kept monotonic so
 	// that messages reach the UA in the order they were given.
 	private tick = 0;
@@ -61,7 +62,13 @@ export default abstract class TestSocket implements Socket {
 	 */
 	receive(...messages: string[]): void {
 		for (const message of messages) {
-			setTimeout(() => this.ondata(message), ++this.tick);
+			setTimeout(() => {
+				try {
+					this.ondata(message);
+				} catch (error) {
+					this.thrown.push(error);
+				}
+			}, ++this.tick);
 		}
 	}
 

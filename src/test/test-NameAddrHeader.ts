@@ -1,6 +1,6 @@
-import './include/common';
-
 import { NameAddrHeader, URI } from '../JsSIP';
+
+import './include/common';
 
 describe('NameAddrHeader', () => {
 	test('new NameAddrHeader', () => {

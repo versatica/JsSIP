@@ -1,7 +1,7 @@
 // Reading and writing SIP messages in their on-the-wire form, so that suites
 // playing a remote peer don't have to assemble them by hand.
 //
-// The library's own `SIPMessage` covers the parsed form; these helpers work on
+// Our own `SIPMessage` covers the parsed form; these helpers work on
 // the text a socket carries.
 
 import { REASON_PHRASE } from '../../Constants';
@@ -116,8 +116,10 @@ export type RequestOptions = Common & {
 };
 
 /**
- * A response to the given request, copying the header fields a UAS must echo
- * (RFC 3261, Section 8.2.6.2).
+ * A response to the given request, copying the header fields a UAS must echo.
+ *
+ * @see
+ * - [RFC 3261 section 8.2.6.2](https://datatracker.ietf.org/doc/html/rfc3261#section-8.2.6.2)
  */
 export function buildResponse(
 	request: string,

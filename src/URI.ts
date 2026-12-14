@@ -1,6 +1,30 @@
+/**
+ * The SIP URI, and the types its parameters and headers are held in.
+ *
+ * @module URI
+ */
+
 import { SIP } from './Constants';
-import { escapeUser, headerize } from './Utils';
 import * as Grammar from './Grammar';
+import { escapeUser, headerize } from './Utils';
+
+/**
+ * Scheme of a SIP URI. `sip` and `sips` are the ones SIP defines, but the
+ * grammar accepts any other.
+ */
+export type URIScheme = 'sip' | string;
+
+/**
+ * URI parameters, indexed by their lowercased name. A parameter with no
+ * value, such as the `lr` of a loose route, is held as `null`.
+ */
+export type Parameters = Record<string, string | null>;
+
+/**
+ * URI headers, indexed by their capitalized name. A header may appear
+ * several times, hence the array.
+ */
+export type Headers = Record<string, string[]>;
 
 /**
  * Represents a SIP URI and provides a set of attributes and methods to
@@ -20,7 +44,7 @@ import * as Grammar from './Grammar';
  * uri.toAor(); // 'sip:alice@example.com'
  * ```
  */
-class URI {
+export class URI {
 	/**
 	 * Parse the given string into a {@link URI}.
 	 *
@@ -45,8 +69,8 @@ class URI {
 	#user?: string;
 	#host: string;
 	#port?: number | null;
-	#parameters: URI.Parameters;
-	#headers: URI.Headers;
+	#parameters: Parameters;
+	#headers: Headers;
 
 	/**
 	 * @param scheme - URI scheme, `sip` when not given.
@@ -60,12 +84,12 @@ class URI {
 	 * - `TypeError` if `host` is not given.
 	 */
 	constructor(
-		scheme: URI.URIScheme | undefined,
+		scheme: URIScheme | undefined,
 		user: string | undefined,
 		host: string,
 		port?: number | null,
-		parameters: URI.Parameters = {},
-		headers: URI.Headers = {}
+		parameters: Parameters = {},
+		headers: Headers = {}
 	) {
 		// Checks.
 		if (!host) {
@@ -218,6 +242,7 @@ class URI {
 	 */
 	deleteParam(parameter: string): string | null | undefined {
 		parameter = parameter.toLowerCase();
+
 		if (Object.prototype.hasOwnProperty.call(this.#parameters, parameter)) {
 			const value = this.#parameters[parameter];
 
@@ -285,6 +310,7 @@ class URI {
 	 */
 	deleteHeader(header: string): string[] | undefined {
 		header = headerize(header);
+
 		if (Object.prototype.hasOwnProperty.call(this.#headers, header)) {
 			const value = this.#headers[header];
 
@@ -313,8 +339,8 @@ class URI {
 			this.#user,
 			this.#host,
 			this.#port,
-			JSON.parse(JSON.stringify(this.#parameters)) as URI.Parameters,
-			JSON.parse(JSON.stringify(this.#headers)) as URI.Headers
+			JSON.parse(JSON.stringify(this.#parameters)) as Parameters,
+			JSON.parse(JSON.stringify(this.#headers)) as Headers
 		);
 	}
 
@@ -335,7 +361,9 @@ class URI {
 		if (this.#user) {
 			uri += `${escapeUser(this.#user)}@`;
 		}
+
 		uri += this.#host;
+
 		if (this.#port || this.#port === 0) {
 			uri += `:${this.#port}`;
 		}
@@ -384,7 +412,9 @@ class URI {
 		if (this.#user) {
 			aor += `${escapeUser(this.#user)}@`;
 		}
+
 		aor += this.#host;
+
 		if (show_port && (this.#port || this.#port === 0)) {
 			aor += `:${this.#port}`;
 		}
@@ -392,28 +422,3 @@ class URI {
 		return aor;
 	}
 }
-
-// NOTE: `URI` is exported with `export =` because the pegjs generated
-// `Grammar.js` does `var URI = require('./URI')` and then `new URI(...)`.
-// The types below are merged into the `URI` namespace so that they remain
-// reachable.
-// eslint-disable-next-line @typescript-eslint/no-namespace
-declare namespace URI {
-	/**
-	 * Scheme of a SIP URI. `sip` and `sips` are the ones SIP defines, but the
-	 * grammar accepts any other.
-	 */
-	type URIScheme = 'sip' | string;
-	/**
-	 * URI parameters, indexed by their lowercased name. A parameter with no
-	 * value, such as the `lr` of a loose route, is held as `null`.
-	 */
-	type Parameters = Record<string, string | null>;
-	/**
-	 * URI headers, indexed by their capitalized name. A header may appear
-	 * several times, hence the array.
-	 */
-	type Headers = Record<string, string[]>;
-}
-
-export = URI;

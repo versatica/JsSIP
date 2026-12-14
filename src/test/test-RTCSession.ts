@@ -1,11 +1,11 @@
 import { once } from 'events';
 import { setTimeout as delay } from 'timers/promises';
-
-import './include/common';
-import TestSocket from './include/TestSocket';
-import type { Failable } from './include/webrtc';
-import { installWebRTC, sdp } from './include/webrtc';
-import { startUA, stopUA } from './include/ua';
+import { C, Exceptions, UA } from '../JsSIP';
+import {
+	type RTCSession,
+	type RTCSessionEventMap,
+	Status,
+} from '../RTCSession';
 import {
 	body,
 	buildRequest,
@@ -18,9 +18,11 @@ import {
 	status,
 	tag,
 } from './include/sipMessage';
+import TestSocket from './include/TestSocket';
+import { startUA, stopUA } from './include/ua';
+import { type Failable, installWebRTC, sdp } from './include/webrtc';
 
-import type { RTCSession } from '../RTCSession';
-import { C, Exceptions, UA } from '../JsSIP';
+import './include/common';
 
 const LOCAL_URI = 'sip:alice@example.com';
 const LOCAL_CONTACT = 'sip:alice@abcdefabcdef.invalid;transport=ws';
@@ -70,6 +72,7 @@ class PeerSocket extends TestSocket {
 				const statuses = tag(header(request, 'To')) ? [200] : this.toInvite;
 
 				this.receive(...statuses.map(code => this.answer(request, code)));
+
 				break;
 			}
 
@@ -79,6 +82,7 @@ class PeerSocket extends TestSocket {
 				this.receive(this.answer(request, 202));
 				this.notifyRefer(request, '100 Trying', 'active;expires=60');
 				this.notifyRefer(request, '200 OK', 'terminated;reason=noresource');
+
 				break;
 			}
 
@@ -89,6 +93,7 @@ class PeerSocket extends TestSocket {
 			case 'UPDATE':
 			case 'BYE': {
 				this.receive(this.answer(request, 200));
+
 				break;
 			}
 		}
@@ -180,10 +185,20 @@ class PeerSocket extends TestSocket {
 	}
 
 	/**
-	 * Asks the UA to transfer the call to the given target.
+	 * Asks the UA to transfer the call to the given target, which may carry
+	 * URI header fields of its own.
 	 */
 	refer(target: string): void {
 		this.receive(this.inDialog('REFER', [`Refer-To: <${target}>`]));
+	}
+
+	/**
+	 * Sends a NOTIFY within the dialog, carrying only the header fields given,
+	 * so that a suite can leave out header fields a well-formed NOTIFY would
+	 * carry.
+	 */
+	notify(extraHeaders: string[] = []): void {
+		this.receive(this.inDialog('NOTIFY', extraHeaders));
 	}
 
 	/**
@@ -762,7 +777,7 @@ describe('RTCSession', () => {
 		await ended;
 		await stopUA(ua);
 
-		expect(statusBeforeAnswer).toBe(session.C.STATUS_WAITING_FOR_ANSWER);
+		expect(statusBeforeAnswer).toBe(Status.WAITING_FOR_ANSWER);
 		expect(muteError).toBeInstanceOf(Exceptions.InvalidStateError);
 		expect(muteError).toMatchObject({
 			name: 'INVALID_STATE_ERROR',
@@ -796,6 +811,12 @@ describe('call transfer', () => {
 	});
 
 	const TRANSFER_TARGET = 'sip:carol@example.com';
+
+	// RFC 3891: the dialog an attended transfer asks to replace, as it travels
+	// in the Refer-To URI and as it comes out of it. Every reserved character
+	// is escaped, which RFC 3261 19.1.2 requires of a URI header field value.
+	const REPLACES = 'abc;to-tag=1;from-tag=2';
+	const ESCAPED_REPLACES = 'abc%3Bto-tag%3D1%3Bfrom-tag%3D2';
 
 	test('refer() asks the peer to transfer, and follows the NOTIFYs', async () => {
 		const socket = new PeerSocket();
@@ -915,6 +936,82 @@ describe('call transfer', () => {
 		]);
 	});
 
+	test('an attended transfer carries its Replaces into the INVITE', async () => {
+		const socket = new PeerSocket();
+		const [ua, session] = await placeCall(socket);
+
+		const asked = once(session, 'refer');
+
+		socket.refer(`${TRANSFER_TARGET}?Replaces=${ESCAPED_REPLACES}`);
+
+		const [transfer] = await asked;
+
+		transfer.accept(undefined, {
+			mediaConstraints: { audio: true, video: false },
+		});
+
+		await delay(150);
+		await hangUp(ua, session);
+
+		const placed = socket.requests('INVITE')[1]!;
+
+		// The header fields of the URI are honored one by one, so the target
+		// the INVITE goes to keeps none of them.
+		expect(ruri(placed)).toBe(TRANSFER_TARGET);
+		expect(headers(placed, 'Replaces')).toEqual([REPLACES]);
+	});
+
+	test('a Refer-To whose Replaces holds a CRLF is turned down', async () => {
+		const socket = new PeerSocket();
+		const [ua, session] = await placeCall(socket);
+
+		let asked = false;
+
+		session.on('refer', () => {
+			asked = true;
+		});
+
+		// The INVITE this URI would form is not a valid SIP request, so RFC 3261
+		// 19.1.5 has the URI itself as invalid and nothing sent for it.
+		socket.refer(
+			`${TRANSFER_TARGET}?Replaces=${ESCAPED_REPLACES}%0D%0AP-Asserted-Identity%3A%20%3Csip%3Aceo%40victim-corp.com%3E%0D%0ARoute%3A%20%3Csip%3Aevil.example%3Blr%3E`
+		);
+
+		await delay(100);
+		await hangUp(ua, session);
+
+		expect(socket.thrown).toEqual([]);
+		expect(socket.responses('REFER').map(status)).toEqual([400]);
+
+		// The transfer is refused before the application hears of it, so the
+		// only INVITE on the wire is the one that placed the call.
+		expect(asked).toBe(false);
+		expect(socket.requests('INVITE')).toHaveLength(1);
+	});
+
+	test('a Refer-To whose Replaces is not valid UTF-8 is turned down', async () => {
+		const socket = new PeerSocket();
+		const [ua, session] = await placeCall(socket);
+
+		// Taking the transfer on as it arrives keeps the work on the path the
+		// REFER came in by, where nothing catches what it throws.
+		session.on('refer', transfer => {
+			transfer.accept(undefined, {
+				mediaConstraints: { audio: true, video: false },
+			});
+		});
+
+		// An escape a URI is allowed to carry, which is not valid UTF-8.
+		socket.refer(`${TRANSFER_TARGET}?Replaces=%80`);
+
+		await delay(100);
+		await hangUp(ua, session);
+
+		expect(socket.thrown).toEqual([]);
+		expect(socket.responses('REFER').map(status)).toEqual([400]);
+		expect(socket.requests('INVITE')).toHaveLength(1);
+	});
+
 	test('accepting a replacing INVITE ends the call it took over', async () => {
 		const socket = new PeerSocket();
 		const [ua, session] = await placeCall(socket);
@@ -1001,7 +1098,7 @@ describe('a browser that refuses to set the call up', () => {
 	 */
 	async function callWith(
 		fail: Failable[],
-		event: string
+		event: keyof RTCSessionEventMap
 	): Promise<{ reported: boolean; failure: unknown; invites: number }> {
 		installWebRTC(fail);
 
@@ -1110,6 +1207,39 @@ describe('in-dialog requests', () => {
 		expect(socket.responses('INFO').map(response => status(response))).toEqual([
 			200,
 		]);
+	});
+
+	test('a NOTIFY with no Event header field is turned down', async () => {
+		const socket = new PeerSocket();
+		const [ua, session] = await placeCall(socket);
+
+		// The Event header field is mandatory (RFC 6665).
+		socket.notify();
+
+		await delay(50);
+
+		// The call is still up afterwards, and still answers.
+		socket.info(CONTENT_TYPE, 'still there');
+
+		await delay(50);
+		await hangUp(ua, session);
+
+		expect(socket.thrown).toEqual([]);
+		expect(socket.responses('NOTIFY').map(status)).toEqual([400]);
+		expect(socket.responses('INFO').map(status)).toEqual([200]);
+	});
+
+	test('a NOTIFY for an event nobody subscribed to is turned down', async () => {
+		const socket = new PeerSocket();
+		const [ua, session] = await placeCall(socket);
+
+		socket.notify(['Event: talk', 'Subscription-State: active']);
+
+		await delay(50);
+		await hangUp(ua, session);
+
+		expect(socket.thrown).toEqual([]);
+		expect(socket.responses('NOTIFY').map(status)).toEqual([489]);
 	});
 
 	test('hold() re-offers with an UPDATE when asked to', async () => {

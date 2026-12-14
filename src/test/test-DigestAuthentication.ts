@@ -1,5 +1,6 @@
-import './include/common';
 import { DigestAuthentication } from '../DigestAuthentication';
+
+import './include/common';
 
 // Results of this tests originally obtained from RFC 2617 and:
 // 'https://pernau.at/kd/sipdigest.php'

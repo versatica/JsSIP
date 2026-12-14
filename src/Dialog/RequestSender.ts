@@ -1,13 +1,14 @@
-import type { UA } from '../UA';
-import * as JsSIP_C from '../Constants';
+import { Method } from '../Constants';
 import type { Dialog } from '../Dialog';
 import { RequestSender } from '../RequestSender';
 import type { IncomingResponse, OutgoingRequest } from '../SIPMessage';
 import * as Transactions from '../Transactions';
+import type { UA } from '../UA';
+import { noop } from '../Utils';
 
 /**
  * The callbacks a dialog request sender reports to the applicant. Every one of
- * them is optional; the ones left out fall back to `DEFAULT_EVENT_HANDLERS`.
+ * them is optional; the ones left out do nothing.
  */
 export interface DialogRequestSenderEventHandlers {
 	onRequestTimeout(): void;
@@ -18,22 +19,11 @@ export interface DialogRequestSenderEventHandlers {
 	onDialogError(response: IncomingResponse): void;
 }
 
-// Default event handlers.
-const DEFAULT_EVENT_HANDLERS: DialogRequestSenderEventHandlers = {
-	onRequestTimeout: () => {},
-	onTransportError: () => {},
-	onSuccessResponse: () => {},
-	onErrorResponse: () => {},
-	onAuthenticated: () => {},
-	onDialogError: () => {},
-};
-
 export class DialogRequestSender {
 	#dialog: Dialog;
 	#ua: UA;
 	#request: OutgoingRequest;
 	#eventHandlers: DialogRequestSenderEventHandlers;
-
 	/**
 	 * RFC3261 14.1 Modifying an Existing Session. UAC Behavior.
 	 */
@@ -48,23 +38,14 @@ export class DialogRequestSender {
 		this.#ua = dialog.ua;
 		this.#request = request;
 
-		this.#eventHandlers = Object.assign(eventHandlers, {
-			onRequestTimeout:
-				eventHandlers.onRequestTimeout ||
-				DEFAULT_EVENT_HANDLERS.onRequestTimeout,
-			onTransportError:
-				eventHandlers.onTransportError ||
-				DEFAULT_EVENT_HANDLERS.onTransportError,
-			onSuccessResponse:
-				eventHandlers.onSuccessResponse ||
-				DEFAULT_EVENT_HANDLERS.onSuccessResponse,
-			onErrorResponse:
-				eventHandlers.onErrorResponse || DEFAULT_EVENT_HANDLERS.onErrorResponse,
-			onAuthenticated:
-				eventHandlers.onAuthenticated || DEFAULT_EVENT_HANDLERS.onAuthenticated,
-			onDialogError:
-				eventHandlers.onDialogError || DEFAULT_EVENT_HANDLERS.onDialogError,
-		});
+		this.#eventHandlers = {
+			onRequestTimeout: eventHandlers.onRequestTimeout ?? noop,
+			onTransportError: eventHandlers.onTransportError ?? noop,
+			onSuccessResponse: eventHandlers.onSuccessResponse ?? noop,
+			onErrorResponse: eventHandlers.onErrorResponse ?? noop,
+			onAuthenticated: eventHandlers.onAuthenticated ?? noop,
+			onDialogError: eventHandlers.onDialogError ?? noop,
+		};
 	}
 
 	get request(): OutgoingRequest {
@@ -72,7 +53,7 @@ export class DialogRequestSender {
 	}
 
 	send(): void {
-		const request_sender = new RequestSender(this.#ua, this.#request, {
+		const requestSender = new RequestSender(this.#ua, this.#request, {
 			onRequestTimeout: () => {
 				this.#eventHandlers.onRequestTimeout();
 			},
@@ -87,9 +68,9 @@ export class DialogRequestSender {
 			},
 		});
 
-		request_sender.send();
+		requestSender.send();
 
-		const clientTransaction = request_sender.clientTransaction;
+		const clientTransaction = requestSender.clientTransaction;
 
 		// RFC3261 14.2 Modifying an Existing Session -UAC BEHAVIOR-.
 		//
@@ -97,8 +78,8 @@ export class DialogRequestSender {
 		// in` check just narrows out `AckClientTransaction` (the only one with no
 		// state), which the method check already makes impossible here.
 		if (
-			(this.#request.method === JsSIP_C.INVITE ||
-				(this.#request.method === JsSIP_C.UPDATE && this.#request.body)) &&
+			(this.#request.method === Method.INVITE ||
+				(this.#request.method === Method.UPDATE && this.#request.body)) &&
 			clientTransaction &&
 			'state' in clientTransaction &&
 			clientTransaction.state !== Transactions.Status.TERMINATED
@@ -125,7 +106,7 @@ export class DialogRequestSender {
 		if (response.status_code === 408 || response.status_code === 481) {
 			this.#eventHandlers.onDialogError(response);
 		} else if (
-			response.method === JsSIP_C.INVITE &&
+			response.method === Method.INVITE &&
 			response.status_code === 491
 		) {
 			if (this.#reattempt) {

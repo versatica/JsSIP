@@ -1,8 +1,8 @@
 import { setTimeout as delay } from 'timers/promises';
-
-import './include/common';
+import type { EventHeader, SubscriptionStateHeader } from '../Grammar';
+import { UA } from '../JsSIP';
+import { type Subscriber, TerminationCode } from '../Subscriber';
 import LoopSocket from './include/LoopSocket';
-import TestSocket from './include/TestSocket';
 import {
 	buildRequest,
 	buildResponse,
@@ -13,12 +13,10 @@ import {
 	startLine,
 	tag,
 } from './include/sipMessage';
-
+import TestSocket from './include/TestSocket';
 import { startUA, untilDisconnected } from './include/ua';
 
-import type { Subscriber } from '../Subscriber';
-import { UA } from '../JsSIP';
-import type { EventHeader, SubscriptionStateHeader } from '../Grammar';
+import './include/common';
 
 /**
  * The values are strings so that a mismatch shows the names rather than the
@@ -266,7 +264,7 @@ describe('subscriber/notifier communication', () => {
 		]);
 
 		expect(result.termination).toEqual({
-			code: result.subscriber.C.FINAL_NOTIFY_RECEIVED,
+			code: TerminationCode.FINAL_NOTIFY_RECEIVED,
 			reason: undefined,
 			retryAfter: undefined,
 		});
@@ -320,7 +318,7 @@ describe('subscriber/notifier communication', () => {
 		await untilDisconnected(ua);
 
 		expect(termination).toEqual({
-			code: subscriber.C.SUBSCRIBE_NON_OK_RESPONSE,
+			code: TerminationCode.SUBSCRIBE_NON_OK_RESPONSE,
 			reason: undefined,
 			retryAfter: undefined,
 			status: 489,
@@ -396,7 +394,7 @@ describe('subscriber/notifier communication', () => {
 
 		// The un-SUBSCRIBE left before the UA closed.
 		expect(sentOnStop).toEqual([`${EXPIRES}`, '0']);
-		expect(terminationCode).toBe(subscriber.C.UA_STOPPED);
+		expect(terminationCode).toBe(TerminationCode.UA_STOPPED);
 	});
 });
 
@@ -524,7 +522,7 @@ describe('subscriber receiving the initial NOTIFY', () => {
 		subscriber.on('active', () => active++);
 		subscriber.on('notify', (_isFinal, _request, body) => notifies.push(body));
 		subscriber.on('terminated', code => {
-			terminatedByFinalNotify = code === subscriber.C.FINAL_NOTIFY_RECEIVED;
+			terminatedByFinalNotify = code === TerminationCode.FINAL_NOTIFY_RECEIVED;
 
 			// Let the pending transactions die before closing the UA.
 			setTimeout(() => ua.stop(), 50);

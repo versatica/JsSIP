@@ -57,7 +57,7 @@ jobs:
       - name: Log the decision
         run: 'echo "deploy:${{ steps.decide.outputs.deploy }} event:${{ github.event_name }} version:${{ steps.versionCheck.outputs.version }} changed:${{ steps.versionCheck.outputs.changed }}"'
 
-      - name: npm ci
+      - name: npm ci --foreground-scripts
         if: steps.decide.outputs.deploy == 'true'
         run: npm ci --foreground-scripts
 

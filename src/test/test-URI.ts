@@ -1,6 +1,6 @@
-import './include/common';
-
 import { URI } from '../JsSIP';
+
+import './include/common';
 
 describe('URI', () => {
 	test('new URI', () => {

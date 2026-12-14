@@ -1,14 +1,14 @@
 import { setTimeout as delay } from 'timers/promises';
-
-import './include/common';
-import * as consts from './include/consts';
-import RegistrarSocket from './include/RegistrarSocket';
-import { expectDefined } from './include/expect';
-import { startUA, stopUA, untilRegistered } from './include/ua';
-import { buildRequest } from './include/sipMessage';
-
 import { C, Exceptions, UA, WebSocketInterface } from '../JsSIP';
 import type { UAContactOptions } from '../UA';
+import * as consts from './include/consts';
+import { expectDefined } from './include/expect';
+import RegistrarSocket from './include/RegistrarSocket';
+import { buildRequest, status } from './include/sipMessage';
+import TestSocket from './include/TestSocket';
+import { startUA, stopUA, untilRegistered } from './include/ua';
+
+import './include/common';
 
 describe('UA', () => {
 	test('UA wrong configuration', () => {
@@ -37,7 +37,7 @@ describe('UA', () => {
 			ua.contact.toString({
 				outbound: false,
 				anonymous: false,
-				// An option the library knows nothing about is ignored.
+				// An option we know nothing about is ignored.
 				foo: true,
 			} as UAContactOptions)
 		).toBe(`<${contact}>`);
@@ -179,6 +179,104 @@ describe('UA Request-URI check', () => {
 	});
 });
 
+// A socket that only records what the UA writes.
+class PlainSocket extends TestSocket {}
+
+/**
+ * Feeds the UA the given messages and reports how it answered them, along
+ * with anything it threw while they were delivered.
+ */
+async function feed(
+	...messages: string[]
+): Promise<{ statuses: number[]; thrown: unknown[] }> {
+	const socket = new PlainSocket();
+	const ua = new UA({ sockets: socket, uri: AOR, register: false });
+
+	await startUA(ua);
+
+	socket.receive(...messages);
+
+	await delay(50);
+	await stopUA(ua);
+
+	return {
+		statuses: socket.responses().map(response => status(response)),
+		thrown: socket.thrown,
+	};
+}
+
+/**
+ * The tables a message is routed through are keyed by what it carries, so a
+ * key naming something `Object.prototype` holds must not pass for an entry
+ * of ours.
+ */
+describe('a message naming a property of Object.prototype', () => {
+	// 481 means the request was routed, found to belong to nothing, and
+	// answered for it, which is all these can amount to.
+	test('a BYE whose dialog id spells one is answered like any other', async () => {
+		// 'constr' + 'uct' + 'or'.
+		const crafted = buildRequest('BYE', AOR, {
+			from: '<sip:bob@example.com>;tag=uct',
+			to: `<${AOR}>;tag=or`,
+			callId: 'constr',
+			cseq: 1,
+		});
+
+		await expect(feed(crafted)).resolves.toEqual({
+			statuses: [481],
+			thrown: [],
+		});
+	});
+
+	test('and so is one whose dialog id spells __proto__', async () => {
+		const crafted = buildRequest('BYE', AOR, {
+			from: '<sip:bob@example.com>;tag=to',
+			to: `<${AOR}>;tag=__`,
+			callId: '__pro',
+			cseq: 1,
+		});
+
+		await expect(feed(crafted)).resolves.toEqual({
+			statuses: [481],
+			thrown: [],
+		});
+	});
+
+	test('a NOTIFY whose session id spells one is answered too', async () => {
+		// 'constr' + 'uctor', the key a session is held under.
+		const crafted = buildRequest('NOTIFY', AOR, {
+			from: '<sip:bob@example.com>;tag=uctor',
+			to: `<${AOR}>;tag=localtag`,
+			callId: 'constr',
+			cseq: 1,
+			extraHeaders: ['Event: refer', 'Subscription-State: active'],
+		});
+
+		await expect(feed(crafted)).resolves.toEqual({
+			statuses: [481],
+			thrown: [],
+		});
+	});
+
+	test('a response whose Via branch is one is dropped', async () => {
+		const crafted = [
+			'SIP/2.0 200 OK',
+			'Via: SIP/2.0/WS peer.invalid;branch=constructor',
+			'From: <sip:alice@example.com>;tag=remotetag',
+			`To: <${AOR}>;tag=localtag`,
+			'Call-ID: a-call-of-its-own',
+			'CSeq: 1 OPTIONS',
+			'Content-Length: 0',
+			'',
+			'',
+		].join('\r\n');
+
+		// A response belongs to a transaction or to nothing, and is never
+		// answered either way.
+		await expect(feed(crafted)).resolves.toEqual({ statuses: [], thrown: [] });
+	});
+});
+
 describe('UA.stop()', () => {
 	// CLOSE_TIMEOUT in src/UA.js.
 	const CLOSE_TIMEOUT = 2000;
@@ -210,7 +308,9 @@ describe('UA.stop()', () => {
 	test('closes anyway when they never finish', async () => {
 		const elapsed = await timeStop(false);
 
-		expect(elapsed).toBeGreaterThanOrEqual(CLOSE_TIMEOUT);
+		// NOTE: A timer and `Date.now()` read different clocks, so the former can
+		// fire a millisecond before the latter says its delay has passed.
+		expect(elapsed).toBeGreaterThanOrEqual(CLOSE_TIMEOUT - 50);
 		expect(elapsed).toBeLessThan(CLOSE_TIMEOUT * 2);
 	});
 });

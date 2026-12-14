@@ -1,4 +1,10 @@
 {
 	"extends": "./tsconfig.json",
+	// NOTE: Declaration maps point at the .ts sources, which the published
+	// package does not carry, so every one of them would be a dead reference in
+	// a consumer's editor. They stay on in tsconfig.json for local builds.
+	"compilerOptions": {
+		"declarationMap": false
+	},
 	"exclude": ["src/test"]
 }

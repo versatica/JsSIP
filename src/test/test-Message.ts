@@ -1,19 +1,19 @@
 import { setTimeout as delay } from 'timers/promises';
-
-import './include/common';
+import { Cause } from '../Constants';
+import { NotSupportedError } from '../Exceptions';
+import { UA } from '../JsSIP';
+import type { Message, MessageFailedEvent } from '../Message';
 import {
 	body,
 	buildRequest,
 	buildResponse,
 	header,
+	headers,
 } from './include/sipMessage';
 import TestSocket from './include/TestSocket';
 import { startUA, stopUA } from './include/ua';
 
-import { causes } from '../Constants';
-import { NotSupportedError } from '../Exceptions';
-import type { Message, MessageFailedEvent } from '../Message';
-import { UA } from '../JsSIP';
+import './include/common';
 
 const AOR = 'sip:alice@example.com';
 const TARGET = 'sip:bob@example.com';
@@ -33,7 +33,7 @@ class AnsweringSocket extends TestSocket {
 // What the UA made of an outgoing MESSAGE.
 type Sent = {
 	outcome: 'succeeded' | 'failed';
-	cause?: causes;
+	cause?: Cause;
 	// The MESSAGE as it left the UA.
 	request: string;
 };
@@ -80,14 +80,14 @@ describe('outgoing MESSAGE', () => {
 		const sent = await sendMessage(404);
 
 		expect(sent.outcome).toBe('failed');
-		expect(sent.cause).toBe(causes.NOT_FOUND);
+		expect(sent.cause).toBe(Cause.NOT_FOUND);
 	});
 
 	test('a 486 reports "failed" with the mapped cause', async () => {
 		const sent = await sendMessage(486);
 
 		expect(sent.outcome).toBe('failed');
-		expect(sent.cause).toBe(causes.BUSY);
+		expect(sent.cause).toBe(Cause.BUSY);
 	});
 
 	test('accept() and reject() are refused on an outgoing message', async () => {
@@ -130,7 +130,12 @@ class PlainSocket extends TestSocket {}
  */
 async function receiveMessage(
 	onNewMessage?: (message: Message) => void
-): Promise<{ status: number | undefined; seen?: string; error?: unknown }> {
+): Promise<{
+	status: number | undefined;
+	response?: string;
+	seen?: string;
+	error?: unknown;
+}> {
 	const callId = 'the-call-id';
 	const socket = new PlainSocket();
 	const ua = new UA({ sockets: socket, uri: AOR, register: false });
@@ -168,7 +173,12 @@ async function receiveMessage(
 	await delay(50);
 	await stopUA(ua);
 
-	return { status: socket.statusFor(callId), seen, error };
+	return {
+		status: socket.statusFor(callId),
+		response: socket.responses('MESSAGE')[0],
+		seen,
+		error,
+	};
 }
 
 describe('incoming MESSAGE', () => {
@@ -196,6 +206,42 @@ describe('incoming MESSAGE', () => {
 		const received = await receiveMessage(message => message.accept());
 
 		expect(received.status).toBe(200);
+	});
+
+	test('accept() labels a body it is given no content type for', async () => {
+		const received = await receiveMessage(message =>
+			message.accept({ body: 'v=0' })
+		);
+
+		expect(headers(received.response!, 'Content-Type')).toEqual([
+			'application/sdp',
+		]);
+		expect(body(received.response!)).toBe('v=0');
+	});
+
+	test('accept() keeps the content type it is given, just the one', async () => {
+		const received = await receiveMessage(message =>
+			message.accept({
+				body: 'Got it',
+				extraHeaders: ['Content-Type: text/plain'],
+			})
+		);
+
+		expect(headers(received.response!, 'Content-Type')).toEqual(['text/plain']);
+		expect(body(received.response!)).toBe('Got it');
+	});
+
+	test('reject() keeps the content type it is given, just the one', async () => {
+		const received = await receiveMessage(message =>
+			message.reject({
+				status_code: 488,
+				body: 'No way',
+				extraHeaders: ['Content-Type: text/plain'],
+			})
+		);
+
+		expect(received.status).toBe(488);
+		expect(headers(received.response!, 'Content-Type')).toEqual(['text/plain']);
 	});
 
 	test('replying twice is refused', async () => {

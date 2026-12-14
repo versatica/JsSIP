@@ -17,6 +17,12 @@ jobs:
     strategy:
       matrix:
         ci:
+          - os: ubuntu-24.04
+            node: 20
+          - os: ubuntu-24.04
+            node: 22
+          - os: ubuntu-24.04
+            node: 24
           - os: ubuntu-22.04
             node: 26
           - os: ubuntu-24.04
@@ -42,7 +48,7 @@ jobs:
           node-version: ${{ matrix.ci.node }}
 
       - name: Configure cache
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: |
             ~/.npm
@@ -50,8 +56,11 @@ jobs:
           restore-keys: |
             ${{ matrix.ci.os }}-node-
 
-      - name: npm ci
-        run: npm ci
+      - name: npm ci --foreground-scripts
+        run: npm ci --foreground-scripts
+
+      - name: npm audit --omit dev
+        run: npm audit --omit dev
 
       - name: npm run lint
         run: npm run lint
@@ -61,3 +70,6 @@ jobs:
 
       - name: npm run docs:check
         run: npm run docs:check
+
+      - name: npm run publish:dry-run
+        run: npm run publish:dry-run

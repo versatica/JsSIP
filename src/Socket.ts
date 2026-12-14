@@ -1,16 +1,21 @@
+/**
+ * The interface an application implements to give us a transport.
+ *
+ * @module Socket
+ */
+
+import * as Grammar from './Grammar';
 import { Logger } from './Logger';
 import { isFunction, isString } from './Utils';
-import * as Grammar from './Grammar';
 
 const logger = new Logger('Socket');
 
 /**
- * Abstracts the library from the mechanism used to send and receive SIP
- * traffic.
+ * Abstracts us from the mechanism used to send and receive SIP traffic.
  *
- * Implementations must follow this interface in order to get the library
- * working with the underlying transport mechanism, and are given to the UA in
- * its `sockets` configuration parameter.
+ * Implementations must follow this interface in order to get us working with
+ * the underlying transport mechanism, and are given to the UA in its `sockets`
+ * configuration parameter.
  *
  * @remarks
  * - {@link WebSocketInterface} is the implementation shipped for browser
@@ -41,7 +46,7 @@ export interface Socket {
 	via_transport: string;
 
 	/**
-	 * Called by the library when the socket availability for sending and
+	 * Called by us when the socket availability for sending and
 	 * receiving data is required.
 	 *
 	 * @remarks
@@ -51,7 +56,7 @@ export interface Socket {
 	connect(): void;
 
 	/**
-	 * Called by the library when the socket is no longer needed for now.
+	 * Called by us when the socket is no longer needed for now.
 	 *
 	 * @remarks
 	 * - Event handlers called after this one are ignored.
@@ -59,11 +64,15 @@ export interface Socket {
 	disconnect(): void;
 
 	/**
-	 * Called by the library when the given data needs to be sent.
+	 * Called by us when the given data needs to be sent.
+	 *
+	 * @remarks
+	 * - We only ever send a string. The rest is what `WebSocket`
+	 *   takes, so that a socket can be one.
 	 *
 	 * @returns `true` if the data was successfully sent, `false` otherwise.
 	 */
-	send(message: string | ArrayBufferLike | Blob | ArrayBufferView): boolean;
+	send(message: string | BufferSource | Blob): boolean;
 
 	/**
 	 * Whether the transport is up and able to send.
@@ -81,7 +90,7 @@ export interface Socket {
 	 * disconnection occurred.
 	 *
 	 * @remarks
-	 * - Assigned by the library. The application must not call it.
+	 * - Assigned by us. The application must not call it.
 	 */
 	onconnect(): void;
 
@@ -94,7 +103,7 @@ export interface Socket {
 	 * @param reason - Socket disconnection reason, if any.
 	 *
 	 * @remarks
-	 * - Assigned by the library. The application must not call it.
+	 * - Assigned by us. The application must not call it.
 	 */
 	ondisconnect(error: boolean, code?: number, reason?: string): void;
 
@@ -103,7 +112,7 @@ export interface Socket {
 	 * library.
 	 *
 	 * @remarks
-	 * - Assigned by the library. The application must not call it.
+	 * - Assigned by us. The application must not call it.
 	 */
 	ondata(data: string | ArrayBuffer): void;
 }
@@ -127,6 +136,15 @@ export interface WeightedSocket {
 	weight?: number;
 }
 
+/**
+ * Whether the given value implements {@link Socket}.
+ *
+ * @param socket - The value to check.
+ *
+ * @returns Whether it can be given to the UA as a socket.
+ *
+ * @internal
+ */
 export const isSocket = (socket: unknown): socket is Socket => {
 	// Ignore if an array is given.
 	if (Array.isArray(socket)) {
@@ -145,16 +163,19 @@ export const isSocket = (socket: unknown): socket is Socket => {
 	try {
 		if (!isString(candidate.url)) {
 			logger.warn('missing or invalid JsSIP.Socket url property');
+
 			throw new Error('Missing or invalid JsSIP.Socket url property');
 		}
 
 		if (!isString(candidate.via_transport)) {
 			logger.warn('missing or invalid JsSIP.Socket via_transport property');
+
 			throw new Error('Missing or invalid JsSIP.Socket via_transport property');
 		}
 
 		if (Grammar.parse(candidate.sip_uri!, 'SIP_URI') === -1) {
 			logger.warn('missing or invalid JsSIP.Socket sip_uri property');
+
 			throw new Error('missing or invalid JsSIP.Socket sip_uri property');
 		}
 	} catch (error) {
@@ -166,6 +187,7 @@ export const isSocket = (socket: unknown): socket is Socket => {
 		['connect', 'disconnect', 'send'].forEach(method => {
 			if (!isFunction(candidate[method])) {
 				logger.warn(`missing or invalid JsSIP.Socket method: ${method}`);
+
 				throw new Error(`Missing or invalid JsSIP.Socket method: ${method}`);
 			}
 		});

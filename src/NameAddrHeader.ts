@@ -1,5 +1,12 @@
+/**
+ * The `name-addr` and `addr-spec` header field values of
+ * [RFC 3261](https://datatracker.ietf.org/doc/html/rfc3261).
+ *
+ * @module NameAddrHeader
+ */
+
 import * as Grammar from './Grammar';
-import URI = require('./URI');
+import { type Parameters, URI } from './URI';
 
 /**
  * Represents a `name-addr` or an `addr-spec` value as stated in the BNF
@@ -23,7 +30,7 @@ import URI = require('./URI');
  * from.toString(); // '"Alice" <sip:alice@example.com>;tag=1928301774'
  * ```
  */
-class NameAddrHeader {
+export class NameAddrHeader {
 	/**
 	 * Parse the given string into a {@link NameAddrHeader}.
 	 *
@@ -37,8 +44,7 @@ class NameAddrHeader {
 	 */
 	static parse(name_addr_header: string): NameAddrHeader | undefined {
 		const parsed = Grammar.parse(name_addr_header, 'Name_Addr_Header') as
-			| NameAddrHeader
-			| -1;
+			NameAddrHeader | -1;
 
 		if (parsed !== -1) {
 			return parsed;
@@ -48,8 +54,8 @@ class NameAddrHeader {
 	}
 
 	#uri: URI;
-	#display_name?: string;
-	#parameters: URI.Parameters;
+	#displayName?: string;
+	#parameters: Parameters;
 
 	/**
 	 * @param uri - Address the header field points at.
@@ -60,11 +66,7 @@ class NameAddrHeader {
 	 * @throws
 	 * - `TypeError` if `uri` is not a {@link URI}.
 	 */
-	constructor(
-		uri: URI,
-		display_name?: string,
-		parameters?: URI.Parameters | null
-	) {
+	constructor(uri: URI, display_name?: string, parameters?: Parameters | null) {
 		// Checks.
 		if (!uri || !(uri instanceof URI)) {
 			throw new TypeError('missing or invalid "uri" parameter');
@@ -97,7 +99,7 @@ class NameAddrHeader {
 	 * has none.
 	 */
 	get display_name(): string | undefined {
-		return this.#display_name;
+		return this.#displayName;
 	}
 
 	/**
@@ -109,7 +111,7 @@ class NameAddrHeader {
 	 *   be given unquoted.
 	 */
 	set display_name(value: string | number | undefined) {
-		this.#display_name = value === 0 ? '0' : (value as string | undefined);
+		this.#displayName = value === 0 ? '0' : (value as string | undefined);
 	}
 
 	/**
@@ -175,6 +177,7 @@ class NameAddrHeader {
 	 */
 	deleteParam(parameter: string): string | null | undefined {
 		parameter = parameter.toLowerCase();
+
 		if (Object.prototype.hasOwnProperty.call(this.#parameters, parameter)) {
 			const value = this.#parameters[parameter];
 
@@ -201,8 +204,8 @@ class NameAddrHeader {
 	clone(): NameAddrHeader {
 		return new NameAddrHeader(
 			this.#uri.clone(),
-			this.#display_name,
-			JSON.parse(JSON.stringify(this.#parameters)) as URI.Parameters
+			this.#displayName,
+			JSON.parse(JSON.stringify(this.#parameters)) as Parameters
 		);
 	}
 
@@ -222,9 +225,7 @@ class NameAddrHeader {
 	 * ```
 	 */
 	toString(): string {
-		let body = this.#display_name
-			? `"${this.#quote(this.#display_name)}" `
-			: '';
+		let body = this.#displayName ? `"${this.#quote(this.#displayName)}" ` : '';
 
 		body += `<${this.#uri.toString()}>`;
 
@@ -241,8 +242,3 @@ class NameAddrHeader {
 		return body;
 	}
 }
-
-// NOTE: Exported with `export =` because the pegjs generated `Grammar.js` does
-// `var NameAddrHeader = require('./NameAddrHeader')` and then
-// `new NameAddrHeader(...)`.
-export = NameAddrHeader;

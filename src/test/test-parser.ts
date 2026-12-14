@@ -1,9 +1,44 @@
-import './include/common';
-import * as consts from './include/consts';
-
 import { Grammar, NameAddrHeader, UA, URI, WebSocketInterface } from '../JsSIP';
 import * as Parser from '../Parser';
+import type { IncomingRequest, IncomingResponse } from '../SIPMessage';
+import * as consts from './include/consts';
 import { expectDefined } from './include/expect';
+
+import './include/common';
+
+/**
+ * A response carrying the given header field lines, on the wire.
+ */
+function response(...headers: string[]): string {
+	return [
+		'SIP/2.0 200 OK',
+		'Via: SIP/2.0/TCP useragent.cisco.com;branch=z9hG4bK-a111',
+		'From: <sip:alice@atlanta.com>;tag=9802748',
+		'To: <sip:bob@biloxi.com>;tag=314159',
+		'Call-ID: 245780247857024504',
+		'CSeq: 1 OPTIONS',
+		...headers,
+		'Content-Length: 0',
+		'',
+		'',
+	].join('\r\n');
+}
+
+function parse(data: string): IncomingRequest | IncomingResponse {
+	const ua = new UA(
+		consts.uaConfiguration({
+			sockets: new WebSocketInterface(consts.SOCKET_DESCRIPTION.url),
+		})
+	);
+
+	const message = Parser.parseMessage(data, ua);
+
+	if (!message) {
+		throw new Error('parseMessage() did not return a message');
+	}
+
+	return message;
+}
 
 describe('parser', () => {
 	test('parse URI', () => {
@@ -325,6 +360,59 @@ describe('parser', () => {
 		expect(session_expires.refresher).toBe('uas');
 	});
 
+	test('parse Subscription-State', () => {
+		let data, state;
+
+		data = 'active;expires=600';
+		state = Grammar.parse(data, 'Subscription_State');
+
+		expect(state.state).toBe('active');
+		expect(state.expires).toBe(600);
+
+		data = 'terminated;reason=Timeout;retry_after=30';
+		state = Grammar.parse(data, 'Subscription_State');
+
+		expect(state.state).toBe('terminated');
+		expect(state.reason).toBe('Timeout');
+		expect(state.retry_after).toBe(30);
+
+		data = 'pending';
+		state = Grammar.parse(data, 'Subscription_State');
+
+		expect(state.state).toBe('pending');
+		expect(state.expires).toBe(undefined);
+	});
+
+	test('parse absoluteURI', () => {
+		let data, uri;
+
+		data = 'wss://example.com:8443/ws';
+		uri = Grammar.parse(data, 'absoluteURI');
+
+		expect(uri.scheme).toBe('wss');
+		expect(uri.host).toBe('example.com');
+		expect(uri.port).toBe(8443);
+		// The port is not a password, however much the two look alike while
+		// a userinfo that is not there is being tried.
+		expect(uri.password).toBe(undefined);
+
+		data = 'ws://user@host/ws';
+		uri = Grammar.parse(data, 'absoluteURI');
+
+		expect(uri.user).toBe('user');
+		expect(uri.host).toBe('host');
+
+		data = 'ws://user:pass@host/ws';
+		uri = Grammar.parse(data, 'absoluteURI');
+
+		expect(uri.password).toBe('pass');
+		expect(uri.host).toBe('host');
+
+		// The "@" belongs to the `userinfo` rule, so a second one is not an
+		// authority.
+		expect(Grammar.parse('ws://user@@host/ws', 'absoluteURI')).toBe(-1);
+	});
+
 	test('parse Reason', () => {
 		let data, reason;
 
@@ -364,10 +452,10 @@ describe('parser', () => {
 		expect(parsed.host_type).toBe('IPv6');
 
 		data = '1.2.3.444';
-		expect((parsed = Grammar.parse(data, 'host'))).toBe(-1);
+		expect(Grammar.parse(data, 'host')).toBe(-1);
 
 		data = 'iñaki.com';
-		expect((parsed = Grammar.parse(data, 'host'))).toBe(-1);
+		expect(Grammar.parse(data, 'host')).toBe(-1);
 
 		data = '1.2.3.bar.qwe-asd.foo';
 		expect((parsed = Grammar.parse(data, 'host'))).not.toBe(-1);
@@ -455,5 +543,31 @@ P-Preferred-Identity: "Cullen Jennings" <sip:fluffy@cisco.com>\r\n\r\n';
 
 		expect(message.hasHeader('Privacy')).toBe(true);
 		expect(message.getHeader('Privacy')).toBe('id');
+	});
+
+	// RFC 3261 7.3.1: "Header fields can be extended over multiple lines by
+	// preceding each extra line with at least one SP or horizontal tab (HT)."
+	test('a line starting with SP or HTAB continues the header field', () => {
+		const message = parse(
+			response(
+				'Subject: I know you are there,',
+				' pick up the phone',
+				'\tand talk to me'
+			)
+		);
+
+		expect(message.getHeader('Subject')).toBe(
+			'I know you are there,\r\n pick up the phone\r\n\tand talk to me'
+		);
+	});
+
+	test('a line starting with anything else does not', () => {
+		// A bare LF is whitespace to JavaScript but not to SIP, and taking it
+		// for a continuation would leave a CRLF inside the value, where it
+		// reads as a header field of its own to whoever writes the value back
+		// out.
+		const message = parse(response('X-Foo: harmless\r\n\nEvil: injected'));
+
+		expect(message.getHeader('X-Foo')).toBe('harmless');
 	});
 });

@@ -2,7 +2,7 @@
 	"name": "jssip",
 	"title": "JsSIP",
 	"description": "The Javascript SIP library",
-	"version": "3.14.0",
+	"version": "3.14.2",
 	"homepage": "https://jssip.net",
 	"contributors": [
 		"José Luis Millán <jmillan@aliax.net> (https://github.com/jmillan)",
@@ -26,52 +26,63 @@
 	"bugs": {
 		"url": "https://github.com/versatica/JsSIP/issues"
 	},
+	"engines": {
+		"node": ">=20.19.0"
+	},
 	"files": [
-		"LICENSE",
+		"LICENSE.md",
 		"README.md",
 		"npm-scripts.mjs",
 		"lib"
 	],
 	"scripts": {
+		"prepare": "node npm-scripts.mjs prepare",
+		"grammar": "node npm-scripts.mjs grammar",
 		"lint": "node npm-scripts.mjs lint",
 		"lint:fix": "node npm-scripts.mjs lint:fix",
+		"format": "node npm-scripts.mjs format",
 		"test": "node npm-scripts.mjs test",
 		"coverage": "node npm-scripts.mjs coverage",
 		"build": "node npm-scripts.mjs build",
 		"typescript:build": "node npm-scripts.mjs typescript:build",
+		"typescript:watch": "node npm-scripts.mjs typescript:watch",
+		"publish:dry-run": "node npm-scripts.mjs publish:dry-run",
+		"release:check": "node npm-scripts.mjs release:check",
 		"release": "node npm-scripts.mjs release",
 		"docs": "node npm-scripts.mjs docs",
 		"docs:watch": "node npm-scripts.mjs docs:watch",
 		"docs:check": "node npm-scripts.mjs docs:check"
 	},
 	"dependencies": {
+		"@types/debug": "^4.1.12",
+		"@types/events-alias": "npm:@types/events@^3.0.3",
+		"@types/sdp-transform": "^3.0.0",
 		"debug": "^4.3.1",
 		"events": "^3.3.0",
-		"sdp-transform": "^2.14.1"
+		"sdp-transform": "^3.0.0"
 	},
 	"devDependencies": {
-		"@eslint/eslintrc": "^3.3.3",
-		"@eslint/js": "^9.39.2",
-		"@types/debug": "^4.1.12",
-		"@types/events": "^3.0.3",
+		"@eslint/js": "^10.0.1",
 		"@types/jest": "^30.0.0",
-		"@types/node": "^25.0.10",
-		"@types/sdp-transform": "^3.0.0",
+		"@types/node": "^26.6.12",
 		"cpx": "^1.5.0",
-		"esbuild": "^0.27.2",
-		"eslint": "^9.39.1",
+		"esbuild": "^0.28.2",
+		"eslint": "^10.17.0",
 		"eslint-config-prettier": "^10.1.8",
+		"eslint-plugin-import-x": "^4.20.1",
 		"eslint-plugin-jest": "^29.12.1",
 		"eslint-plugin-prettier": "^5.5.5",
+		"eslint-plugin-simple-import-sort": "^14.0.0",
 		"fake-mediastreamtrack": "^2.2.1",
 		"globals": "^17.0.0",
 		"jest": "^30.2.0",
-		"open-cli": "^8.0.0",
-		"pegjs": "^0.7.0",
+		"knip": "^6.56.0",
+		"open-cli": "^9.0.0",
+		"peggy": "^5.1.1",
 		"prettier": "^3.8.1",
 		"ts-jest": "^29.4.6",
 		"typedoc": "^0.28.16",
-		"typescript": "^5.9.3",
-		"typescript-eslint": "^8.53.1"
+		"typescript": "^6.0.3",
+		"typescript-eslint": "^8.75.0"
 	}
 }

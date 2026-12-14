@@ -1,4 +1,5 @@
 import * as JsSIP_C from '../Constants';
+import { Method } from '../Constants';
 import type { DialogSendRequestOptions } from '../Dialog';
 import { Logger } from '../Logger';
 
@@ -51,9 +52,8 @@ export class ReferNotifier {
 	 *
 	 * @param code - Status code reached by the transfer. From 200 on, the
 	 *   subscription is terminated.
-	 * @param reason - Reason phrase. The one
-	 *   {@link Constants.REASON_PHRASE} gives for the status code when not
-	 *   given.
+	 * @param reason - Reason phrase. The one the IANA registry gives for the
+	 *   status code when not given.
 	 */
 	notify(code: number, reason?: string): void {
 		logger.debug('notify()');
@@ -73,7 +73,7 @@ export class ReferNotifier {
 		}
 
 		// Put this in a try/catch block.
-		this.#session.sendRequest(JsSIP_C.NOTIFY, {
+		this.#session.sendRequest(Method.NOTIFY, {
 			extraHeaders: [
 				`Event: ${C.event_type};id=${this.#id}`,
 				`Subscription-State: ${state}`,

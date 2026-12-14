@@ -1,11 +1,10 @@
 import { setTimeout as delay } from 'timers/promises';
-
-import './include/common';
+import { UA } from '../JsSIP';
+import type { RegisteredEvent } from '../UA';
 import RegistrarSocket from './include/RegistrarSocket';
 import { startUA, stopUA } from './include/ua';
 
-import { UA } from '../JsSIP';
-import type { RegisteredEvent } from '../UA';
+import './include/common';
 
 const SUBSCRIBER_URI = 'sip:alice@example.com';
 const CONTACT_URI = 'sip:alice@abcdefabcdef.invalid;transport=ws';

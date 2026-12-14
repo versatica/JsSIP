@@ -1,9 +1,11 @@
 import { builtinModules } from 'node:module';
 import eslint from '@eslint/js';
-import tsEslint from 'typescript-eslint';
+import importEslint from 'eslint-plugin-import-x';
 import jestEslint from 'eslint-plugin-jest';
 import prettierRecommendedEslint from 'eslint-plugin-prettier/recommended';
+import simpleImportSortEslint from 'eslint-plugin-simple-import-sort';
 import globals from 'globals';
+import tsEslint from 'typescript-eslint';
 
 const config = tsEslint.config(
 	{
@@ -19,7 +21,41 @@ const config = tsEslint.config(
 	eslint.configs.recommended,
 	prettierRecommendedEslint,
 	{
+		plugins: {
+			'import-x': importEslint,
+			'simple-import-sort': simpleImportSortEslint,
+		},
 		rules: {
+			// A module is imported once, with `type` on the individual names that
+			// are types, rather than through a second `import type` statement.
+			//
+			// NOTE: A module every one of whose names is a type keeps its
+			// `import type` statement, which is what erases it at compile time.
+			// That matters here, where `SIPMessage`, `UA` and `Transactions`
+			// import one another.
+			'import-x/no-duplicates': [2, { 'prefer-inline': true }],
+			// Node.js builtins, then packages, then the relative imports, each
+			// sorted alphabetically. They are printed as a single block, with no
+			// blank line in it, since the rule only separates outer groups and all
+			// three expressions below share one.
+			'simple-import-sort/imports': [
+				2,
+				{
+					groups: [['^node:', '^@?\\w', '^\\.'], ['^\\u0000']],
+				},
+			],
+			// Fields are one block; methods stay separated. This is how rtp.js and
+			// mediasoup-client are written.
+			'lines-between-class-members': [
+				2,
+				{
+					enforce: [
+						{ blankLine: 'never', prev: 'field', next: 'field' },
+						{ blankLine: 'always', prev: 'method', next: '*' },
+						{ blankLine: 'always', prev: '*', next: 'method' },
+					],
+				},
+			],
 			'constructor-super': 2,
 			curly: [2, 'all'],
 			// Unfortunatelly `curly` does not apply to blocks in `switch` cases so
@@ -32,8 +68,36 @@ const config = tsEslint.config(
 				},
 			],
 			'guard-for-in': 2,
-			'newline-after-var': 2,
-			'newline-before-return': 2,
+			// Blank lines around the statements that branch or leave the flow, and
+			// after a block or a run of declarations.
+			//
+			// NOTE: This replaces `newline-after-var` and `newline-before-return`,
+			// both of which ESLint deprecated in favour of it. The last entry is
+			// what `newline-after-var` allowed for: a run of declarations is not
+			// broken up, only followed by a blank line.
+			//
+			// NOTE: The entries are applied in order and the later ones win, so
+			// the exception has to come after the rule it excepts.
+			'padding-line-between-statements': [
+				2,
+				{
+					blankLine: 'always',
+					prev: '*',
+					next: ['return', 'break', 'continue', 'throw'],
+				},
+				{
+					blankLine: 'always',
+					prev: '*',
+					next: ['if', 'for', 'while', 'do', 'switch', 'try'],
+				},
+				{ blankLine: 'always', prev: 'block-like', next: '*' },
+				{ blankLine: 'always', prev: ['const', 'let', 'var'], next: '*' },
+				{
+					blankLine: 'any',
+					prev: ['const', 'let', 'var'],
+					next: ['const', 'let', 'var'],
+				},
+			],
 			'no-alert': 2,
 			'no-caller': 2,
 			'no-case-declarations': 2,
@@ -126,7 +190,7 @@ const config = tsEslint.config(
 		files: ['src/**/*.ts'],
 		languageOptions: {
 			parserOptions: {
-				project: 'tsconfig.eslint.json',
+				project: 'tsconfig.json',
 			},
 		},
 		rules: {
@@ -219,9 +283,17 @@ const config = tsEslint.config(
 			'@typescript-eslint/no-unnecessary-type-assertion': 0,
 		},
 	},
+	// NOTE: A configuration object with nothing but `ignores` applies
+	// globally, so these are left out however ESLint is run. The editor reads
+	// this file and not the command line that `npm-scripts.mjs` builds, so an
+	// `--ignore-pattern` there would not reach it.
 	{
-		name: 'lib/ files',
-		ignores: ['lib/**'],
+		name: 'generated and built files',
+		ignores: [
+			// Generated from src/Grammar.peggy by the `grammar` task.
+			'src/GrammarParser.js',
+			'lib/**',
+		],
 	}
 );
 

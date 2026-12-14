@@ -2,7 +2,6 @@
 
 You just need to have [Node.js](https://nodejs.org/) and [Git](https://git-scm.com/).
 
-
 ## How to build JsSIP
 
 Clone JsSIP git repository by running:
@@ -24,13 +23,13 @@ $ npm install
 $ npm run test
 ```
 
-
 ## Development
 
 ### Changes in JsSIP Grammar
 
-If you modify `src/Grammar.pegjs` then you need to recompile it:
+If you modify `src/Grammar.peggy` then you need to recompile it into
+`src/GrammarParser.js`:
 
 ```bash
-$ node npm-scripts.js grammar
+$ npm run grammar
 ```

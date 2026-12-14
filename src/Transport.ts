@@ -1,10 +1,10 @@
-import { Logger } from './Logger';
-import { isSocket } from './Socket';
-import type { Socket, WeightedSocket } from './Socket';
 import {
-	CONNECTION_RECOVERY_MAX_INTERVAL,
-	CONNECTION_RECOVERY_MIN_INTERVAL,
+	CONNECTION_RECOVERY_MAX_INTERVAL_SEC,
+	CONNECTION_RECOVERY_MIN_INTERVAL_SEC,
 } from './Constants';
+import { Logger } from './Logger';
+import { isSocket, type Socket, type WeightedSocket } from './Socket';
+import { noop } from './Utils';
 
 const logger = new Logger('Transport');
 
@@ -24,9 +24,9 @@ const C = {
 	// Recovery options.
 	recovery_options: {
 		// minimum interval in seconds between recover attempts.
-		min_interval: CONNECTION_RECOVERY_MIN_INTERVAL,
+		min_interval: CONNECTION_RECOVERY_MIN_INTERVAL_SEC,
 		// maximum interval in seconds between recover attempts.
-		max_interval: CONNECTION_RECOVERY_MAX_INTERVAL,
+		max_interval: CONNECTION_RECOVERY_MAX_INTERVAL_SEC,
 	},
 };
 
@@ -79,12 +79,11 @@ export class Transport {
 	#socket: Socket;
 	// Socket collection.
 	#sockets: TransportSocket[] = [];
-	#recovery_options: RecoveryOptions;
-	#recover_attempts = 0;
-	#recovery_timer?: ReturnType<typeof setTimeout>;
-	#close_requested = false;
+	#recoveryOptions: RecoveryOptions;
+	#recoverAttempts = 0;
+	#recoveryTimer?: ReturnType<typeof setTimeout>;
+	#closeRequested = false;
 	#textDecoder?: TextDecoder;
-
 	// NOTE: These are assigned by `UA` once the transport is in use.
 	declare onconnecting: (event: TransportConnectingEvent) => void;
 	declare onconnect: (event: TransportConnectedEvent) => void;
@@ -98,7 +97,7 @@ export class Transport {
 		logger.debug('new()');
 
 		this.#status = C.STATUS_DISCONNECTED;
-		this.#recovery_options = recovery_options;
+		this.#recoveryOptions = recovery_options;
 
 		// It seems that TextDecoder is not available in some versions of React-Native.
 		// See https://github.com/versatica/JsSIP/issues/695
@@ -161,7 +160,7 @@ export class Transport {
 	}
 
 	get recovery_options(): RecoveryOptions {
-		return this.#recovery_options;
+		return this.#recoveryOptions;
 	}
 
 	connect(): void {
@@ -177,14 +176,14 @@ export class Transport {
 			return;
 		}
 
-		this.#close_requested = false;
+		this.#closeRequested = false;
 		this.#status = C.STATUS_CONNECTING;
 		this.onconnecting({
 			socket: this.#socket,
-			attempts: this.#recover_attempts,
+			attempts: this.#recoverAttempts,
 		});
 
-		if (!this.#close_requested) {
+		if (!this.#closeRequested) {
 			// Bind socket event callbacks.
 			this.#socket.onconnect = this.#onConnect.bind(this);
 			this.#socket.ondisconnect = this.#onDisconnect.bind(this);
@@ -199,20 +198,20 @@ export class Transport {
 	disconnect(): void {
 		logger.debug('close()');
 
-		this.#close_requested = true;
-		this.#recover_attempts = 0;
+		this.#closeRequested = true;
+		this.#recoverAttempts = 0;
 		this.#status = C.STATUS_DISCONNECTED;
 
 		// Clear recovery_timer.
-		if (this.#recovery_timer !== undefined) {
-			clearTimeout(this.#recovery_timer);
-			this.#recovery_timer = undefined;
+		if (this.#recoveryTimer) {
+			clearTimeout(this.#recoveryTimer);
+			this.#recoveryTimer = undefined;
 		}
 
 		// Unbind socket event callbacks.
-		this.#socket.onconnect = () => {};
-		this.#socket.ondisconnect = () => {};
-		this.#socket.ondata = () => {};
+		this.#socket.onconnect = noop;
+		this.#socket.ondisconnect = noop;
+		this.#socket.ondata = noop;
 
 		this.#socket.disconnect();
 		this.ondisconnect({
@@ -250,23 +249,23 @@ export class Transport {
 	 */
 
 	#reconnect(): void {
-		this.#recover_attempts += 1;
+		this.#recoverAttempts += 1;
 
-		let k = Math.floor(Math.random() * Math.pow(2, this.#recover_attempts) + 1);
+		let k = Math.floor(Math.random() * Math.pow(2, this.#recoverAttempts) + 1);
 
-		if (k < this.#recovery_options.min_interval) {
-			k = this.#recovery_options.min_interval;
-		} else if (k > this.#recovery_options.max_interval) {
-			k = this.#recovery_options.max_interval;
+		if (k < this.#recoveryOptions.min_interval) {
+			k = this.#recoveryOptions.min_interval;
+		} else if (k > this.#recoveryOptions.max_interval) {
+			k = this.#recoveryOptions.max_interval;
 		}
 
 		logger.debug(
-			`reconnection attempt: ${this.#recover_attempts}. next connection attempt in ${k} seconds`
+			`reconnection attempt: ${this.#recoverAttempts}. next connection attempt in ${k} seconds`
 		);
 
-		this.#recovery_timer = setTimeout(() => {
+		this.#recoveryTimer = setTimeout(() => {
 			if (
-				!this.#close_requested &&
+				!this.#closeRequested &&
 				!(this.isConnected() || this.isConnecting())
 			) {
 				// Get the next available socket with higher weight.
@@ -316,13 +315,13 @@ export class Transport {
 	 */
 
 	#onConnect(): void {
-		this.#recover_attempts = 0;
+		this.#recoverAttempts = 0;
 		this.#status = C.STATUS_CONNECTED;
 
 		// Clear recovery_timer.
-		if (this.#recovery_timer !== undefined) {
-			clearTimeout(this.#recovery_timer);
-			this.#recovery_timer = undefined;
+		if (this.#recoveryTimer) {
+			clearTimeout(this.#recoveryTimer);
+			this.#recoveryTimer = undefined;
 		}
 
 		this.onconnect({ socket: this });
@@ -337,7 +336,7 @@ export class Transport {
 			reason,
 		});
 
-		if (this.#close_requested) {
+		if (this.#closeRequested) {
 			return;
 		}
 

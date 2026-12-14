@@ -1,32 +1,56 @@
-import { EventEmitter } from 'events';
+/**
+ * DTMF tones carried in SIP INFO requests.
+ *
+ * @module RTCSession/DTMF
+ */
 
-import * as JsSIP_C from '../Constants';
-import type { Direction, Originator } from '../Constants';
+import { type Direction, Method, type Originator } from '../Constants';
 import type { DialogSendRequestOptions } from '../Dialog';
+import { EnhancedEventEmitter } from '../enhancedEvents';
 import { InvalidStateError } from '../Exceptions';
 import { Logger } from '../Logger';
+import { Status } from '../RTCSession';
 import type { IncomingRequest, IncomingResponse } from '../SIPMessage';
 import * as Utils from '../Utils';
 
 const logger = new Logger('RTCSession:DTMF');
 
 /**
- * Bounds the library applies to the duration of a tone and to the gap between
- * tones, all in milliseconds.
+ * Shortest tone sent.
  */
-export const C = {
-	MIN_DURATION: 70,
-	MAX_DURATION: 6000,
-	DEFAULT_DURATION: 100,
-	MIN_INTER_TONE_GAP: 50,
-	DEFAULT_INTER_TONE_GAP: 500,
-};
+export const MIN_DURATION_MS = 70;
+
+/**
+ * Longest tone sent.
+ */
+export const MAX_DURATION_MS = 6000;
+
+/**
+ * Tone duration when none is given.
+ */
+export const DEFAULT_DURATION_MS = 100;
+
+/**
+ * Shortest gap left between tones.
+ */
+export const MIN_INTER_TONE_GAP_MS = 50;
+
+/**
+ * Gap left between tones when none is given.
+ */
+export const DEFAULT_INTER_TONE_GAP_MS = 500;
 
 /**
  * Reported when the INFO carrying the tone got a final response.
  */
 export type DTMFEvent = {
+	/**
+	 * Always `remote`, since the response the event reports is the peer's.
+	 */
 	originator: Originator;
+	/**
+	 * The final response the INFO got.
+	 */
 	response: IncomingResponse;
 };
 
@@ -34,7 +58,13 @@ export type DTMFEvent = {
  * The events a {@link DTMF} emits.
  */
 export type DTMFEventMap = {
+	/**
+	 * The INFO carrying the tone got a positive final response.
+	 */
 	succeeded: (event: DTMFEvent) => void;
+	/**
+	 * The INFO carrying the tone got no positive final response.
+	 */
 	failed: (event: DTMFEvent) => void;
 };
 
@@ -59,8 +89,8 @@ export type SendDTMFOptions = {
 	 * How long (in milliseconds) the tone lasts, announced in the body.
 	 *
 	 * @remarks
-	 * - Clamped by `RTCSession` to between {@link C.MIN_DURATION} and
-	 *   {@link C.MAX_DURATION}.
+	 * - Clamped by `RTCSession` to between {@link MIN_DURATION_MS} and
+	 *   {@link MAX_DURATION_MS}.
 	 */
 	duration?: number;
 	/**
@@ -74,14 +104,11 @@ export type SendDTMFOptions = {
  *
  * TODO: Replace with `import type { RTCSession } from '../RTCSession'` once
  * `RTCSession` is ported to TypeScript.
+ *
+ * @internal
  */
 export interface DTMFSession {
-	readonly status: number;
-	readonly C: {
-		STATUS_CONFIRMED: number;
-		STATUS_WAITING_FOR_ACK: number;
-		STATUS_1XX_RECEIVED: number;
-	};
+	readonly status: Status;
 
 	sendRequest(method: string, options?: DialogSendRequestOptions): void;
 	newDTMF(data: {
@@ -99,17 +126,23 @@ export interface DTMFSession {
  * request with an `application/dtmf-relay` body.
  *
  * @remarks
+ * - Applications get one from the session's `newDTMF` event, and send one
+ *   with `RTCSession.sendDTMF()`.
  * - This is the `INFO` transport of
  *   {@link Constants.DTMF_TRANSPORT}. The `RFC2833` one travels in the media
  *   stream instead and never reaches this class.
+ *
+ * @example
+ * ```ts
+ * session.on('newDTMF', ({ dtmf }) => console.log(dtmf.tone));
+ * ```
  */
-export class DTMF extends EventEmitter {
+export class DTMF extends EnhancedEventEmitter {
 	#session: DTMFSession;
-	#direction: Direction | null;
+	#direction?: Direction;
 	#tone?: string;
 	#duration?: number;
-	#request: IncomingRequest | null;
-
+	#request?: IncomingRequest;
 	/**
 	 * Callbacks given by the `RTCSession` that is sending a string of tones.
 	 *
@@ -117,19 +150,22 @@ export class DTMF extends EventEmitter {
 	 */
 	eventHandlers: DTMFEventHandlers = {};
 
+	/**
+	 * @param session - The call the tone belongs to.
+	 *
+	 * @internal
+	 */
 	constructor(session: DTMFSession) {
 		super();
 
 		this.#session = session;
-		this.#direction = null;
-		this.#request = null;
 	}
 
 	/**
 	 * Whether the tone was sent or received.
 	 */
 	get direction(): Direction | null {
-		return this.#direction;
+		return this.#direction ?? null;
 	}
 
 	/**
@@ -154,6 +190,12 @@ export class DTMF extends EventEmitter {
 	 *   not one of the accepted tones.
 	 * - {@link InvalidStateError} if the session is neither confirmed, waiting
 	 *   for the ACK, nor in early state.
+	 *
+	 * @remarks
+	 * - Called by the `RTCSession`. Applications send tones through its
+	 *   `sendDTMF()` instead.
+	 *
+	 * @internal
 	 */
 	send(tone: string | number, options: SendDTMFOptions = {}): void {
 		if (tone === undefined) {
@@ -164,9 +206,9 @@ export class DTMF extends EventEmitter {
 
 		// Check RTCSession Status.
 		if (
-			this.#session.status !== this.#session.C.STATUS_CONFIRMED &&
-			this.#session.status !== this.#session.C.STATUS_WAITING_FOR_ACK &&
-			this.#session.status !== this.#session.C.STATUS_1XX_RECEIVED
+			this.#session.status !== Status.CONFIRMED &&
+			this.#session.status !== Status.WAITING_FOR_ACK &&
+			this.#session.status !== Status.PROVISIONAL_RESPONSE_RECEIVED
 		) {
 			throw new InvalidStateError(this.#session.status);
 		}
@@ -203,10 +245,10 @@ export class DTMF extends EventEmitter {
 		this.#session.newDTMF({
 			originator: 'local',
 			dtmf: this,
-			request: this.#request,
+			request: this.#request ?? null,
 		});
 
-		this.#session.sendRequest(JsSIP_C.INFO, {
+		this.#session.sendRequest(Method.INFO, {
 			extraHeaders,
 			eventHandlers: {
 				onSuccessResponse: response => {
@@ -244,13 +286,14 @@ export class DTMF extends EventEmitter {
 	 * 200.
 	 *
 	 * @remarks
-	 * - Called by the `RTCSession`. The application must not call it.
 	 * - A request whose body carries no recognizable tone is discarded, so no
 	 *   event is reported for it.
+	 *
+	 * @internal
 	 */
 	init_incoming(request: IncomingRequest): void {
-		const reg_tone = /^(Signal\s*?=\s*?)([0-9A-D#*]{1})(\s)?.*/;
-		const reg_duration = /^(Duration\s?=\s?)([0-9]{1,4})(\s)?.*/;
+		const regTone = /^(Signal\s*?=\s*?)([0-9A-D#*]{1})(\s)?.*/;
+		const regDuration = /^(Duration\s?=\s?)([0-9]{1,4})(\s)?.*/;
 
 		this.#direction = 'incoming';
 		this.#request = request;
@@ -261,19 +304,20 @@ export class DTMF extends EventEmitter {
 			const body = request.body.split('\n');
 
 			if (body.length >= 1) {
-				if (reg_tone.test(body[0]!)) {
-					this.#tone = body[0]!.replace(reg_tone, '$2');
+				if (regTone.test(body[0]!)) {
+					this.#tone = body[0]!.replace(regTone, '$2');
 				}
 			}
+
 			if (body.length >= 2) {
-				if (reg_duration.test(body[1]!)) {
-					this.#duration = parseInt(body[1]!.replace(reg_duration, '$2'), 10);
+				if (regDuration.test(body[1]!)) {
+					this.#duration = parseInt(body[1]!.replace(regDuration, '$2'), 10);
 				}
 			}
 		}
 
 		if (!this.#duration) {
-			this.#duration = C.DEFAULT_DURATION;
+			this.#duration = DEFAULT_DURATION_MS;
 		}
 
 		if (!this.#tone) {

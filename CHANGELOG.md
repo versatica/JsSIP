@@ -2,6 +2,17 @@
 
 ### NEXT
 
+- Grammar: Fix authority ABNF rule.
+
+### 3.14.2
+
+- UA: Fix, Hold dialogs, sessions and transactions in Maps. Thanks to zachariah@aplosai.com for reporting.
+
+### 3.14.1
+
+- RTCSession: Fix incoming NOTIFY without Event header field. Thanks to zachariah@aplosai.com for reporting.
+- RTCSession: Fix, Validate the Replaces of an incoming Refer-To. Thanks to zachariah@aplosai.com for reporting.
+
 ### 3.14.0
 
 - Subscriber: Add 'response' to 'terminated' event and unsubscribe upon UA.stop() (#978). Thanks to @neutrino38.

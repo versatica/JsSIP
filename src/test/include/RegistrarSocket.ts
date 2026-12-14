@@ -1,5 +1,5 @@
-import TestSocket from './TestSocket';
 import { buildResponse, header, method } from './sipMessage';
+import TestSocket from './TestSocket';
 
 export type RegistrarOptions = {
 	// The lifetime granted, when it is not the one the UA asked for.
@@ -10,7 +10,10 @@ export type RegistrarOptions = {
 
 /**
  * A registrar that accepts every REGISTER, echoing the Contact back with the
- * parameters it grants (RFC 3261, Section 10.3).
+ * parameters it grants.
+ *
+ * @see
+ * - [RFC 3261 section 10.3](https://datatracker.ietf.org/doc/html/rfc3261#section-10.3)
  */
 export default class RegistrarSocket extends TestSocket {
 	// Set to false to leave the following REGISTER unanswered.

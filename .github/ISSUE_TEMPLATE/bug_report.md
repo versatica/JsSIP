@@ -4,7 +4,6 @@ about: Report a bug in JsSIP
 title: ''
 labels: bug
 assignees: ''
-
 ---
 
 # Bug Report

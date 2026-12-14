@@ -1,4 +1,13 @@
 /**
+ * The errors we throw.
+ *
+ * @remarks
+ * - Reachable as `JsSIP.Exceptions` at runtime.
+ *
+ * @module Exceptions
+ */
+
+/**
  * Error during UA configuration object load.
  *
  * @example

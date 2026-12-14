@@ -1,22 +1,36 @@
-// `package.json` lives outside `rootDir` so it cannot be `import`ed. A plain
-// `require()` is not resolved by TypeScript against `rootDir`, so it is used
-// here instead.
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const pkg = require('../package.json') as { title: string; version: string };
+/**
+ * The causes reported in the `failed` and `ended` events, plus the values the
+ * other events and the options are typed with.
+ *
+ * @remarks
+ * - Reachable as `JsSIP.C` at runtime, which also carries the SIP constants we
+ *   work with internally.
+ *
+ * @module Constants
+ */
 
 /**
  * Value of the User-Agent header field of outgoing requests, unless the
  * `user_agent` configuration parameter overrides it.
+ *
+ * @remarks
+ * - The two placeholders are rewritten in `lib/` by `npm-scripts.mjs` with
+ *   what `package.json` holds, so that nothing has to read the manifest at
+ *   run time. See the note in `src/JsSIP.ts`.
+ *
+ * @internal
  */
-export const USER_AGENT = `${pkg.title} ${pkg.version}`;
+export const USER_AGENT: string = '__JSSIP_NAME__ __JSSIP_VERSION__';
 
 /**
- * The `sip` URI scheme.
+ * @internal
  */
 export const SIP = 'sip';
 
 /**
  * The `sips` URI scheme, which asks for the request to travel over TLS.
+ *
+ * @internal
  */
 export const SIPS = 'sips';
 
@@ -24,7 +38,7 @@ export const SIPS = 'sips';
  * Which side caused what an event reports.
  *
  * @remarks
- * - `system` is the library itself, for instance when a request times out.
+ * - `system` is us, for instance when a request times out.
  */
 export type Originator = 'local' | 'remote' | 'system';
 
@@ -62,7 +76,7 @@ export enum causes {
 	 */
 	SIP_FAILURE_CODE = 'SIP Failure Code',
 	/**
-	 * The library failed to carry the operation out.
+	 * We failed to carry the operation out.
 	 */
 	INTERNAL_ERROR = 'Internal Error',
 
@@ -152,8 +166,20 @@ export enum causes {
 }
 
 /**
+ * {@link causes} under the name used internally, singular since each value is
+ * one cause, and named after the `cause` field it is read from.
+ *
+ * @remarks
+ * - The same enum, so a value of either is a value of the other. The one an
+ *   application reaches through `JsSIP.C` is `causes`.
+ */
+export { causes as Cause };
+
+/**
  * The SIP response codes each {@link causes} member is reported for, indexed
  * by the name of the cause.
+ *
+ * @internal
  */
 export const SIP_ERROR_CAUSES: Record<string, number[]> = {
 	REDIRECTED: [300, 301, 302, 305, 380],
@@ -167,64 +193,31 @@ export const SIP_ERROR_CAUSES: Record<string, number[]> = {
 };
 
 /**
- * The ACK request method.
+ * The SIP request methods we send and receive.
+ *
+ * @internal
  */
-export const ACK = 'ACK';
+export const Method = {
+	ACK: 'ACK',
+	BYE: 'BYE',
+	CANCEL: 'CANCEL',
+	INFO: 'INFO',
+	INVITE: 'INVITE',
+	MESSAGE: 'MESSAGE',
+	NOTIFY: 'NOTIFY',
+	OPTIONS: 'OPTIONS',
+	REGISTER: 'REGISTER',
+	REFER: 'REFER',
+	UPDATE: 'UPDATE',
+	SUBSCRIBE: 'SUBSCRIBE',
+} as const;
 
 /**
- * The BYE request method.
+ * One of the request methods {@link Method} holds.
+ *
+ * @internal
  */
-export const BYE = 'BYE';
-
-/**
- * The CANCEL request method.
- */
-export const CANCEL = 'CANCEL';
-
-/**
- * The INFO request method.
- */
-export const INFO = 'INFO';
-
-/**
- * The INVITE request method.
- */
-export const INVITE = 'INVITE';
-
-/**
- * The MESSAGE request method.
- */
-export const MESSAGE = 'MESSAGE';
-
-/**
- * The NOTIFY request method.
- */
-export const NOTIFY = 'NOTIFY';
-
-/**
- * The OPTIONS request method.
- */
-export const OPTIONS = 'OPTIONS';
-
-/**
- * The REGISTER request method.
- */
-export const REGISTER = 'REGISTER';
-
-/**
- * The REFER request method.
- */
-export const REFER = 'REFER';
-
-/**
- * The UPDATE request method.
- */
-export const UPDATE = 'UPDATE';
-
-/**
- * The SUBSCRIBE request method.
- */
-export const SUBSCRIBE = 'SUBSCRIBE';
+export type Method = (typeof Method)[keyof typeof Method];
 
 /**
  * How DTMF tones are sent within a session.
@@ -238,7 +231,6 @@ export enum DTMF_TRANSPORT {
 	/**
 	 * In an INFO request carrying an `application/dtmf-relay` body.
 	 */
-	// eslint-disable-next-line no-shadow
 	INFO = 'INFO',
 	/**
 	 * In the media stream, as the RTP payload defined by
@@ -248,11 +240,13 @@ export enum DTMF_TRANSPORT {
 }
 
 /**
- * The reason phrase the library puts in a response, indexed by status code.
+ * The reason phrase we put in a response, indexed by status code.
  *
  * @remarks
  * - Taken from the
  *   [IANA SIP parameters registry](https://www.iana.org/assignments/sip-parameters).
+ *
+ * @internal
  */
 export const REASON_PHRASE: Record<number, string> = {
 	100: 'Trying',
@@ -330,46 +324,56 @@ export const REASON_PHRASE: Record<number, string> = {
 };
 
 /**
- * Value of the Allow header field of outgoing messages, so the request
- * methods the library accepts.
+ * Value of the Allow header field of outgoing messages, so the request methods
+ * we accept.
+ *
+ * @internal
  */
 export const ALLOWED_METHODS =
 	'INVITE,ACK,CANCEL,BYE,UPDATE,MESSAGE,OPTIONS,REFER,INFO,NOTIFY,SUBSCRIBE';
 
 /**
- * Value of the Accept header field of outgoing messages, so the body types
- * the library accepts.
+ * Value of the Accept header field of outgoing messages, so the body types we
+ * accept.
+ *
+ * @internal
  */
 export const ACCEPTED_BODY_TYPES = 'application/sdp, application/dtmf-relay';
 
 /**
  * Value of the Max-Forwards header field of outgoing requests.
+ *
+ * @internal
  */
 export const MAX_FORWARDS = 69;
 
 /**
- * Default session interval (in seconds) proposed in the Session-Expires
- * header field, as defined by
- * [RFC 4028](https://datatracker.ietf.org/doc/html/rfc4028).
+ * Default session interval proposed in the Session-Expires header field, as
+ * defined by [RFC 4028](https://datatracker.ietf.org/doc/html/rfc4028).
+ *
+ * @internal
  */
-export const SESSION_EXPIRES = 90;
+export const SESSION_EXPIRES_SEC = 90;
 
 /**
- * Lowest session interval (in seconds) the library accepts, announced in the
- * Min-SE header field.
+ * Lowest session interval we accept, announced in the Min-SE header field.
+ *
+ * @internal
  */
-export const MIN_SESSION_EXPIRES = 60;
+export const MIN_SESSION_EXPIRES_SEC = 60;
 
 /**
- * Longest the UA waits (in seconds) before retrying a lost transport, unless
- * the `connection_recovery_max_interval` configuration parameter overrides
- * it.
+ * Longest the UA waits before retrying a lost transport, unless the
+ * `connection_recovery_max_interval` configuration parameter overrides it.
+ *
+ * @internal
  */
-export const CONNECTION_RECOVERY_MAX_INTERVAL = 30;
+export const CONNECTION_RECOVERY_MAX_INTERVAL_SEC = 30;
 
 /**
- * Shortest the UA waits (in seconds) before retrying a lost transport, unless
- * the `connection_recovery_min_interval` configuration parameter overrides
- * it.
+ * Shortest the UA waits before retrying a lost transport, unless the
+ * `connection_recovery_min_interval` configuration parameter overrides it.
+ *
+ * @internal
  */
-export const CONNECTION_RECOVERY_MIN_INTERVAL = 2;
+export const CONNECTION_RECOVERY_MIN_INTERVAL_SEC = 2;

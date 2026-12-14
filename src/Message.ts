@@ -1,20 +1,24 @@
-import type { UA } from './UA';
-import { EventEmitter } from 'events';
+/**
+ * Instant messaging with SIP MESSAGE requests.
+ *
+ * @module Message
+ */
 
-import * as JsSIP_C from './Constants';
-import type { Direction, Originator } from './Constants';
+import { Cause, type Direction, Method, type Originator } from './Constants';
+import { EnhancedEventEmitter } from './enhancedEvents';
 import { NotSupportedError } from './Exceptions';
 import { Logger } from './Logger';
+import { NameAddrHeader } from './NameAddrHeader';
 import { RequestSender } from './RequestSender';
-import * as SIPMessage from './SIPMessage';
-import type {
-	IncomingRequest,
-	IncomingResponse,
-	OutgoingRequestParams,
+import {
+	type IncomingRequest,
+	type IncomingResponse,
+	OutgoingRequest,
+	type OutgoingRequestParams,
 } from './SIPMessage';
+import type { UA } from './UA';
+import { URI } from './URI';
 import * as Utils from './Utils';
-import NameAddrHeader = require('./NameAddrHeader');
-import URI = require('./URI');
 
 const logger = new Logger('Message');
 
@@ -22,7 +26,13 @@ const logger = new Logger('Message');
  * Reported when the MESSAGE got a 2xx response.
  */
 export type MessageSucceededEvent = {
+	/**
+	 * Always `'remote'`, since only the peer can accept a MESSAGE.
+	 */
 	originator: Originator;
+	/**
+	 * The 2xx response that accepted it.
+	 */
 	response: IncomingResponse;
 };
 
@@ -30,16 +40,32 @@ export type MessageSucceededEvent = {
  * Reported when the MESSAGE could not be delivered.
  */
 export type MessageFailedEvent = {
+	/**
+	 * `'remote'` when the peer answered with a negative response, `'system'`
+	 * when the request timed out or the transport failed.
+	 */
 	originator: Originator;
+	/**
+	 * The negative response, and `null` when the originator is `'system'`.
+	 */
 	response: IncomingResponse | null;
-	cause: JsSIP_C.causes;
+	/**
+	 * Why the MESSAGE was not delivered.
+	 */
+	cause: Cause;
 };
 
 /**
  * The events a {@link Message} emits.
  */
 export type MessageEventMap = {
+	/**
+	 * The MESSAGE got a final positive response.
+	 */
 	succeeded: [event: MessageSucceededEvent];
+	/**
+	 * The MESSAGE got no final positive response.
+	 */
 	failed: [event: MessageFailedEvent];
 };
 
@@ -85,7 +111,17 @@ export type SendMessageOptions = {
  * Options accepted by `accept()`.
  */
 export type AcceptOptions = {
+	/**
+	 * Whole `Name: value` header field lines to add to the response.
+	 */
 	extraHeaders?: string[] | null;
+	/**
+	 * Body of the response.
+	 *
+	 * @remarks
+	 * - Give its Content-Type header field in `extraHeaders`. A body with
+	 *   none is labelled `application/sdp`.
+	 */
 	body?: string;
 };
 
@@ -93,7 +129,17 @@ export type AcceptOptions = {
  * Options accepted by `reject()`.
  */
 export type RejectOptions = {
+	/**
+	 * Whole `Name: value` header field lines to add to the response.
+	 */
 	extraHeaders?: string[] | null;
+	/**
+	 * Body of the response.
+	 *
+	 * @remarks
+	 * - Give its Content-Type header field in `extraHeaders`. A body with
+	 *   none is labelled `application/sdp`.
+	 */
 	body?: string;
 	/**
 	 * Status code of the response, between 300 and 699.
@@ -113,50 +159,49 @@ export type RejectOptions = {
  *
  * @example
  * ```ts
- * ua.sendMessage('sip:bob@example.com', 'Hello there', {
+ * const message = ua.sendMessage('sip:bob@example.com', 'Hello there', {
  *   eventHandlers: {
  *     succeeded: () => console.log('delivered'),
  *     failed: ({ cause }) => console.log('not delivered', cause),
  *   },
  * });
+ *
+ * message.data = { conversation: 42 };
  * ```
  */
-export class Message extends EventEmitter<MessageEventMap> {
+export class Message extends EnhancedEventEmitter<MessageEventMap> {
 	#ua: UA;
-	#request: SIPMessage.OutgoingRequest | IncomingRequest | null;
-	#closed: boolean;
-	#direction: Direction | null;
-	#local_identity: NameAddrHeader | null;
-	#remote_identity: NameAddrHeader | null;
-
+	#request?: OutgoingRequest | IncomingRequest;
+	#closed = false;
+	#direction?: Direction;
+	#localIdentity?: NameAddrHeader;
+	#remoteIdentity?: NameAddrHeader;
 	// Whether an incoming message has been replied.
-	#is_replied: boolean;
-
+	#isReplied = false;
 	// Custom message empty object for high level use.
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any
-	#data: any;
+	#data: any = {};
 
+	/**
+	 * @param ua - The UA that sends or received the MESSAGE.
+	 *
+	 * @remarks
+	 * - What `ua.sendMessage()` calls, and what the UA builds for a received
+	 *   MESSAGE. The application must not call it.
+	 *
+	 * @internal
+	 */
 	constructor(ua: UA) {
 		super();
 
 		this.#ua = ua;
-		this.#request = null;
-		this.#closed = false;
-
-		this.#direction = null;
-		this.#local_identity = null;
-		this.#remote_identity = null;
-
-		this.#is_replied = false;
-
-		this.#data = {};
 	}
 
 	/**
 	 * Whether the message was sent or received.
 	 */
 	get direction(): Direction | null {
-		return this.#direction;
+		return this.#direction ?? null;
 	}
 
 	/**
@@ -179,14 +224,14 @@ export class Message extends EventEmitter<MessageEventMap> {
 	 * Address of the local peer.
 	 */
 	get local_identity(): NameAddrHeader | null {
-		return this.#local_identity;
+		return this.#localIdentity ?? null;
 	}
 
 	/**
 	 * Address of the remote peer.
 	 */
 	get remote_identity(): NameAddrHeader | null {
-		return this.#remote_identity;
+		return this.#remoteIdentity ?? null;
 	}
 
 	/**
@@ -194,6 +239,8 @@ export class Message extends EventEmitter<MessageEventMap> {
 	 *
 	 * @param target - Address of the remote peer.
 	 * @param body - Content of the message.
+	 * @param options - Content type and extra header fields of the MESSAGE,
+	 *   plus the listeners to register before it goes out.
 	 *
 	 * @throws
 	 * - `TypeError` if `target` or `body` is not given, or if `target` cannot
@@ -253,8 +300,8 @@ export class Message extends EventEmitter<MessageEventMap> {
 
 		extraHeaders.push(`Content-Type: ${contentType}`);
 
-		const request = new SIPMessage.OutgoingRequest(
-			JsSIP_C.MESSAGE,
+		const request = new OutgoingRequest(
+			Method.MESSAGE,
 			uri,
 			this.#ua,
 			requestParams,
@@ -267,7 +314,7 @@ export class Message extends EventEmitter<MessageEventMap> {
 			request.body = body;
 		}
 
-		const request_sender = new RequestSender(this.#ua, request, {
+		const requestSender = new RequestSender(this.#ua, request, {
 			onRequestTimeout: () => {
 				this.#onRequestTimeout();
 			},
@@ -281,7 +328,7 @@ export class Message extends EventEmitter<MessageEventMap> {
 
 		this.#newMessage('local', request);
 
-		request_sender.send();
+		requestSender.send();
 	}
 
 	/**
@@ -289,6 +336,8 @@ export class Message extends EventEmitter<MessageEventMap> {
 	 *
 	 * @remarks
 	 * - Called by the `UA`. The application must not call it.
+	 *
+	 * @internal
 	 */
 	init_incoming(request: IncomingRequest): void {
 		this.#request = request;
@@ -296,8 +345,8 @@ export class Message extends EventEmitter<MessageEventMap> {
 		this.#newMessage('remote', request);
 
 		// Reply with a 200 OK if the user didn't reply.
-		if (!this.#is_replied) {
-			this.#is_replied = true;
+		if (!this.#isReplied) {
+			this.#isReplied = true;
 			request.reply(200);
 		}
 
@@ -307,30 +356,35 @@ export class Message extends EventEmitter<MessageEventMap> {
 	/**
 	 * Accept the incoming message, answering it with a 200.
 	 *
+	 * @param options - Body and extra header fields of the response.
+	 *
 	 * @throws
 	 * - {@link NotSupportedError} if the message is outgoing.
 	 * - `Error` if the message was already replied.
 	 */
 	accept(options: AcceptOptions = {}): void {
-		const extraHeaders = Utils.cloneArray(options.extraHeaders);
-		const body = options.body;
-
 		if (this.#direction !== 'incoming') {
 			throw new NotSupportedError(
 				'"accept" not supported for outgoing Message'
 			);
 		}
 
-		if (this.#is_replied) {
+		if (this.#isReplied) {
 			throw new Error('incoming Message already replied');
 		}
 
-		this.#is_replied = true;
+		const extraHeaders = Utils.cloneArray(options.extraHeaders);
+		const body = options.body;
+
+		this.#isReplied = true;
 		this.#incomingRequest().reply(200, null, extraHeaders, body);
 	}
 
 	/**
 	 * Reject the incoming message.
+	 *
+	 * @param options - Status code, reason phrase, body and extra header
+	 *   fields of the response.
 	 *
 	 * @throws
 	 * - {@link NotSupportedError} if the message is outgoing.
@@ -338,26 +392,27 @@ export class Message extends EventEmitter<MessageEventMap> {
 	 * - `TypeError` if `status_code` is not between 300 and 699.
 	 */
 	reject(options: RejectOptions = {}): void {
-		const status_code = options.status_code || 480;
-		const reason_phrase = options.reason_phrase;
-		const extraHeaders = Utils.cloneArray(options.extraHeaders);
-		const body = options.body;
-
 		if (this.#direction !== 'incoming') {
 			throw new NotSupportedError(
 				'"reject" not supported for outgoing Message'
 			);
 		}
 
-		if (this.#is_replied) {
+		if (this.#isReplied) {
 			throw new Error('incoming Message already replied');
 		}
+
+		const status_code = options.status_code || 480;
 
 		if (status_code < 300 || status_code >= 700) {
 			throw new TypeError(`Invalid status_code: ${status_code}`);
 		}
 
-		this.#is_replied = true;
+		const reason_phrase = options.reason_phrase;
+		const extraHeaders = Utils.cloneArray(options.extraHeaders);
+		const body = options.body;
+
+		this.#isReplied = true;
 		this.#incomingRequest().reply(
 			status_code,
 			reason_phrase,
@@ -378,6 +433,7 @@ export class Message extends EventEmitter<MessageEventMap> {
 		if (this.#closed) {
 			return;
 		}
+
 		switch (true) {
 			case /^1[0-9]{2}$/.test(String(response.status_code)): {
 				// Ignore provisional responses.
@@ -386,6 +442,7 @@ export class Message extends EventEmitter<MessageEventMap> {
 
 			case /^2[0-9]{2}$/.test(String(response.status_code)): {
 				this.#succeeded('remote', response);
+
 				break;
 			}
 
@@ -393,6 +450,7 @@ export class Message extends EventEmitter<MessageEventMap> {
 				const cause = Utils.sipErrorCause(response.status_code);
 
 				this.#failed('remote', response, cause);
+
 				break;
 			}
 		}
@@ -402,14 +460,16 @@ export class Message extends EventEmitter<MessageEventMap> {
 		if (this.#closed) {
 			return;
 		}
-		this.#failed('system', null, JsSIP_C.causes.REQUEST_TIMEOUT);
+
+		this.#failed('system', null, Cause.REQUEST_TIMEOUT);
 	}
 
 	#onTransportError(): void {
 		if (this.#closed) {
 			return;
 		}
-		this.#failed('system', null, JsSIP_C.causes.CONNECTION_ERROR);
+
+		this.#failed('system', null, Cause.CONNECTION_ERROR);
 	}
 
 	#close(): void {
@@ -421,16 +481,16 @@ export class Message extends EventEmitter<MessageEventMap> {
 
 	#newMessage(
 		originator: Originator,
-		request: SIPMessage.OutgoingRequest | IncomingRequest
+		request: OutgoingRequest | IncomingRequest
 	): void {
 		if (originator === 'remote') {
 			this.#direction = 'incoming';
-			this.#local_identity = request.to;
-			this.#remote_identity = request.from;
+			this.#localIdentity = request.to;
+			this.#remoteIdentity = request.from;
 		} else if (originator === 'local') {
 			this.#direction = 'outgoing';
-			this.#local_identity = request.from;
-			this.#remote_identity = request.to;
+			this.#localIdentity = request.from;
+			this.#remoteIdentity = request.to;
 		}
 
 		this.#ua.newMessage(this, {
@@ -443,13 +503,11 @@ export class Message extends EventEmitter<MessageEventMap> {
 	#failed(
 		originator: Originator,
 		response: IncomingResponse | null,
-		cause: JsSIP_C.causes
+		cause: Cause
 	): void {
 		logger.debug('MESSAGE failed');
 
 		this.#close();
-
-		logger.debug('emit "failed"');
 
 		this.emit('failed', {
 			originator,
@@ -462,8 +520,6 @@ export class Message extends EventEmitter<MessageEventMap> {
 		logger.debug('MESSAGE succeeded');
 
 		this.#close();
-
-		logger.debug('emit "succeeded"');
 
 		this.emit('succeeded', {
 			originator,

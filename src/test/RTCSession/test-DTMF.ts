@@ -1,7 +1,17 @@
 import { once } from 'events';
 import { setTimeout as delay } from 'timers/promises';
-
-import '../include/common';
+import type { Originator } from '../../Constants';
+import type { DialogSendRequestOptions } from '../../Dialog';
+import { InvalidStateError } from '../../Exceptions';
+import { UA } from '../../JsSIP';
+import { type RTCSession, Status } from '../../RTCSession';
+import {
+	DEFAULT_DURATION_MS,
+	DTMF,
+	type DTMFSession,
+	MIN_DURATION_MS,
+} from '../../RTCSession/DTMF';
+import type { IncomingRequest, IncomingResponse } from '../../SIPMessage';
 import {
 	body,
 	buildRequest,
@@ -11,17 +21,10 @@ import {
 	status,
 } from '../include/sipMessage';
 import TestSocket from '../include/TestSocket';
-import { installWebRTC, sdp } from '../include/webrtc';
 import { startUA, stopUA } from '../include/ua';
+import { installWebRTC, sdp } from '../include/webrtc';
 
-import type { Originator } from '../../Constants';
-import type { DialogSendRequestOptions } from '../../Dialog';
-import { InvalidStateError } from '../../Exceptions';
-import type { DTMFSession } from '../../RTCSession/DTMF';
-import { C, DTMF } from '../../RTCSession/DTMF';
-import type { RTCSession } from '../../RTCSession';
-import type { IncomingRequest, IncomingResponse } from '../../SIPMessage';
-import { UA } from '../../JsSIP';
+import '../include/common';
 
 const CONTENT_TYPE = 'application/dtmf-relay';
 
@@ -36,31 +39,16 @@ type NewDTMFEvent = {
 // A response is only handed around, so nothing has to be in it.
 const RESPONSE = {} as IncomingResponse;
 
-// The RTCSession status codes a tone looks at. The values are the ones
-// RTCSession gives them, though the tone only ever compares the status it is
-// told against these.
-const STATUS = {
-	STATUS_1XX_RECEIVED: 2,
-	STATUS_WAITING_FOR_ACK: 6,
-	STATUS_TERMINATED: 8,
-	STATUS_CONFIRMED: 9,
-};
-
 /**
  * Stands in for the `RTCSession` a tone belongs to, recording what the tone
  * asks of it.
  */
 class FakeSession implements DTMFSession {
-	status: number = STATUS.STATUS_CONFIRMED;
-
-	readonly C = STATUS;
-
+	status: Status = Status.CONFIRMED;
 	// Every request the tone has asked to be sent, in order.
 	readonly sent: { method: string; options: DialogSendRequestOptions }[] = [];
-
 	// The tones reported through newDTMF().
 	readonly reported: NewDTMFEvent[] = [];
-
 	// The failures the tone has handed back, in order.
 	readonly failures: string[] = [];
 
@@ -106,7 +94,6 @@ class FakeSession implements DTMFSession {
 class FakeRequest {
 	// Status codes this request has been answered with, in order.
 	readonly replies: number[] = [];
-
 	readonly body: string;
 
 	constructor(payload: string) {
@@ -209,7 +196,7 @@ describe('DTMF.send()', () => {
 	test('a session in no state to send is refused', () => {
 		const session = new FakeSession();
 
-		session.status = STATUS.STATUS_TERMINATED;
+		session.status = Status.TERMINATED;
 
 		expect(() => new DTMF(session).send('1')).toThrow(InvalidStateError);
 		expect(session.sent).toHaveLength(0);
@@ -292,7 +279,7 @@ describe('DTMF.init_incoming()', () => {
 		dtmf.init_incoming(new FakeRequest('Signal=*').asRequest);
 
 		expect(dtmf.tone).toBe('*');
-		expect(dtmf.duration).toBe(C.DEFAULT_DURATION);
+		expect(dtmf.duration).toBe(DEFAULT_DURATION_MS);
 	});
 
 	test('a body carrying no tone is answered but reported to nobody', () => {
@@ -335,16 +322,19 @@ class PeerSocket extends TestSocket {
 				this.receive(
 					...[100, 180, 200].map(code => this.answer(request, code))
 				);
+
 				break;
 			}
 
 			case 'INFO': {
 				this.receive(this.answer(request, this.toInfo));
+
 				break;
 			}
 
 			case 'BYE': {
 				this.receive(this.answer(request, 200));
+
 				break;
 			}
 		}
@@ -467,9 +457,9 @@ describe('DTMF within a session', () => {
 		);
 
 		expect(infos.map(info => body(info))).toEqual([
-			`Signal=1\r\nDuration=${C.MIN_DURATION}`,
-			`Signal=A\r\nDuration=${C.MIN_DURATION}`,
-			`Signal=#\r\nDuration=${C.MIN_DURATION}`,
+			`Signal=1\r\nDuration=${MIN_DURATION_MS}`,
+			`Signal=A\r\nDuration=${MIN_DURATION_MS}`,
+			`Signal=#\r\nDuration=${MIN_DURATION_MS}`,
 		]);
 
 		expect(reported.map(event => [event.originator, event.dtmf.tone])).toEqual([

@@ -1,19 +1,19 @@
-import '../include/common';
-
 import { causes } from '../../Constants';
 import type { DialogRequestSenderEventHandlers } from '../../Dialog/RequestSender';
-import type {
-	ReferNotifyEvent,
-	ReferSubscriberSession,
-	ReplacedSession,
+import {
+	type ReferNotifyEvent,
+	ReferSubscriber,
+	type ReferSubscriberSession,
+	type ReplacedSession,
 } from '../../RTCSession/ReferSubscriber';
-import { ReferSubscriber } from '../../RTCSession/ReferSubscriber';
 import type {
 	IncomingRequest,
 	IncomingResponse,
 	OutgoingRequest,
 } from '../../SIPMessage';
-import URI = require('../../URI');
+import { URI } from '../../URI';
+
+import '../include/common';
 
 const TARGET = 'sip:bob@example.com';
 const CALL_ID = 'a84b4c76e66710';

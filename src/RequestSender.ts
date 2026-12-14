@@ -1,16 +1,19 @@
-import type { UA } from './UA';
-import * as JsSIP_C from './Constants';
-import { DigestAuthentication } from './DigestAuthentication';
-import type { DigestChallenge } from './DigestAuthentication';
+import { Method } from './Constants';
+import {
+	DigestAuthentication,
+	type DigestChallenge,
+} from './DigestAuthentication';
 import { Logger } from './Logger';
 import type { IncomingResponse, OutgoingRequest } from './SIPMessage';
 import * as Transactions from './Transactions';
+import { Status as UAStatus, type UA } from './UA';
+import { noop } from './Utils';
 
 const logger = new Logger('RequestSender');
 
 /**
  * The callbacks a request sender reports to the applicant. Every one of them is
- * optional; the ones left out fall back to `DEFAULT_EVENT_HANDLERS`.
+ * optional; the ones left out do nothing.
  */
 export interface RequestSenderEventHandlers {
 	onRequestTimeout(): void;
@@ -29,26 +32,17 @@ export type ClientTransaction =
 	| Transactions.InviteClientTransaction
 	| Transactions.AckClientTransaction;
 
-// Default event handlers.
-const DEFAULT_EVENT_HANDLERS: RequestSenderEventHandlers = {
-	onRequestTimeout: () => {},
-	onTransportError: () => {},
-	onReceiveResponse: () => {},
-	onAuthenticated: () => {},
-};
-
 export class RequestSender {
 	/**
 	 * Not set by the constructor. Set by `send()`, which every applicant
 	 * calls right after construction.
 	 */
 	clientTransaction?: ClientTransaction;
-
 	#ua: UA;
 	#eventHandlers: RequestSenderEventHandlers;
 	#method: string;
 	#request: OutgoingRequest;
-	#auth: DigestAuthentication | null = null;
+	#auth?: DigestAuthentication;
 	#challenged = false;
 	#staled = false;
 
@@ -61,27 +55,18 @@ export class RequestSender {
 		this.#method = request.method;
 		this.#request = request;
 
-		// NOTE: Fills the given object in place, so the applicant sees the
-		// defaults too.
-		this.#eventHandlers = Object.assign(eventHandlers, {
-			onRequestTimeout:
-				eventHandlers.onRequestTimeout ||
-				DEFAULT_EVENT_HANDLERS.onRequestTimeout,
-			onTransportError:
-				eventHandlers.onTransportError ||
-				DEFAULT_EVENT_HANDLERS.onTransportError,
-			onReceiveResponse:
-				eventHandlers.onReceiveResponse ||
-				DEFAULT_EVENT_HANDLERS.onReceiveResponse,
-			onAuthenticated:
-				eventHandlers.onAuthenticated || DEFAULT_EVENT_HANDLERS.onAuthenticated,
-		});
+		this.#eventHandlers = {
+			onRequestTimeout: eventHandlers.onRequestTimeout ?? noop,
+			onTransportError: eventHandlers.onTransportError ?? noop,
+			onReceiveResponse: eventHandlers.onReceiveResponse ?? noop,
+			onAuthenticated: eventHandlers.onAuthenticated ?? noop,
+		};
 
 		// If ua is in closing process or even closed just allow sending Bye and ACK.
 		if (
-			ua.status === ua.C.STATUS_USER_CLOSED &&
-			this.#method !== JsSIP_C.BYE &&
-			this.#method !== JsSIP_C.ACK
+			ua.status === UAStatus.USER_CLOSED &&
+			this.#method !== Method.BYE &&
+			this.#method !== Method.ACK
 		) {
 			this.#eventHandlers.onTransportError();
 		}
@@ -111,8 +96,10 @@ export class RequestSender {
 					this.#request,
 					eventHandlers
 				);
+
 				break;
 			}
+
 			case 'ACK': {
 				this.clientTransaction = new Transactions.AckClientTransaction(
 					this.#ua,
@@ -120,8 +107,10 @@ export class RequestSender {
 					this.#request,
 					eventHandlers
 				);
+
 				break;
 			}
+
 			default: {
 				this.clientTransaction = new Transactions.NonInviteClientTransaction(
 					this.#ua,
@@ -194,6 +183,7 @@ export class RequestSender {
 
 					return;
 				}
+
 				this.#challenged = true;
 
 				// Update ha1 and realm in the UA.

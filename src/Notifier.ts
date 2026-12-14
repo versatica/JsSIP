@@ -1,13 +1,19 @@
-import type { UA } from './UA';
-import { EventEmitter } from 'events';
+/**
+ * The notifier side of a subscription.
+ *
+ * @module Notifier
+ */
 
-import * as JsSIP_C from './Constants';
-import { Dialog } from './Dialog';
-import type { DialogId } from './Dialog';
+import { Method } from './Constants';
+import { Dialog, type DialogId } from './Dialog';
+import { EnhancedEventEmitter } from './enhancedEvents';
 import { InvalidStateError } from './Exceptions';
 import { Logger } from './Logger';
 import type { IncomingRequest } from './SIPMessage';
+import type { UA } from './UA';
 import * as Utils from './Utils';
+
+export type { DialogId } from './Dialog';
 
 const logger = new Logger('Notifier');
 
@@ -15,12 +21,37 @@ const logger = new Logger('Notifier');
  * Why the notifier stopped, as reported by the `terminated` event.
  */
 export enum TerminationCode {
+	/**
+	 * No response to a NOTIFY arrived before its transaction timed out.
+	 */
 	NOTIFY_RESPONSE_TIMEOUT = 0,
+	/**
+	 * A NOTIFY could not be sent because the transport failed.
+	 */
 	NOTIFY_TRANSPORT_ERROR = 1,
+	/**
+	 * A NOTIFY was answered with a failure response, or the dialog it was
+	 * sent in no longer exists.
+	 */
 	NOTIFY_NON_OK_RESPONSE = 2,
+	/**
+	 * A NOTIFY was challenged and the configured credentials did not answer
+	 * the challenge.
+	 */
 	NOTIFY_AUTHENTICATION_FAILED = 3,
+	/**
+	 * {@link Notifier.terminate} sent the final NOTIFY.
+	 */
 	FINAL_NOTIFY_SENT = 4,
+	/**
+	 * The subscriber ended the subscription, with a SUBSCRIBE carrying
+	 * `Expires: 0`.
+	 */
 	UNSUBSCRIBE_RECEIVED = 5,
+	/**
+	 * The subscription ran out, so the final NOTIFY went out with a
+	 * `reason=timeout` parameter.
+	 */
 	SUBSCRIPTION_EXPIRED = 6,
 }
 
@@ -29,37 +60,23 @@ export enum TerminationCode {
  * every NOTIFY reports.
  */
 export enum State {
+	/**
+	 * The subscription was accepted but the event is not reported yet, so it
+	 * is waiting for whatever authorizes it.
+	 */
 	PENDING = 0,
+	/**
+	 * The subscription is authorized and the event is reported.
+	 */
 	ACTIVE = 1,
+	/**
+	 * The subscription is over and the notifier is of no further use.
+	 */
 	TERMINATED = 2,
 }
 
-/**
- * The constants the notifier exposes, both as a static and as an instance
- * member.
- *
- * @remarks
- * - {@link TerminationCode} and {@link State} hold the same values under
- *   shorter names, and are what the notifier itself is typed with.
- */
-export const C = {
-	// Termination codes.
-	NOTIFY_RESPONSE_TIMEOUT: TerminationCode.NOTIFY_RESPONSE_TIMEOUT,
-	NOTIFY_TRANSPORT_ERROR: TerminationCode.NOTIFY_TRANSPORT_ERROR,
-	NOTIFY_NON_OK_RESPONSE: TerminationCode.NOTIFY_NON_OK_RESPONSE,
-	NOTIFY_AUTHENTICATION_FAILED: TerminationCode.NOTIFY_AUTHENTICATION_FAILED,
-	FINAL_NOTIFY_SENT: TerminationCode.FINAL_NOTIFY_SENT,
-	UNSUBSCRIBE_RECEIVED: TerminationCode.UNSUBSCRIBE_RECEIVED,
-	SUBSCRIPTION_EXPIRED: TerminationCode.SUBSCRIPTION_EXPIRED,
-
-	// Notifer states.
-	STATE_PENDING: State.PENDING,
-	STATE_ACTIVE: State.ACTIVE,
-	STATE_TERMINATED: State.TERMINATED,
-
-	// RFC 6665 3.1.1, default expires value.
-	DEFAULT_EXPIRES_SEC: 900,
-};
+// RFC 6665 3.1.1, default expires value.
+const DEFAULT_EXPIRES_SEC = 900;
 
 /**
  * The events a {@link Notifier} emits.
@@ -109,7 +126,7 @@ export type NotifierOptions = {
 	 * How long (in seconds) the subscription lasts when the SUBSCRIBE carries
 	 * no Expires header field.
 	 *
-	 * @defaultValue {@link C.DEFAULT_EXPIRES_SEC}
+	 * @defaultValue `900`
 	 */
 	defaultExpires?: number;
 };
@@ -123,8 +140,23 @@ export type NotifierOptions = {
  *   `newSubscribe` event.
  * - Register the listeners first and call {@link Notifier.start} last, since
  *   `start()` reports the SUBSCRIBE that created the notifier.
+ *
+ * @example
+ * ```ts
+ * ua.on('newSubscribe', ({ request }) => {
+ *   const notifier = ua.notify(request, 'application/pidf+xml');
+ *
+ *   notifier.on('subscribe', isUnsubscribe => {
+ *     if (!isUnsubscribe) {
+ *       notifier.notify('<presence/>');
+ *     }
+ *   });
+ *
+ *   notifier.start();
+ * });
+ * ```
  */
-export class Notifier extends EventEmitter<NotifierEventMap> {
+export class Notifier extends EnhancedEventEmitter<NotifierEventMap> {
 	/**
 	 * Answer a SUBSCRIBE the UA cannot dispatch to an existing dialog,
 	 * invoking the callback when it is one a notifier could serve.
@@ -133,6 +165,8 @@ export class Notifier extends EventEmitter<NotifierEventMap> {
 	 * - Called by the `UA`. The application must not call it.
 	 * - A SUBSCRIBE that does not pass {@link Notifier.checkSubscribe} is
 	 *   answered 405 and the callback is not invoked.
+	 *
+	 * @internal
 	 */
 	static init_incoming(request: IncomingRequest, callback: () => void): void {
 		try {
@@ -163,21 +197,25 @@ export class Notifier extends EventEmitter<NotifierEventMap> {
 		if (!subscribe) {
 			throw new TypeError('Not enough arguments. Missing subscribe request');
 		}
-		if (subscribe.method !== JsSIP_C.SUBSCRIBE) {
+
+		if (subscribe.method !== Method.SUBSCRIBE) {
 			throw new TypeError('Invalid method for Subscribe request');
 		}
+
 		if (!subscribe.hasHeader('contact')) {
 			throw new TypeError('Missing Contact header in subscribe request');
 		}
+
 		if (!subscribe.hasHeader('event')) {
 			throw new TypeError('Missing Event header in subscribe request');
 		}
+
 		const expires = subscribe.getHeader('expires');
 
 		if (expires) {
-			const parsed_expires = parseInt(expires);
+			const parsedExpires = parseInt(expires);
 
-			if (!Utils.isDecimal(parsed_expires) || parsed_expires < 0) {
+			if (!Utils.isDecimal(parsedExpires) || parsedExpires < 0) {
 				throw new TypeError(
 					'Invalid Expires header field in subscribe request'
 				);
@@ -186,27 +224,19 @@ export class Notifier extends EventEmitter<NotifierEventMap> {
 	}
 
 	/**
-	 * The constants above, reachable without the instance.
-	 */
-	static get C(): typeof C {
-		return C;
-	}
-
-	/**
 	 * The UA the notifier belongs to.
 	 *
 	 * @internal
 	 */
 	readonly ua: UA;
-
-	#initial_subscribe: IncomingRequest;
-	#dialog: Dialog | null = null;
+	#initialSubscribe: IncomingRequest;
+	#dialog?: Dialog;
 	#expires: number = 0;
-	#expires_timestamp: number | null = null;
-	#expires_timer: ReturnType<typeof setTimeout> | null = null;
+	#expiresTimestamp?: number;
+	#expiresTimer?: ReturnType<typeof setTimeout>;
 	#defaultExpires: number;
 	#state: State;
-	#content_type: string;
+	#contentType: string;
 	#headers: string[];
 	#contact: string;
 	#data: unknown = {};
@@ -216,20 +246,28 @@ export class Notifier extends EventEmitter<NotifierEventMap> {
 	 * @param subscribe - The SUBSCRIBE to accept.
 	 * @param contentType - Value of the Content-Type header field of every
 	 *   NOTIFY that carries a body.
+	 * @param options - What the notifier answers the SUBSCRIBE with.
 	 *
 	 * @throws
 	 * - `TypeError` if `contentType` is not given, or if the SUBSCRIBE does
 	 *   not pass {@link Notifier.checkSubscribe}.
+	 *
+	 * @remarks
+	 * - What `ua.notify()` calls. The application must not call it.
+	 *
+	 * @internal
 	 */
 	constructor(
 		ua: UA,
 		subscribe: IncomingRequest,
 		contentType: string,
-		{ extraHeaders, allowEvents, pending, defaultExpires }: NotifierOptions = {}
+		options: NotifierOptions = {}
 	) {
 		logger.debug('new');
 
 		super();
+
+		const { extraHeaders, allowEvents, pending, defaultExpires } = options;
 
 		if (!contentType) {
 			throw new TypeError('Not enough arguments. Missing contentType');
@@ -240,13 +278,13 @@ export class Notifier extends EventEmitter<NotifierEventMap> {
 		const eventName = subscribe.getHeader('event');
 
 		this.ua = ua;
-		this.#initial_subscribe = subscribe;
-		this.#defaultExpires = defaultExpires || C.DEFAULT_EXPIRES_SEC;
+		this.#initialSubscribe = subscribe;
+		this.#defaultExpires = defaultExpires || DEFAULT_EXPIRES_SEC;
 
 		// Notifier state: pending, active, terminated.
 		this.#state = pending ? State.PENDING : State.ACTIVE;
 
-		this.#content_type = contentType;
+		this.#contentType = contentType;
 		this.#headers = Utils.cloneArray(extraHeaders);
 		this.#headers.push(`Event: ${eventName}`);
 
@@ -266,13 +304,6 @@ export class Notifier extends EventEmitter<NotifierEventMap> {
 		}
 
 		subscribe.to_tag = Utils.newTag();
-	}
-
-	/**
-	 * The constants above.
-	 */
-	get C(): typeof C {
-		return C;
 	}
 
 	/**
@@ -314,9 +345,11 @@ export class Notifier extends EventEmitter<NotifierEventMap> {
 	 * - Covers the fetch subscribe of
 	 *   [RFC 6665 Section 4.4.3](https://datatracker.ietf.org/doc/html/rfc6665#section-4.4.3),
 	 *   an initial SUBSCRIBE with `Expires: 0`.
+	 *
+	 * @internal
 	 */
 	receiveRequest(request: IncomingRequest): void {
-		if (request.method !== JsSIP_C.SUBSCRIBE) {
+		if (request.method !== Method.SUBSCRIBE) {
 			request.reply(405);
 
 			return;
@@ -339,16 +372,14 @@ export class Notifier extends EventEmitter<NotifierEventMap> {
 		request.reply(200, null, [`Expires: ${this.#expires}`, `${this.#contact}`]);
 
 		const body = request.body;
-		const content_type = request.getHeader('content-type');
+		const contentType = request.getHeader('content-type');
 		const is_unsubscribe = this.#expires === 0;
 
 		if (!is_unsubscribe) {
 			this.#setExpiresTimer();
 		}
 
-		logger.debug('emit "subscribe"');
-
-		this.emit('subscribe', is_unsubscribe, request, body, content_type);
+		this.emit('subscribe', is_unsubscribe, request, body, contentType);
 
 		if (is_unsubscribe) {
 			this.#terminateDialog(TerminationCode.UNSUBSCRIBE_RECEIVED);
@@ -373,7 +404,7 @@ export class Notifier extends EventEmitter<NotifierEventMap> {
 			throw new InvalidStateError(this.#state);
 		}
 
-		this.receiveRequest(this.#initial_subscribe);
+		this.receiveRequest(this.#initialSubscribe);
 	}
 
 	/**
@@ -415,16 +446,16 @@ export class Notifier extends EventEmitter<NotifierEventMap> {
 		}
 
 		const expires = Math.floor(
-			(this.#expires_timestamp! - new Date().getTime()) / 1000
+			(this.#expiresTimestamp! - new Date().getTime()) / 1000
 		);
 
 		// expires_timer is about to trigger. Clean up the timer and terminate.
 		if (expires <= 0) {
-			if (!this.#expires_timer) {
+			if (!this.#expiresTimer) {
 				logger.error('expires timer is not set');
 			}
 
-			clearTimeout(this.#expires_timer!);
+			clearTimeout(this.#expiresTimer);
 
 			this.terminate(body, 'timeout');
 		} else {
@@ -478,13 +509,16 @@ export class Notifier extends EventEmitter<NotifierEventMap> {
 		if (this.#state === State.TERMINATED) {
 			return;
 		}
+
 		this.#state = State.TERMINATED;
 
-		clearTimeout(this.#expires_timer!);
+		clearTimeout(this.#expiresTimer);
+
 		if (this.#dialog) {
 			this.#dialog.terminate();
-			this.#dialog = null;
+			this.#dialog = undefined;
 		}
+
 		logger.debug(`emit "terminated" code=${termination_code}`);
 
 		this.emit('terminated', termination_code);
@@ -539,10 +573,10 @@ export class Notifier extends EventEmitter<NotifierEventMap> {
 		}
 
 		if (body) {
-			headers.push(`Content-Type: ${this.#content_type}`);
+			headers.push(`Content-Type: ${this.#contentType}`);
 		}
 
-		this.#dialog!.sendRequest(JsSIP_C.NOTIFY, {
+		this.#dialog!.sendRequest(Method.NOTIFY, {
 			body,
 			extraHeaders: headers,
 			eventHandlers: {
@@ -567,15 +601,13 @@ export class Notifier extends EventEmitter<NotifierEventMap> {
 	}
 
 	#setExpiresTimer(): void {
-		this.#expires_timestamp = new Date().getTime() + this.#expires * 1000;
+		this.#expiresTimestamp = new Date().getTime() + this.#expires * 1000;
 
-		clearTimeout(this.#expires_timer!);
-		this.#expires_timer = setTimeout(() => {
+		clearTimeout(this.#expiresTimer);
+		this.#expiresTimer = setTimeout(() => {
 			if (this.#state === State.TERMINATED) {
 				return;
 			}
-
-			logger.debug('emit "expired"');
 
 			// Client can hook into the 'expired' event and call terminate to send a custom notify.
 			this.emit('expired');
@@ -590,12 +622,15 @@ export class Notifier extends EventEmitter<NotifierEventMap> {
 			case State.PENDING: {
 				return 'pending';
 			}
+
 			case State.ACTIVE: {
 				return 'active';
 			}
+
 			case State.TERMINATED: {
 				return 'terminated';
 			}
+
 			default: {
 				throw new TypeError('wrong state value');
 			}

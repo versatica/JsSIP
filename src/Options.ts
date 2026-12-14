@@ -1,16 +1,23 @@
-import type { UA } from './UA';
-import { EventEmitter } from 'events';
+/**
+ * Capability querying with SIP OPTIONS requests.
+ *
+ * @module Options
+ */
 
-import * as JsSIP_C from './Constants';
-import type { Direction, Originator } from './Constants';
+import { Cause, type Direction, Method, type Originator } from './Constants';
+import { EnhancedEventEmitter } from './enhancedEvents';
 import { NotSupportedError } from './Exceptions';
 import { Logger } from './Logger';
+import { NameAddrHeader } from './NameAddrHeader';
 import { RequestSender } from './RequestSender';
-import * as SIPMessage from './SIPMessage';
-import type { IncomingRequest, IncomingResponse } from './SIPMessage';
+import {
+	type IncomingRequest,
+	type IncomingResponse,
+	OutgoingRequest,
+} from './SIPMessage';
+import type { UA } from './UA';
+import { URI } from './URI';
 import * as Utils from './Utils';
-import NameAddrHeader = require('./NameAddrHeader');
-import URI = require('./URI');
 
 const logger = new Logger('Options');
 
@@ -18,7 +25,14 @@ const logger = new Logger('Options');
  * Reported when the OPTIONS got a 2xx response.
  */
 export type OptionsSucceededEvent = {
+	/**
+	 * Always `'remote'`, since only the peer can answer an OPTIONS.
+	 */
 	originator: Originator;
+	/**
+	 * The 2xx response, whose Allow, Accept and Supported header fields
+	 * report what the peer can do.
+	 */
 	response: IncomingResponse;
 };
 
@@ -26,16 +40,32 @@ export type OptionsSucceededEvent = {
  * Reported when the OPTIONS could not be answered.
  */
 export type OptionsFailedEvent = {
+	/**
+	 * `'remote'` when the peer answered with a negative response, `'system'`
+	 * when the request timed out or the transport failed.
+	 */
 	originator: Originator;
+	/**
+	 * The negative response, and `null` when the originator is `'system'`.
+	 */
 	response: IncomingResponse | null;
-	cause: JsSIP_C.causes;
+	/**
+	 * Why the OPTIONS was not answered.
+	 */
+	cause: Cause;
 };
 
 /**
  * The events an {@link Options} emits.
  */
 export type OptionsEventMap = {
+	/**
+	 * The OPTIONS got a final positive response.
+	 */
 	succeeded: [event: OptionsSucceededEvent];
+	/**
+	 * The OPTIONS got no final positive response.
+	 */
 	failed: [event: OptionsFailedEvent];
 };
 
@@ -72,7 +102,17 @@ export type SendOptionsOptions = {
  * Options accepted by `accept()`.
  */
 export type AcceptOptions = {
+	/**
+	 * Whole `Name: value` header field lines to add to the response.
+	 */
 	extraHeaders?: string[] | null;
+	/**
+	 * Body of the response.
+	 *
+	 * @remarks
+	 * - Give its Content-Type header field in `extraHeaders`. A body with
+	 *   none is labelled `application/sdp`.
+	 */
 	body?: string;
 };
 
@@ -80,7 +120,17 @@ export type AcceptOptions = {
  * Options accepted by `reject()`.
  */
 export type RejectOptions = {
+	/**
+	 * Whole `Name: value` header field lines to add to the response.
+	 */
 	extraHeaders?: string[] | null;
+	/**
+	 * Body of the response.
+	 *
+	 * @remarks
+	 * - Give its Content-Type header field in `extraHeaders`. A body with
+	 *   none is labelled `application/sdp`.
+	 */
 	body?: string;
 	/**
 	 * Status code of the response, between 300 and 699.
@@ -99,43 +149,42 @@ export type RejectOptions = {
  *
  * @example
  * ```ts
- * ua.sendOptions('sip:bob@example.com', undefined, {
+ * const options = ua.sendOptions('sip:bob@example.com', undefined, {
  *   eventHandlers: {
  *     succeeded: ({ response }) => console.log(response.getHeader('Allow')),
  *     failed: ({ cause }) => console.log('not answered', cause),
  *   },
  * });
+ *
+ * options.data = { probe: 'keepalive' };
  * ```
  */
-export class Options extends EventEmitter<OptionsEventMap> {
+export class Options extends EnhancedEventEmitter<OptionsEventMap> {
 	#ua: UA;
-	#request: SIPMessage.OutgoingRequest | IncomingRequest | null;
-	#closed: boolean;
-	#direction: Direction | null;
-	#local_identity: NameAddrHeader | null;
-	#remote_identity: NameAddrHeader | null;
-
+	#request?: OutgoingRequest | IncomingRequest;
+	#closed = false;
+	#direction?: Direction;
+	#localIdentity?: NameAddrHeader;
+	#remoteIdentity?: NameAddrHeader;
 	// Whether an incoming OPTIONS has been replied.
-	#is_replied: boolean;
-
+	#isReplied = false;
 	// Custom object for high level use.
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any
-	#data: any;
+	#data: any = {};
 
+	/**
+	 * @param ua - The UA that sends or received the OPTIONS.
+	 *
+	 * @remarks
+	 * - What `ua.sendOptions()` calls, and what the UA builds for a received
+	 *   OPTIONS. The application must not call it.
+	 *
+	 * @internal
+	 */
 	constructor(ua: UA) {
 		super();
 
 		this.#ua = ua;
-		this.#request = null;
-		this.#closed = false;
-
-		this.#direction = null;
-		this.#local_identity = null;
-		this.#remote_identity = null;
-
-		this.#is_replied = false;
-
-		this.#data = {};
 	}
 
 	/**
@@ -143,7 +192,7 @@ export class Options extends EventEmitter<OptionsEventMap> {
 	 * when the remote peer did.
 	 */
 	get direction(): Direction | null {
-		return this.#direction;
+		return this.#direction ?? null;
 	}
 
 	/**
@@ -167,7 +216,7 @@ export class Options extends EventEmitter<OptionsEventMap> {
 	 * `outgoing`, the To header field value when it is `incoming`.
 	 */
 	get local_identity(): NameAddrHeader | null {
-		return this.#local_identity;
+		return this.#localIdentity ?? null;
 	}
 
 	/**
@@ -175,7 +224,7 @@ export class Options extends EventEmitter<OptionsEventMap> {
 	 * `outgoing`, the From header field value when it is `incoming`.
 	 */
 	get remote_identity(): NameAddrHeader | null {
-		return this.#remote_identity;
+		return this.#remoteIdentity ?? null;
 	}
 
 	/**
@@ -183,6 +232,8 @@ export class Options extends EventEmitter<OptionsEventMap> {
 	 *
 	 * @param target - Address of the remote peer.
 	 * @param body - Content of the request, if any.
+	 * @param options - Content type and extra header fields of the OPTIONS,
+	 *   plus the listeners to register before it goes out.
 	 *
 	 * @throws
 	 * - `TypeError` if `target` is not given, or if it cannot be turned into a
@@ -224,8 +275,8 @@ export class Options extends EventEmitter<OptionsEventMap> {
 
 		extraHeaders.push(`Content-Type: ${contentType}`);
 
-		const request = new SIPMessage.OutgoingRequest(
-			JsSIP_C.OPTIONS,
+		const request = new OutgoingRequest(
+			Method.OPTIONS,
 			uri,
 			this.#ua,
 			null,
@@ -238,7 +289,7 @@ export class Options extends EventEmitter<OptionsEventMap> {
 			request.body = body;
 		}
 
-		const request_sender = new RequestSender(this.#ua, request, {
+		const requestSender = new RequestSender(this.#ua, request, {
 			onRequestTimeout: () => {
 				this.#onRequestTimeout();
 			},
@@ -252,7 +303,7 @@ export class Options extends EventEmitter<OptionsEventMap> {
 
 		this.#newOptions('local', request);
 
-		request_sender.send();
+		requestSender.send();
 	}
 
 	/**
@@ -260,6 +311,8 @@ export class Options extends EventEmitter<OptionsEventMap> {
 	 *
 	 * @remarks
 	 * - Called by the `UA`. The application must not call it.
+	 *
+	 * @internal
 	 */
 	init_incoming(request: IncomingRequest): void {
 		this.#request = request;
@@ -267,8 +320,8 @@ export class Options extends EventEmitter<OptionsEventMap> {
 		this.#newOptions('remote', request);
 
 		// Reply with a 200 OK if the user didn't reply.
-		if (!this.#is_replied) {
-			this.#is_replied = true;
+		if (!this.#isReplied) {
+			this.#isReplied = true;
 			request.reply(200);
 		}
 
@@ -278,30 +331,35 @@ export class Options extends EventEmitter<OptionsEventMap> {
 	/**
 	 * Accept the incoming OPTIONS, answering it with a 200.
 	 *
+	 * @param options - Body and extra header fields of the response.
+	 *
 	 * @throws
 	 * - {@link NotSupportedError} if the OPTIONS is outgoing.
 	 * - `Error` if the OPTIONS was already replied.
 	 */
 	accept(options: AcceptOptions = {}): void {
-		const extraHeaders = Utils.cloneArray(options.extraHeaders);
-		const body = options.body;
-
 		if (this.#direction !== 'incoming') {
 			throw new NotSupportedError(
 				'"accept" not supported for outgoing Options'
 			);
 		}
 
-		if (this.#is_replied) {
+		if (this.#isReplied) {
 			throw new Error('incoming Options already replied');
 		}
 
-		this.#is_replied = true;
+		const extraHeaders = Utils.cloneArray(options.extraHeaders);
+		const body = options.body;
+
+		this.#isReplied = true;
 		this.#incomingRequest().reply(200, null, extraHeaders, body);
 	}
 
 	/**
 	 * Reject the incoming OPTIONS.
+	 *
+	 * @param options - Status code, reason phrase, body and extra header
+	 *   fields of the response.
 	 *
 	 * @throws
 	 * - {@link NotSupportedError} if the OPTIONS is outgoing.
@@ -309,26 +367,27 @@ export class Options extends EventEmitter<OptionsEventMap> {
 	 * - `TypeError` if `status_code` is not between 300 and 699.
 	 */
 	reject(options: RejectOptions = {}): void {
-		const status_code = options.status_code || 480;
-		const reason_phrase = options.reason_phrase;
-		const extraHeaders = Utils.cloneArray(options.extraHeaders);
-		const body = options.body;
-
 		if (this.#direction !== 'incoming') {
 			throw new NotSupportedError(
 				'"reject" not supported for outgoing Options'
 			);
 		}
 
-		if (this.#is_replied) {
+		if (this.#isReplied) {
 			throw new Error('incoming Options already replied');
 		}
+
+		const status_code = options.status_code || 480;
 
 		if (status_code < 300 || status_code >= 700) {
 			throw new TypeError(`Invalid status_code: ${status_code}`);
 		}
 
-		this.#is_replied = true;
+		const reason_phrase = options.reason_phrase;
+		const extraHeaders = Utils.cloneArray(options.extraHeaders);
+		const body = options.body;
+
+		this.#isReplied = true;
 		this.#incomingRequest().reply(
 			status_code,
 			reason_phrase,
@@ -349,6 +408,7 @@ export class Options extends EventEmitter<OptionsEventMap> {
 		if (this.#closed) {
 			return;
 		}
+
 		switch (true) {
 			case /^1[0-9]{2}$/.test(String(response.status_code)): {
 				// Ignore provisional responses.
@@ -357,6 +417,7 @@ export class Options extends EventEmitter<OptionsEventMap> {
 
 			case /^2[0-9]{2}$/.test(String(response.status_code)): {
 				this.#succeeded('remote', response);
+
 				break;
 			}
 
@@ -364,6 +425,7 @@ export class Options extends EventEmitter<OptionsEventMap> {
 				const cause = Utils.sipErrorCause(response.status_code);
 
 				this.#failed('remote', response, cause);
+
 				break;
 			}
 		}
@@ -373,14 +435,16 @@ export class Options extends EventEmitter<OptionsEventMap> {
 		if (this.#closed) {
 			return;
 		}
-		this.#failed('system', null, JsSIP_C.causes.REQUEST_TIMEOUT);
+
+		this.#failed('system', null, Cause.REQUEST_TIMEOUT);
 	}
 
 	#onTransportError(): void {
 		if (this.#closed) {
 			return;
 		}
-		this.#failed('system', null, JsSIP_C.causes.CONNECTION_ERROR);
+
+		this.#failed('system', null, Cause.CONNECTION_ERROR);
 	}
 
 	#close(): void {
@@ -392,16 +456,16 @@ export class Options extends EventEmitter<OptionsEventMap> {
 
 	#newOptions(
 		originator: Originator,
-		request: SIPMessage.OutgoingRequest | IncomingRequest
+		request: OutgoingRequest | IncomingRequest
 	): void {
 		if (originator === 'remote') {
 			this.#direction = 'incoming';
-			this.#local_identity = request.to;
-			this.#remote_identity = request.from;
+			this.#localIdentity = request.to;
+			this.#remoteIdentity = request.from;
 		} else if (originator === 'local') {
 			this.#direction = 'outgoing';
-			this.#local_identity = request.from;
-			this.#remote_identity = request.to;
+			this.#localIdentity = request.from;
+			this.#remoteIdentity = request.to;
 		}
 
 		this.#ua.newOptions(this, {
@@ -414,13 +478,11 @@ export class Options extends EventEmitter<OptionsEventMap> {
 	#failed(
 		originator: Originator,
 		response: IncomingResponse | null,
-		cause: JsSIP_C.causes
+		cause: Cause
 	): void {
 		logger.debug('OPTIONS failed');
 
 		this.#close();
-
-		logger.debug('emit "failed"');
 
 		this.emit('failed', {
 			originator,
@@ -433,8 +495,6 @@ export class Options extends EventEmitter<OptionsEventMap> {
 		logger.debug('OPTIONS succeeded');
 
 		this.#close();
-
-		logger.debug('emit "succeeded"');
 
 		this.emit('succeeded', {
 			originator,

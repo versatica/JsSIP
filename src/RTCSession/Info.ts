@@ -1,9 +1,14 @@
-import { EventEmitter } from 'events';
+/**
+ * Application data carried in SIP INFO requests.
+ *
+ * @module RTCSession/Info
+ */
 
-import * as JsSIP_C from '../Constants';
-import type { Direction, Originator } from '../Constants';
+import { type Direction, Method, type Originator } from '../Constants';
 import type { DialogSendRequestOptions } from '../Dialog';
+import { EnhancedEventEmitter } from '../enhancedEvents';
 import { InvalidStateError } from '../Exceptions';
+import { Status } from '../RTCSession';
 import type { IncomingRequest, IncomingResponse } from '../SIPMessage';
 import * as Utils from '../Utils';
 
@@ -11,7 +16,13 @@ import * as Utils from '../Utils';
  * Reported when the INFO got a final response.
  */
 export type InfoEvent = {
+	/**
+	 * Always `remote`, since the response the event reports is the peer's.
+	 */
 	originator: Originator;
+	/**
+	 * The final response the INFO got.
+	 */
 	response: IncomingResponse;
 };
 
@@ -19,7 +30,13 @@ export type InfoEvent = {
  * The events an {@link Info} emits.
  */
 export type InfoEventMap = {
+	/**
+	 * The INFO got a positive final response.
+	 */
 	succeeded: (event: InfoEvent) => void;
+	/**
+	 * The INFO got no positive final response.
+	 */
 	failed: (event: InfoEvent) => void;
 };
 
@@ -38,13 +55,11 @@ export type SendInfoOptions = {
  *
  * TODO: Replace with `import type { RTCSession } from '../RTCSession'` once
  * `RTCSession` is ported to TypeScript.
+ *
+ * @internal
  */
 export interface InfoSession {
-	readonly status: number;
-	readonly C: {
-		STATUS_CONFIRMED: number;
-		STATUS_WAITING_FOR_ACK: number;
-	};
+	readonly status: Status;
 
 	sendRequest(method: string, options?: DialogSendRequestOptions): void;
 	newInfo(data: {
@@ -60,30 +75,44 @@ export interface InfoSession {
 /**
  * Sends and receives SIP INFO requests within a session, so application data
  * carried along an established call.
+ *
+ * @remarks
+ * - Applications get one from the session's `newInfo` event, and send one
+ *   with `RTCSession.sendInfo()`.
+ *
+ * @example
+ * ```ts
+ * session.on('newInfo', ({ info }) => {
+ *   console.log(info.contentType, info.body);
+ * });
+ * ```
  */
-export class Info extends EventEmitter {
+export class Info extends EnhancedEventEmitter {
 	#session: InfoSession;
-	#direction: Direction | null;
+	#direction?: Direction;
 	#contentType?: string;
 	#body?: string;
-
 	/**
 	 * The received INFO request, only set on an incoming one.
 	 */
 	request?: IncomingRequest;
 
+	/**
+	 * @param session - The call the INFO belongs to.
+	 *
+	 * @internal
+	 */
 	constructor(session: InfoSession) {
 		super();
 
 		this.#session = session;
-		this.#direction = null;
 	}
 
 	/**
 	 * Whether the INFO was sent or received.
 	 */
 	get direction(): Direction | null {
-		return this.#direction;
+		return this.#direction ?? null;
 	}
 
 	/**
@@ -107,6 +136,12 @@ export class Info extends EventEmitter {
 	 * - `TypeError` if `contentType` is not given.
 	 * - {@link InvalidStateError} if the session is neither confirmed nor
 	 *   waiting for the ACK.
+	 *
+	 * @remarks
+	 * - Called by the `RTCSession`. Applications send one through its
+	 *   `sendInfo()` instead.
+	 *
+	 * @internal
 	 */
 	send(
 		contentType: string,
@@ -121,8 +156,8 @@ export class Info extends EventEmitter {
 
 		// Check RTCSession Status.
 		if (
-			this.#session.status !== this.#session.C.STATUS_CONFIRMED &&
-			this.#session.status !== this.#session.C.STATUS_WAITING_FOR_ACK
+			this.#session.status !== Status.CONFIRMED &&
+			this.#session.status !== Status.WAITING_FOR_ACK
 		) {
 			throw new InvalidStateError(this.#session.status);
 		}
@@ -140,7 +175,7 @@ export class Info extends EventEmitter {
 			request: this.request,
 		});
 
-		this.#session.sendRequest(JsSIP_C.INFO, {
+		this.#session.sendRequest(Method.INFO, {
 			extraHeaders,
 			eventHandlers: {
 				onSuccessResponse: response => {
@@ -172,8 +207,7 @@ export class Info extends EventEmitter {
 	/**
 	 * Take over a received INFO request, answering it with a 200.
 	 *
-	 * @remarks
-	 * - Called by the `RTCSession`. The application must not call it.
+	 * @internal
 	 */
 	init_incoming(request: IncomingRequest): void {
 		this.#direction = 'incoming';
