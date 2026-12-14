@@ -360,6 +360,59 @@ describe('parser', () => {
 		expect(session_expires.refresher).toBe('uas');
 	});
 
+	test('parse Subscription-State', () => {
+		let data, state;
+
+		data = 'active;expires=600';
+		state = Grammar.parse(data, 'Subscription_State');
+
+		expect(state.state).toBe('active');
+		expect(state.expires).toBe(600);
+
+		data = 'terminated;reason=Timeout;retry_after=30';
+		state = Grammar.parse(data, 'Subscription_State');
+
+		expect(state.state).toBe('terminated');
+		expect(state.reason).toBe('Timeout');
+		expect(state.retry_after).toBe(30);
+
+		data = 'pending';
+		state = Grammar.parse(data, 'Subscription_State');
+
+		expect(state.state).toBe('pending');
+		expect(state.expires).toBe(undefined);
+	});
+
+	test('parse absoluteURI', () => {
+		let data, uri;
+
+		data = 'wss://example.com:8443/ws';
+		uri = Grammar.parse(data, 'absoluteURI');
+
+		expect(uri.scheme).toBe('wss');
+		expect(uri.host).toBe('example.com');
+		expect(uri.port).toBe(8443);
+		// The port is not a password, however much the two look alike while
+		// a userinfo that is not there is being tried.
+		expect(uri.password).toBe(undefined);
+
+		data = 'ws://user@host/ws';
+		uri = Grammar.parse(data, 'absoluteURI');
+
+		expect(uri.user).toBe('user');
+		expect(uri.host).toBe('host');
+
+		data = 'ws://user:pass@host/ws';
+		uri = Grammar.parse(data, 'absoluteURI');
+
+		expect(uri.password).toBe('pass');
+		expect(uri.host).toBe('host');
+
+		// The "@" belongs to the `userinfo` rule, so a second one is not an
+		// authority.
+		expect(Grammar.parse('ws://user@@host/ws', 'absoluteURI')).toBe(-1);
+	});
+
 	test('parse Reason', () => {
 		let data, reason;
 

@@ -151,15 +151,24 @@ uri_scheme_sips = scheme: "sips"i {
 uri_scheme_sip = scheme: "sip"i {
                     data.scheme = scheme.toLowerCase(); }
 
-userinfo        = user (":" password)? "@" {
-                    data.user = decodeURIComponent(text().slice(0, -1));}
+userinfo        = user pass: ( ":" password )? "@" {
+                    data.user = decodeURIComponent(text().slice(0, -1));
+
+                    // NOTE: Reported from here rather than from `password`,
+                    // which also matches while an authority that turns out
+                    // to have no userinfo at all is being tried. An action
+                    // that has run is not undone when the rule it belongs to
+                    // is backtracked over.
+                    if (pass !== null) {
+                      data.password = pass[1];
+                    }}
 
 user            = ( unreserved / escaped / user_unreserved )+
 
 user_unreserved = "&" / "=" / "+" / "$" / "," / ";" / "?" / "/"
 
 password        = ( unreserved / escaped / "&" / "=" / "+" / "$" / "," )* {
-                    data.password = text(); }
+                    return text(); }
 
 hostport        = host ( ":" port )?
 
@@ -332,12 +341,16 @@ pchar             = unreserved / escaped /
 scheme            = ( ALPHA ( ALPHA / DIGIT / "+" / "-" / "." )* ){
                     data.scheme= text(); }
 
-authority         = srvr / reg_name
+// NOTE: This is `authority = [ userinfo "@" ] host [ ":" port ]` of RFC 3986
+// 3.2, which removed the `srvr / reg-name` alternation RFC 3261 25.1 took
+// from RFC 2396. RFC 5954 already updated the `IPv6address` and `IPv4address`
+// of this grammar to the ones of RFC 3986.
+//
+// NOTE: The `"@"` is part of the `userinfo` rule here, which is why it does
+// not appear below.
+authority         = srvr
 
-srvr              = ( ( userinfo "@" )? hostport )?
-
-reg_name          = ( unreserved / escaped / "$" / ","
-                    / ";" / ":" / "@" / "&" / "=" / "+" )+
+srvr              = userinfo? hostport?
 
 query             = uric *
 
