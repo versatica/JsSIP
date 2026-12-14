@@ -6,10 +6,10 @@ import { InvalidStateError } from '../../Exceptions';
 import { UA } from '../../JsSIP';
 import { type RTCSession, Status } from '../../RTCSession';
 import {
-	DEFAULT_DURATION,
+	DEFAULT_DURATION_MS,
 	DTMF,
 	type DTMFSession,
-	MIN_DURATION,
+	MIN_DURATION_MS,
 } from '../../RTCSession/DTMF';
 import type { IncomingRequest, IncomingResponse } from '../../SIPMessage';
 import {
@@ -279,7 +279,7 @@ describe('DTMF.init_incoming()', () => {
 		dtmf.init_incoming(new FakeRequest('Signal=*').asRequest);
 
 		expect(dtmf.tone).toBe('*');
-		expect(dtmf.duration).toBe(DEFAULT_DURATION);
+		expect(dtmf.duration).toBe(DEFAULT_DURATION_MS);
 	});
 
 	test('a body carrying no tone is answered but reported to nobody', () => {
@@ -457,9 +457,9 @@ describe('DTMF within a session', () => {
 		);
 
 		expect(infos.map(info => body(info))).toEqual([
-			`Signal=1\r\nDuration=${MIN_DURATION}`,
-			`Signal=A\r\nDuration=${MIN_DURATION}`,
-			`Signal=#\r\nDuration=${MIN_DURATION}`,
+			`Signal=1\r\nDuration=${MIN_DURATION_MS}`,
+			`Signal=A\r\nDuration=${MIN_DURATION_MS}`,
+			`Signal=#\r\nDuration=${MIN_DURATION_MS}`,
 		]);
 
 		expect(reported.map(event => [event.originator, event.dtmf.tone])).toEqual([

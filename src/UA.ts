@@ -48,7 +48,7 @@ const logger = new Logger('UA');
  * the requests it sends (un-REGISTER, BYE, un-SUBSCRIBE) get a chance to be
  * answered before the transport goes away.
  */
-const CLOSE_TIMEOUT = 2000;
+const CLOSE_TIMEOUT_MS = 2000;
 
 /**
  * What the UA is doing, which {@link UA.status} reports.
@@ -1017,7 +1017,7 @@ export class UA extends EnhancedEventEmitter<UAEventMap> {
 
 		// Give some time for the requests sent above to be answered.
 		// #mayClose() closes as soon as they are.
-		this.#closeTimer = setTimeout(() => this.#close(), CLOSE_TIMEOUT);
+		this.#closeTimer = setTimeout(() => this.#close(), CLOSE_TIMEOUT_MS);
 
 		this.#mayClose();
 	}
@@ -1561,7 +1561,7 @@ export class UA extends EnhancedEventEmitter<UAEventMap> {
 
 	/**
 	 * Closes a stopping UA as soon as what was pending when it was stopped is
-	 * done with, instead of waiting for the whole CLOSE_TIMEOUT.
+	 * done with, instead of waiting for the whole CLOSE_TIMEOUT_MS.
 	 */
 	#mayClose(): void {
 		// A close timer is only pending while the UA is stopping.

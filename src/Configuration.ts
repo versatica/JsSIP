@@ -5,8 +5,8 @@
  */
 
 import {
-	CONNECTION_RECOVERY_MAX_INTERVAL,
-	CONNECTION_RECOVERY_MIN_INTERVAL,
+	CONNECTION_RECOVERY_MAX_INTERVAL_SEC,
+	CONNECTION_RECOVERY_MIN_INTERVAL_SEC,
 	Method,
 	SIP,
 } from './Constants';
@@ -120,8 +120,8 @@ export const DEFAULT_CONFIGURATION: Configuration = {
 
 	// Connection options.
 	sockets: null,
-	connection_recovery_max_interval: CONNECTION_RECOVERY_MAX_INTERVAL,
-	connection_recovery_min_interval: CONNECTION_RECOVERY_MIN_INTERVAL,
+	connection_recovery_max_interval: CONNECTION_RECOVERY_MAX_INTERVAL_SEC,
+	connection_recovery_min_interval: CONNECTION_RECOVERY_MIN_INTERVAL_SEC,
 
 	// Global extra headers, to be added to every request and response
 	extra_headers: null,

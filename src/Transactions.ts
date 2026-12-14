@@ -683,7 +683,7 @@ export class InviteServerTransaction extends EnhancedEventEmitter {
 			if (!this.resendProvisionalTimer) {
 				this.resendProvisionalTimer = setInterval(() => {
 					this.resend_provisional();
-				}, Timers.PROVISIONAL_RESPONSE_INTERVAL);
+				}, Timers.PROVISIONAL_RESPONSE_INTERVAL_MS);
 			}
 		} else if (status_code >= 200 && status_code <= 299) {
 			// NOTE: `noFallthroughCasesInSwitch` forbids falling from the

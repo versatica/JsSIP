@@ -1,6 +1,6 @@
 import {
-	CONNECTION_RECOVERY_MAX_INTERVAL,
-	CONNECTION_RECOVERY_MIN_INTERVAL,
+	CONNECTION_RECOVERY_MAX_INTERVAL_SEC,
+	CONNECTION_RECOVERY_MIN_INTERVAL_SEC,
 } from './Constants';
 import { Logger } from './Logger';
 import { isSocket, type Socket, type WeightedSocket } from './Socket';
@@ -23,9 +23,9 @@ const C = {
 	// Recovery options.
 	recovery_options: {
 		// minimum interval in seconds between recover attempts.
-		min_interval: CONNECTION_RECOVERY_MIN_INTERVAL,
+		min_interval: CONNECTION_RECOVERY_MIN_INTERVAL_SEC,
 		// maximum interval in seconds between recover attempts.
-		max_interval: CONNECTION_RECOVERY_MAX_INTERVAL,
+		max_interval: CONNECTION_RECOVERY_MAX_INTERVAL_SEC,
 	},
 };
 

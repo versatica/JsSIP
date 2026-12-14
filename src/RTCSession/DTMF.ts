@@ -10,29 +10,29 @@ import * as Utils from '../Utils';
 const logger = new Logger('RTCSession:DTMF');
 
 /**
- * Shortest tone sent, in milliseconds.
+ * Shortest tone sent.
  */
-export const MIN_DURATION = 70;
+export const MIN_DURATION_MS = 70;
 
 /**
- * Longest tone sent, in milliseconds.
+ * Longest tone sent.
  */
-export const MAX_DURATION = 6000;
+export const MAX_DURATION_MS = 6000;
 
 /**
- * Tone duration when none is given, in milliseconds.
+ * Tone duration when none is given.
  */
-export const DEFAULT_DURATION = 100;
+export const DEFAULT_DURATION_MS = 100;
 
 /**
- * Shortest gap left between tones, in milliseconds.
+ * Shortest gap left between tones.
  */
-export const MIN_INTER_TONE_GAP = 50;
+export const MIN_INTER_TONE_GAP_MS = 50;
 
 /**
- * Gap left between tones when none is given, in milliseconds.
+ * Gap left between tones when none is given.
  */
-export const DEFAULT_INTER_TONE_GAP = 500;
+export const DEFAULT_INTER_TONE_GAP_MS = 500;
 
 /**
  * Reported when the INFO carrying the tone got a final response.
@@ -71,8 +71,8 @@ export type SendDTMFOptions = {
 	 * How long (in milliseconds) the tone lasts, announced in the body.
 	 *
 	 * @remarks
-	 * - Clamped by `RTCSession` to between {@link MIN_DURATION} and
-	 *   {@link MAX_DURATION}.
+	 * - Clamped by `RTCSession` to between {@link MIN_DURATION_MS} and
+	 *   {@link MAX_DURATION_MS}.
 	 */
 	duration?: number;
 	/**
@@ -278,7 +278,7 @@ export class DTMF extends EnhancedEventEmitter {
 		}
 
 		if (!this.#duration) {
-			this.#duration = DEFAULT_DURATION;
+			this.#duration = DEFAULT_DURATION_MS;
 		}
 
 		if (!this.#tone) {

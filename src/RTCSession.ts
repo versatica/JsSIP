@@ -14,12 +14,12 @@ import { Logger } from './Logger';
 import { NameAddrHeader } from './NameAddrHeader';
 import { RequestSender } from './RequestSender';
 import {
-	DEFAULT_DURATION as DTMF_DEFAULT_DURATION,
-	DEFAULT_INTER_TONE_GAP as DTMF_DEFAULT_INTER_TONE_GAP,
+	DEFAULT_DURATION_MS as DTMF_DEFAULT_DURATION_MS,
+	DEFAULT_INTER_TONE_GAP_MS as DTMF_DEFAULT_INTER_TONE_GAP_MS,
 	DTMF as RTCSession_DTMF,
-	MAX_DURATION as DTMF_MAX_DURATION,
-	MIN_DURATION as DTMF_MIN_DURATION,
-	MIN_INTER_TONE_GAP as DTMF_MIN_INTER_TONE_GAP,
+	MAX_DURATION_MS as DTMF_MAX_DURATION_MS,
+	MIN_DURATION_MS as DTMF_MIN_DURATION_MS,
+	MIN_INTER_TONE_GAP_MS as DTMF_MIN_INTER_TONE_GAP_MS,
 	type SendDTMFOptions,
 } from './RTCSession/DTMF';
 import { Info as RTCSession_Info } from './RTCSession/Info';
@@ -505,7 +505,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		this.#sessionTimers = {
 			enabled: this.ua.configuration.session_timers,
 			refreshMethod: this.ua.configuration.session_timers_refresh_method,
-			defaultExpires: JsSIP_C.SESSION_EXPIRES,
+			defaultExpires: JsSIP_C.SESSION_EXPIRES_SEC,
 			currentExpires: null,
 			running: false,
 			refresher: false,
@@ -676,10 +676,10 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		// Session Timers.
 		if (this.#sessionTimers.enabled) {
 			if (Utils.isDecimal(options.sessionTimersExpires)) {
-				if (options.sessionTimersExpires! >= JsSIP_C.MIN_SESSION_EXPIRES) {
+				if (options.sessionTimersExpires! >= JsSIP_C.MIN_SESSION_EXPIRES_SEC) {
 					this.#sessionTimers.defaultExpires = options.sessionTimersExpires!;
 				} else {
-					this.#sessionTimers.defaultExpires = JsSIP_C.SESSION_EXPIRES;
+					this.#sessionTimers.defaultExpires = JsSIP_C.SESSION_EXPIRES_SEC;
 				}
 			}
 		}
@@ -914,10 +914,10 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		// Session Timers.
 		if (this.#sessionTimers.enabled) {
 			if (Utils.isDecimal(options.sessionTimersExpires)) {
-				if (options.sessionTimersExpires! >= JsSIP_C.MIN_SESSION_EXPIRES) {
+				if (options.sessionTimersExpires! >= JsSIP_C.MIN_SESSION_EXPIRES_SEC) {
 					this.#sessionTimers.defaultExpires = options.sessionTimersExpires!;
 				} else {
-					this.#sessionTimers.defaultExpires = JsSIP_C.SESSION_EXPIRES;
+					this.#sessionTimers.defaultExpires = JsSIP_C.SESSION_EXPIRES_SEC;
 				}
 			}
 		}
@@ -1352,17 +1352,17 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		if (duration && !Utils.isDecimal(duration)) {
 			throw new TypeError(`Invalid tone duration: ${duration}`);
 		} else if (!duration) {
-			duration = DTMF_DEFAULT_DURATION;
-		} else if (duration < DTMF_MIN_DURATION) {
+			duration = DTMF_DEFAULT_DURATION_MS;
+		} else if (duration < DTMF_MIN_DURATION_MS) {
 			logger.debug(
-				`"duration" value is lower than the minimum allowed, setting it to ${DTMF_MIN_DURATION} milliseconds`
+				`"duration" value is lower than the minimum allowed, setting it to ${DTMF_MIN_DURATION_MS} milliseconds`
 			);
-			duration = DTMF_MIN_DURATION;
-		} else if (duration > DTMF_MAX_DURATION) {
+			duration = DTMF_MIN_DURATION_MS;
+		} else if (duration > DTMF_MAX_DURATION_MS) {
 			logger.debug(
-				`"duration" value is greater than the maximum allowed, setting it to ${DTMF_MAX_DURATION} milliseconds`
+				`"duration" value is greater than the maximum allowed, setting it to ${DTMF_MAX_DURATION_MS} milliseconds`
 			);
-			duration = DTMF_MAX_DURATION;
+			duration = DTMF_MAX_DURATION_MS;
 		} else {
 			duration = Math.abs(duration);
 		}
@@ -1373,12 +1373,12 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		if (interToneGap && !Utils.isDecimal(interToneGap)) {
 			throw new TypeError(`Invalid interToneGap: ${interToneGap}`);
 		} else if (!interToneGap) {
-			interToneGap = DTMF_DEFAULT_INTER_TONE_GAP;
-		} else if (interToneGap < DTMF_MIN_INTER_TONE_GAP) {
+			interToneGap = DTMF_DEFAULT_INTER_TONE_GAP_MS;
+		} else if (interToneGap < DTMF_MIN_INTER_TONE_GAP_MS) {
 			logger.debug(
-				`"interToneGap" value is lower than the minimum allowed, setting it to ${DTMF_MIN_INTER_TONE_GAP} milliseconds`
+				`"interToneGap" value is lower than the minimum allowed, setting it to ${DTMF_MIN_INTER_TONE_GAP_MS} milliseconds`
 			);
-			interToneGap = DTMF_MIN_INTER_TONE_GAP;
+			interToneGap = DTMF_MIN_INTER_TONE_GAP_MS;
 		} else {
 			interToneGap = Math.abs(interToneGap);
 		}
@@ -3703,7 +3703,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 
 		if (
 			request.session_expires &&
-			request.session_expires >= JsSIP_C.MIN_SESSION_EXPIRES
+			request.session_expires >= JsSIP_C.MIN_SESSION_EXPIRES_SEC
 		) {
 			this.#sessionTimers.currentExpires = request.session_expires;
 			session_expires_refresher = request.session_expires_refresher || 'uas';
@@ -3733,7 +3733,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 
 		if (
 			response.session_expires &&
-			response.session_expires >= JsSIP_C.MIN_SESSION_EXPIRES
+			response.session_expires >= JsSIP_C.MIN_SESSION_EXPIRES_SEC
 		) {
 			this.#sessionTimers.currentExpires = response.session_expires;
 			session_expires_refresher = response.session_expires_refresher || 'uac';

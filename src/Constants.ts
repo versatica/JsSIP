@@ -348,36 +348,32 @@ export const ACCEPTED_BODY_TYPES = 'application/sdp, application/dtmf-relay';
 export const MAX_FORWARDS = 69;
 
 /**
- * Default session interval (in seconds) proposed in the Session-Expires
- * header field, as defined by
- * [RFC 4028](https://datatracker.ietf.org/doc/html/rfc4028).
+ * Default session interval proposed in the Session-Expires header field, as
+ * defined by [RFC 4028](https://datatracker.ietf.org/doc/html/rfc4028).
  *
  * @internal
  */
-export const SESSION_EXPIRES = 90;
+export const SESSION_EXPIRES_SEC = 90;
 
 /**
- * Lowest session interval (in seconds) we accept, announced in the Min-SE
- * header field.
+ * Lowest session interval we accept, announced in the Min-SE header field.
  *
  * @internal
  */
-export const MIN_SESSION_EXPIRES = 60;
+export const MIN_SESSION_EXPIRES_SEC = 60;
 
 /**
- * Longest the UA waits (in seconds) before retrying a lost transport, unless
- * the `connection_recovery_max_interval` configuration parameter overrides
- * it.
+ * Longest the UA waits before retrying a lost transport, unless the
+ * `connection_recovery_max_interval` configuration parameter overrides it.
  *
  * @internal
  */
-export const CONNECTION_RECOVERY_MAX_INTERVAL = 30;
+export const CONNECTION_RECOVERY_MAX_INTERVAL_SEC = 30;
 
 /**
- * Shortest the UA waits (in seconds) before retrying a lost transport, unless
- * the `connection_recovery_min_interval` configuration parameter overrides
- * it.
+ * Shortest the UA waits before retrying a lost transport, unless the
+ * `connection_recovery_min_interval` configuration parameter overrides it.
  *
  * @internal
  */
-export const CONNECTION_RECOVERY_MIN_INTERVAL = 2;
+export const CONNECTION_RECOVERY_MIN_INTERVAL_SEC = 2;

@@ -14,4 +14,4 @@ export const TIMER_L = 64 * T1;
 export const TIMER_M = 64 * T1;
 
 // See RFC 3261 Section 13.3.1.1.
-export const PROVISIONAL_RESPONSE_INTERVAL = 60000;
+export const PROVISIONAL_RESPONSE_INTERVAL_MS = 60000;

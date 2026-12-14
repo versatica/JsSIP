@@ -15,8 +15,7 @@ import * as Utils from './Utils';
 
 const logger = new Logger('Registrator');
 
-// In seconds.
-const MIN_REGISTER_EXPIRES = 10;
+const MIN_REGISTER_EXPIRES_SEC = 10;
 
 /**
  * Contact header field parameters the application adds to the REGISTER and
@@ -326,8 +325,8 @@ export class Registrator {
 						// may outlive the binding and must not be reported.
 						const grantedExpires = expires;
 
-						if (expires < MIN_REGISTER_EXPIRES) {
-							expires = MIN_REGISTER_EXPIRES;
+						if (expires < MIN_REGISTER_EXPIRES_SEC) {
+							expires = MIN_REGISTER_EXPIRES_SEC;
 						}
 
 						const timeout =
@@ -386,8 +385,8 @@ export class Registrator {
 							// Increase our registration interval to the suggested minimum.
 							this.#expires = Number(response.getHeader('min-expires'));
 
-							if (this.#expires < MIN_REGISTER_EXPIRES) {
-								this.#expires = MIN_REGISTER_EXPIRES;
+							if (this.#expires < MIN_REGISTER_EXPIRES_SEC) {
+								this.#expires = MIN_REGISTER_EXPIRES_SEC;
 							}
 
 							// Assure register re-try with new expire.
