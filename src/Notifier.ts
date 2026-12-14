@@ -379,8 +379,6 @@ export class Notifier extends EnhancedEventEmitter<NotifierEventMap> {
 			this.#setExpiresTimer();
 		}
 
-		logger.debug('emit "subscribe"');
-
 		this.emit('subscribe', is_unsubscribe, request, body, contentType);
 
 		if (is_unsubscribe) {
@@ -610,8 +608,6 @@ export class Notifier extends EnhancedEventEmitter<NotifierEventMap> {
 			if (this.#state === State.TERMINATED) {
 				return;
 			}
-
-			logger.debug('emit "expired"');
 
 			// Client can hook into the 'expired' event and call terminate to send a custom notify.
 			this.emit('expired');

@@ -484,8 +484,6 @@ export class Options extends EnhancedEventEmitter<OptionsEventMap> {
 
 		this.#close();
 
-		logger.debug('emit "failed"');
-
 		this.emit('failed', {
 			originator,
 			response: response || null,
@@ -497,8 +495,6 @@ export class Options extends EnhancedEventEmitter<OptionsEventMap> {
 		logger.debug('OPTIONS succeeded');
 
 		this.#close();
-
-		logger.debug('emit "succeeded"');
 
 		this.emit('succeeded', {
 			originator,

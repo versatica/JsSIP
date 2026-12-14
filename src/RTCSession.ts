@@ -1076,7 +1076,6 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 					sdp: request.body,
 				};
 
-				logger.debug('emit "sdp"');
 				this.emit('sdp', e);
 
 				const offer = new RTCSessionDescription({ type: 'offer', sdp: e.sdp });
@@ -1823,7 +1822,6 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 							sdp: request.body,
 						};
 
-						logger.debug('emit "sdp"');
 						this.emit('sdp', e);
 
 						const answer = new RTCSessionDescription({
@@ -2236,8 +2234,6 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 			}
 		});
 
-		logger.debug('emit "peerconnection"');
-
 		this.emit('peerconnection', {
 			peerconnection: this.#connection,
 		});
@@ -2325,8 +2321,6 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 							sdp: connection.localDescription!.sdp,
 						};
 
-						logger.debug('emit "sdp"');
-
 						this.emit('sdp', e);
 
 						return Promise.resolve(e.sdp);
@@ -2365,8 +2359,6 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 								type: type,
 								sdp: connection.localDescription!.sdp,
 							};
-
-							logger.debug('emit "sdp"');
 
 							this.emit('sdp', e);
 
@@ -2713,7 +2705,6 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 			sdp: request.body,
 		};
 
-		logger.debug('emit "sdp"');
 		this.emit('sdp', e);
 
 		const offer = new RTCSessionDescription({ type: 'offer', sdp: e.sdp });
@@ -2813,8 +2804,6 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		request.reply(202);
 
 		const notifier = new RTCSession_ReferNotifier(this, request.cseq!);
-
-		logger.debug('emit "refer"');
 
 		// Emit 'refer'.
 		this.emit('refer', {
@@ -3074,8 +3063,6 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 				this.#request!.body = desc;
 				this.#status = Status.INVITE_SENT;
 
-				logger.debug('emit "sending" [request:%o]', this.#request);
-
 				// Emit 'sending' so the app can mangle the body before the request is sent.
 				this.emit('sending', {
 					request: this.#outgoing,
@@ -3203,7 +3190,6 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 					sdp: response.body,
 				};
 
-				logger.debug('emit "sdp"');
 				this.emit('sdp', e);
 
 				const answer = new RTCSessionDescription({
@@ -3247,7 +3233,6 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 					sdp: response.body,
 				};
 
-				logger.debug('emit "sdp"');
 				this.emit('sdp', e);
 
 				const answer = new RTCSessionDescription({
@@ -3336,7 +3321,6 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 
 				const e: SDPEvent = { originator: 'local', type: 'offer', sdp };
 
-				logger.debug('emit "sdp"');
 				this.emit('sdp', e);
 
 				this.sendRequest(Method.INVITE, {
@@ -3401,7 +3385,6 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 				sdp: response.body,
 			};
 
-			logger.debug('emit "sdp"');
 			this.emit('sdp', e);
 
 			const answer = new RTCSessionDescription({ type: 'answer', sdp: e.sdp });
@@ -3465,7 +3448,6 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 
 					const e: SDPEvent = { originator: 'local', type: 'offer', sdp };
 
-					logger.debug('emit "sdp"');
 					this.emit('sdp', e);
 
 					this.sendRequest(Method.UPDATE, {
@@ -3555,7 +3537,6 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 					sdp: response.body,
 				};
 
-				logger.debug('emit "sdp"');
 				this.emit('sdp', e);
 
 				const answer = new RTCSessionDescription({
@@ -3849,8 +3830,6 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 	#connecting(request: IncomingRequest | OutgoingRequest): void {
 		logger.debug('session connecting');
 
-		logger.debug('emit "connecting"');
-
 		this.emit('connecting', {
 			request,
 		});
@@ -3862,8 +3841,6 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 
 	#progress(originator: 'local' | 'remote', response?: IncomingResponse): void {
 		logger.debug('session progress');
-
-		logger.debug('emit "progress"');
 
 		this.emit('progress', {
 			originator,
@@ -3880,8 +3857,6 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 
 		this.#startTime = new Date();
 
-		logger.debug('emit "accepted"');
-
 		this.emit('accepted', {
 			originator,
 			response: response ?? null,
@@ -3896,8 +3871,6 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		logger.debug('session confirmed');
 
 		this.#isConfirmed = true;
-
-		logger.debug('emit "confirmed"');
 
 		this.emit('confirmed', {
 			originator,
@@ -3916,8 +3889,6 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 
 		this.#close();
 
-		logger.debug('emit "ended"');
-
 		this.emit('ended', {
 			originator,
 			message: message || null,
@@ -3933,7 +3904,6 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		logger.debug('session failed');
 
 		// Emit private '_failed' event first.
-		logger.debug('emit "_failed"');
 
 		this.emit('_failed', {
 			originator,
@@ -3942,8 +3912,6 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		});
 
 		this.#close();
-
-		logger.debug('emit "failed"');
 
 		this.emit('failed', {
 			originator,
@@ -3957,8 +3925,6 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 
 		this.#setLocalMediaStatus();
 
-		logger.debug('emit "hold"');
-
 		this.emit('hold', {
 			originator,
 		});
@@ -3968,8 +3934,6 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		logger.debug('session onunhold');
 
 		this.#setLocalMediaStatus();
-
-		logger.debug('emit "unhold"');
 
 		this.emit('unhold', {
 			originator,
@@ -3981,8 +3945,6 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 
 		this.#setLocalMediaStatus();
 
-		logger.debug('emit "muted"');
-
 		this.emit('muted', {
 			audio,
 			video,
@@ -3993,8 +3955,6 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		logger.debug('session onunmute');
 
 		this.#setLocalMediaStatus();
-
-		logger.debug('emit "unmuted"');
 
 		this.emit('unmuted', {
 			audio,

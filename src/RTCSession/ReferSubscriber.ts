@@ -339,8 +339,6 @@ export class ReferSubscriber extends EnhancedEventEmitter {
 	#requestSucceeded(response: IncomingResponse): void {
 		logger.debug('REFER succeeded');
 
-		logger.debug('emit "requestSucceeded"');
-
 		this.emit('requestSucceeded', {
 			response,
 		});
@@ -348,8 +346,6 @@ export class ReferSubscriber extends EnhancedEventEmitter {
 
 	#requestFailed(response: IncomingResponse | null, cause: Cause): void {
 		logger.debug('REFER failed');
-
-		logger.debug('emit "requestFailed"');
 
 		this.emit('requestFailed', {
 			response: response || null,

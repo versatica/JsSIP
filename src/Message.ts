@@ -509,8 +509,6 @@ export class Message extends EnhancedEventEmitter<MessageEventMap> {
 
 		this.#close();
 
-		logger.debug('emit "failed"');
-
 		this.emit('failed', {
 			originator,
 			response: response || null,
@@ -522,8 +520,6 @@ export class Message extends EnhancedEventEmitter<MessageEventMap> {
 		logger.debug('MESSAGE succeeded');
 
 		this.#close();
-
-		logger.debug('emit "succeeded"');
 
 		this.emit('succeeded', {
 			originator,

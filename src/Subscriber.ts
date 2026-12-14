@@ -554,12 +554,8 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEventMap> {
 		}
 
 		if (prevState !== State.PENDING && newState === State.PENDING) {
-			logger.debug('emit "pending"');
-
 			this.emit('pending');
 		} else if (prevState !== State.ACTIVE && newState === State.ACTIVE) {
-			logger.debug('emit "active"');
-
 			this.emit('active');
 		}
 
@@ -571,8 +567,6 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEventMap> {
 		// Notify event fired only for notify with body.
 		if (body) {
 			const content_type = request.getHeader('content-type');
-
-			logger.debug('emit "notify"');
 
 			this.emit('notify', is_final, request, body, content_type);
 		}
@@ -810,8 +804,6 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEventMap> {
 			// The initial SUBSCRIBE is accepted. Refreshes land here too.
 			if (!this.#accepted) {
 				this.#accepted = true;
-
-				logger.debug('emit "accepted"');
 
 				this.emit('accepted');
 
