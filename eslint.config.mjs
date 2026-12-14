@@ -190,7 +190,7 @@ const config = tsEslint.config(
 		files: ['src/**/*.ts'],
 		languageOptions: {
 			parserOptions: {
-				project: 'tsconfig.eslint.json',
+				project: 'tsconfig.json',
 			},
 		},
 		rules: {

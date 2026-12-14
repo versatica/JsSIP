@@ -41,7 +41,7 @@ const config = {
 		'pegjs',
 	],
 	typescript: {
-		config: ['tsconfig.json', 'tsconfig.build.json', 'tsconfig.eslint.json'],
+		config: ['tsconfig.json', 'tsconfig.build.json'],
 	},
 	jest: {
 		config: ['jest.config.mjs'],

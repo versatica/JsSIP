@@ -15,31 +15,19 @@
 		"declaration": true,
 		"declarationMap": true,
 		"isolatedModules": true,
-		"verbatimModuleSyntax": false,
-		"useDefineForClassFields": true,
+		// NOTE: `module: NodeNext` turns this on. It is kept off because it makes
+		// every `import * as X` emit as `__importStar(require('X'))`, which drags
+		// a 30 line helper into most modules of the built library.
 		"esModuleInterop": false,
-		"allowImportingTsExtensions": false,
 		"allowUnreachableCode": false,
 		"allowUnusedLabels": false,
-		"alwaysStrict": true,
-		"exactOptionalPropertyTypes": false,
 		"noFallthroughCasesInSwitch": true,
-		"noImplicitAny": true,
 		"noImplicitOverride": true,
 		"noImplicitReturns": true,
-		"noImplicitThis": true,
 		"noPropertyAccessFromIndexSignature": true,
 		"noUncheckedIndexedAccess": true,
-		"noUnusedLocals": false,
-		"noUnusedParameters": false,
-		"strict": true,
-		"strictBindCallApply": true,
-		"strictBuiltinIteratorReturn": true,
-		"strictFunctionTypes": true,
-		"strictNullChecks": true,
-		"strictPropertyInitialization": true,
-		"useUnknownInCatchVariables": true,
-		"noUncheckedSideEffectImports": true
+		"noUncheckedSideEffectImports": true,
+		"strict": true
 	},
 	// NOTE: The tests are included so that `tsc --noEmit` type checks them too.
 	// `tsconfig.build.json` excludes them, so that they don't end in lib/.
