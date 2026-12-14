@@ -1,5 +1,5 @@
 /**
- * The interface an application implements to give the library a transport.
+ * The interface an application implements to give us a transport.
  *
  * @module Socket
  */
@@ -11,12 +11,11 @@ import { isFunction, isString } from './Utils';
 const logger = new Logger('Socket');
 
 /**
- * Abstracts the library from the mechanism used to send and receive SIP
- * traffic.
+ * Abstracts us from the mechanism used to send and receive SIP traffic.
  *
- * Implementations must follow this interface in order to get the library
- * working with the underlying transport mechanism, and are given to the UA in
- * its `sockets` configuration parameter.
+ * Implementations must follow this interface in order to get us working with
+ * the underlying transport mechanism, and are given to the UA in its `sockets`
+ * configuration parameter.
  *
  * @remarks
  * - {@link WebSocketInterface} is the implementation shipped for browser
@@ -47,7 +46,7 @@ export interface Socket {
 	via_transport: string;
 
 	/**
-	 * Called by the library when the socket availability for sending and
+	 * Called by us when the socket availability for sending and
 	 * receiving data is required.
 	 *
 	 * @remarks
@@ -57,7 +56,7 @@ export interface Socket {
 	connect(): void;
 
 	/**
-	 * Called by the library when the socket is no longer needed for now.
+	 * Called by us when the socket is no longer needed for now.
 	 *
 	 * @remarks
 	 * - Event handlers called after this one are ignored.
@@ -65,10 +64,10 @@ export interface Socket {
 	disconnect(): void;
 
 	/**
-	 * Called by the library when the given data needs to be sent.
+	 * Called by us when the given data needs to be sent.
 	 *
 	 * @remarks
-	 * - The library only ever sends a string. The rest is what `WebSocket`
+	 * - We only ever send a string. The rest is what `WebSocket`
 	 *   takes, so that a socket can be one.
 	 *
 	 * @returns `true` if the data was successfully sent, `false` otherwise.
@@ -91,7 +90,7 @@ export interface Socket {
 	 * disconnection occurred.
 	 *
 	 * @remarks
-	 * - Assigned by the library. The application must not call it.
+	 * - Assigned by us. The application must not call it.
 	 */
 	onconnect(): void;
 
@@ -104,7 +103,7 @@ export interface Socket {
 	 * @param reason - Socket disconnection reason, if any.
 	 *
 	 * @remarks
-	 * - Assigned by the library. The application must not call it.
+	 * - Assigned by us. The application must not call it.
 	 */
 	ondisconnect(error: boolean, code?: number, reason?: string): void;
 
@@ -113,7 +112,7 @@ export interface Socket {
 	 * library.
 	 *
 	 * @remarks
-	 * - Assigned by the library. The application must not call it.
+	 * - Assigned by us. The application must not call it.
 	 */
 	ondata(data: string | ArrayBuffer): void;
 }

@@ -1,5 +1,5 @@
 /**
- * The {@link Socket} implementation the library ships with.
+ * The {@link Socket} implementation we ship with.
  *
  * @module WebSocketInterface
  */
@@ -35,14 +35,14 @@ export class WebSocketInterface implements Socket {
 	 * Called once the WebSocket is open.
 	 *
 	 * @remarks
-	 * - Assigned by the library. The application must not call it.
+	 * - Assigned by us. The application must not call it.
 	 */
 	declare onconnect: () => void;
 	/**
 	 * Called once the WebSocket is closed, cleanly or not.
 	 *
 	 * @remarks
-	 * - Assigned by the library. The application must not call it.
+	 * - Assigned by us. The application must not call it.
 	 */
 	declare ondisconnect: (
 		error: boolean,
@@ -53,7 +53,7 @@ export class WebSocketInterface implements Socket {
 	 * Called for every message received over the WebSocket.
 	 *
 	 * @remarks
-	 * - Assigned by the library. The application must not call it.
+	 * - Assigned by us. The application must not call it.
 	 */
 	declare ondata: (data: string | ArrayBuffer) => void;
 

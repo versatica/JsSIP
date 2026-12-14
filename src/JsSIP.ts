@@ -14,8 +14,8 @@ export { NameAddrHeader, RTCSession, UA, URI, WebSocketInterface };
 export type { Socket, WeightedSocket } from './Socket';
 
 /**
- * The `debug` module the library logs through, so that an application can
- * turn the logging on and off.
+ * The `debug` module we log through, so that an application can turn the
+ * logging on and off.
  *
  * @example
  * ```ts

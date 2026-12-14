@@ -75,34 +75,8 @@ export enum State {
 	TERMINATED = 2,
 }
 
-/**
- * The notifier termination codes and states.
- *
- * @remarks
- * - {@link TerminationCode} and {@link State} hold the same values under
- *   shorter names, and are what the notifier itself is typed with. For
- *   internal use.
- *
- * @internal
- */
-export const C = {
-	// Termination codes.
-	NOTIFY_RESPONSE_TIMEOUT: TerminationCode.NOTIFY_RESPONSE_TIMEOUT,
-	NOTIFY_TRANSPORT_ERROR: TerminationCode.NOTIFY_TRANSPORT_ERROR,
-	NOTIFY_NON_OK_RESPONSE: TerminationCode.NOTIFY_NON_OK_RESPONSE,
-	NOTIFY_AUTHENTICATION_FAILED: TerminationCode.NOTIFY_AUTHENTICATION_FAILED,
-	FINAL_NOTIFY_SENT: TerminationCode.FINAL_NOTIFY_SENT,
-	UNSUBSCRIBE_RECEIVED: TerminationCode.UNSUBSCRIBE_RECEIVED,
-	SUBSCRIPTION_EXPIRED: TerminationCode.SUBSCRIPTION_EXPIRED,
-
-	// Notifer states.
-	STATE_PENDING: State.PENDING,
-	STATE_ACTIVE: State.ACTIVE,
-	STATE_TERMINATED: State.TERMINATED,
-
-	// RFC 6665 3.1.1, default expires value.
-	DEFAULT_EXPIRES_SEC: 900,
-};
+// RFC 6665 3.1.1, default expires value.
+const DEFAULT_EXPIRES_SEC = 900;
 
 /**
  * The events a {@link Notifier} emits.
@@ -250,15 +224,6 @@ export class Notifier extends EnhancedEventEmitter<NotifierEventMap> {
 	}
 
 	/**
-	 * {@link C}, reachable without the instance.
-	 *
-	 * @internal
-	 */
-	static get C(): typeof C {
-		return C;
-	}
-
-	/**
 	 * The UA the notifier belongs to.
 	 *
 	 * @internal
@@ -314,7 +279,7 @@ export class Notifier extends EnhancedEventEmitter<NotifierEventMap> {
 
 		this.ua = ua;
 		this.#initialSubscribe = subscribe;
-		this.#defaultExpires = defaultExpires || C.DEFAULT_EXPIRES_SEC;
+		this.#defaultExpires = defaultExpires || DEFAULT_EXPIRES_SEC;
 
 		// Notifier state: pending, active, terminated.
 		this.#state = pending ? State.PENDING : State.ACTIVE;
@@ -339,15 +304,6 @@ export class Notifier extends EnhancedEventEmitter<NotifierEventMap> {
 		}
 
 		subscribe.to_tag = Utils.newTag();
-	}
-
-	/**
-	 * {@link C}.
-	 *
-	 * @internal
-	 */
-	get C(): typeof C {
-		return C;
 	}
 
 	/**

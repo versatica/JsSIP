@@ -88,27 +88,6 @@ export enum ErrorCode {
 }
 
 /**
- * The UA statuses and error codes.
- *
- * @remarks
- * - {@link Status} and {@link ErrorCode} hold the same values under shorter
- *   names, and are what the UA itself is typed with. For internal use.
- *
- * @internal
- */
-export const C = {
-	// UA status codes.
-	STATUS_INIT: Status.INIT,
-	STATUS_READY: Status.READY,
-	STATUS_USER_CLOSED: Status.USER_CLOSED,
-	STATUS_NOT_READY: Status.NOT_READY,
-
-	// UA error codes.
-	CONFIGURATION_ERROR: ErrorCode.CONFIGURATION_ERROR,
-	NETWORK_ERROR: ErrorCode.NETWORK_ERROR,
-};
-
-/**
  * What an application configures a UA with.
  *
  * Only {@link UAConfiguration.uri} and {@link UAConfiguration.sockets} are
@@ -186,7 +165,7 @@ export type UAConfiguration = {
 	 *
 	 * @remarks
 	 * - It must NOT be enclosed between double quotes, even when it contains
-	 *   multi-byte symbols. The library always encloses it.
+	 *   multi-byte symbols. We always enclose it.
 	 */
 	display_name?: string;
 	/**
@@ -299,7 +278,7 @@ export type UAConfiguration = {
 	use_preloaded_route?: boolean;
 	/**
 	 * Value of the User-Agent header field present in SIP messages. By
-	 * default `JsSIP` followed by the library version.
+	 * default `JsSIP` followed by our version.
 	 */
 	user_agent?: string;
 	/**
@@ -652,8 +631,8 @@ export type UAEventMap = {
 };
 
 /**
- * The user agent: the entry point of the library, which holds the transport,
- * the registration and everything running on top of them.
+ * The user agent: our entry point, which holds the transport, the
+ * registration and everything running on top of them.
  *
  * @throws
  * - `TypeError` if no configuration is given.
@@ -673,15 +652,6 @@ export type UAEventMap = {
  * ```
  */
 export class UA extends EnhancedEventEmitter<UAEventMap> {
-	/**
-	 * {@link C}, reachable without the instance.
-	 *
-	 * @internal
-	 */
-	static get C(): typeof C {
-		return C;
-	}
-
 	/**
 	 * The transaction tables, indexed by transaction id.
 	 *
@@ -744,15 +714,6 @@ export class UA extends EnhancedEventEmitter<UAEventMap> {
 
 		// Initialize registrator.
 		this.#registrator = new Registrator(this);
-	}
-
-	/**
-	 * {@link C}.
-	 *
-	 * @internal
-	 */
-	get C(): typeof C {
-		return C;
 	}
 
 	/**

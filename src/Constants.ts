@@ -3,8 +3,8 @@
  * other events and the options are typed with.
  *
  * @remarks
- * - Reachable as `JsSIP.C` at runtime, which also carries the SIP constants
- *   the library works with internally.
+ * - Reachable as `JsSIP.C` at runtime, which also carries the SIP constants we
+ *   work with internally.
  *
  * @module Constants
  */
@@ -38,7 +38,7 @@ export const SIPS = 'sips';
  * Which side caused what an event reports.
  *
  * @remarks
- * - `system` is the library itself, for instance when a request times out.
+ * - `system` is us, for instance when a request times out.
  */
 export type Originator = 'local' | 'remote' | 'system';
 
@@ -76,7 +76,7 @@ export enum causes {
 	 */
 	SIP_FAILURE_CODE = 'SIP Failure Code',
 	/**
-	 * The library failed to carry the operation out.
+	 * We failed to carry the operation out.
 	 */
 	INTERNAL_ERROR = 'Internal Error',
 
@@ -166,8 +166,8 @@ export enum causes {
 }
 
 /**
- * {@link causes} under the name the library uses internally, singular since
- * each value is one cause, and named after the `cause` field it is read from.
+ * {@link causes} under the name used internally, singular since each value is
+ * one cause, and named after the `cause` field it is read from.
  *
  * @remarks
  * - The same enum, so a value of either is a value of the other. The one an
@@ -193,7 +193,7 @@ export const SIP_ERROR_CAUSES: Record<string, number[]> = {
 };
 
 /**
- * The SIP request methods the library sends and receives.
+ * The SIP request methods we send and receive.
  *
  * @internal
  */
@@ -240,7 +240,7 @@ export enum DTMF_TRANSPORT {
 }
 
 /**
- * The reason phrase the library puts in a response, indexed by status code.
+ * The reason phrase we put in a response, indexed by status code.
  *
  * @remarks
  * - Taken from the
@@ -324,8 +324,8 @@ export const REASON_PHRASE: Record<number, string> = {
 };
 
 /**
- * Value of the Allow header field of outgoing messages, so the request
- * methods the library accepts.
+ * Value of the Allow header field of outgoing messages, so the request methods
+ * we accept.
  *
  * @internal
  */
@@ -333,8 +333,8 @@ export const ALLOWED_METHODS =
 	'INVITE,ACK,CANCEL,BYE,UPDATE,MESSAGE,OPTIONS,REFER,INFO,NOTIFY,SUBSCRIBE';
 
 /**
- * Value of the Accept header field of outgoing messages, so the body types
- * the library accepts.
+ * Value of the Accept header field of outgoing messages, so the body types we
+ * accept.
  *
  * @internal
  */
@@ -357,8 +357,8 @@ export const MAX_FORWARDS = 69;
 export const SESSION_EXPIRES = 90;
 
 /**
- * Lowest session interval (in seconds) the library accepts, announced in the
- * Min-SE header field.
+ * Lowest session interval (in seconds) we accept, announced in the Min-SE
+ * header field.
  *
  * @internal
  */

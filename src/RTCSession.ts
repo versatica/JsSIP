@@ -14,8 +14,12 @@ import { Logger } from './Logger';
 import { NameAddrHeader } from './NameAddrHeader';
 import { RequestSender } from './RequestSender';
 import {
-	C as DTMF_C,
+	DEFAULT_DURATION as DTMF_DEFAULT_DURATION,
+	DEFAULT_INTER_TONE_GAP as DTMF_DEFAULT_INTER_TONE_GAP,
 	DTMF as RTCSession_DTMF,
+	MAX_DURATION as DTMF_MAX_DURATION,
+	MIN_DURATION as DTMF_MIN_DURATION,
+	MIN_INTER_TONE_GAP as DTMF_MIN_INTER_TONE_GAP,
 	type SendDTMFOptions,
 } from './RTCSession/DTMF';
 import { Info as RTCSession_Info } from './RTCSession/Info';
@@ -40,9 +44,6 @@ import * as Utils from './Utils';
 
 const logger = new Logger('RTCSession');
 
-/**
- * How far along a session is.
- */
 export enum Status {
 	NULL = 0,
 	INVITE_SENT = 1,
@@ -55,29 +56,6 @@ export enum Status {
 	TERMINATED = 8,
 	CONFIRMED = 9,
 }
-
-/**
- * The session states.
- *
- * @remarks
- * - {@link Status} holds the same values under shorter names, and is what
- *   the session itself is typed with. For internal use.
- *
- * @internal
- */
-export const C = {
-	// RTCSession states.
-	STATUS_NULL: Status.NULL,
-	STATUS_INVITE_SENT: Status.INVITE_SENT,
-	STATUS_1XX_RECEIVED: Status.PROVISIONAL_RESPONSE_RECEIVED,
-	STATUS_INVITE_RECEIVED: Status.INVITE_RECEIVED,
-	STATUS_WAITING_FOR_ANSWER: Status.WAITING_FOR_ANSWER,
-	STATUS_ANSWERED: Status.ANSWERED,
-	STATUS_WAITING_FOR_ACK: Status.WAITING_FOR_ACK,
-	STATUS_CANCELED: Status.CANCELED,
-	STATUS_TERMINATED: Status.TERMINATED,
-	STATUS_CONFIRMED: Status.CONFIRMED,
-};
 
 /**
  * Whether the call was placed or received.
@@ -442,15 +420,6 @@ export type RTCSessionEventHandlers = {
 
 export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 	/**
-	 * {@link C}, reachable without the instance.
-	 *
-	 * @internal
-	 */
-	static get C(): typeof C {
-		return C;
-	}
-
-	/**
 	 * The UA the session belongs to.
 	 *
 	 * @internal
@@ -595,15 +564,6 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 	/**
 	 * User API
 	 */
-
-	/**
-	 * {@link C}.
-	 *
-	 * @internal
-	 */
-	get C(): typeof C {
-		return C;
-	}
 
 	// Expose session failed/ended causes as a property of the RTCSession instance.
 	//
@@ -1441,17 +1401,17 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		if (duration && !Utils.isDecimal(duration)) {
 			throw new TypeError(`Invalid tone duration: ${duration}`);
 		} else if (!duration) {
-			duration = DTMF_C.DEFAULT_DURATION;
-		} else if (duration < DTMF_C.MIN_DURATION) {
+			duration = DTMF_DEFAULT_DURATION;
+		} else if (duration < DTMF_MIN_DURATION) {
 			logger.debug(
-				`"duration" value is lower than the minimum allowed, setting it to ${DTMF_C.MIN_DURATION} milliseconds`
+				`"duration" value is lower than the minimum allowed, setting it to ${DTMF_MIN_DURATION} milliseconds`
 			);
-			duration = DTMF_C.MIN_DURATION;
-		} else if (duration > DTMF_C.MAX_DURATION) {
+			duration = DTMF_MIN_DURATION;
+		} else if (duration > DTMF_MAX_DURATION) {
 			logger.debug(
-				`"duration" value is greater than the maximum allowed, setting it to ${DTMF_C.MAX_DURATION} milliseconds`
+				`"duration" value is greater than the maximum allowed, setting it to ${DTMF_MAX_DURATION} milliseconds`
 			);
-			duration = DTMF_C.MAX_DURATION;
+			duration = DTMF_MAX_DURATION;
 		} else {
 			duration = Math.abs(duration);
 		}
@@ -1462,12 +1422,12 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		if (interToneGap && !Utils.isDecimal(interToneGap)) {
 			throw new TypeError(`Invalid interToneGap: ${interToneGap}`);
 		} else if (!interToneGap) {
-			interToneGap = DTMF_C.DEFAULT_INTER_TONE_GAP;
-		} else if (interToneGap < DTMF_C.MIN_INTER_TONE_GAP) {
+			interToneGap = DTMF_DEFAULT_INTER_TONE_GAP;
+		} else if (interToneGap < DTMF_MIN_INTER_TONE_GAP) {
 			logger.debug(
-				`"interToneGap" value is lower than the minimum allowed, setting it to ${DTMF_C.MIN_INTER_TONE_GAP} milliseconds`
+				`"interToneGap" value is lower than the minimum allowed, setting it to ${DTMF_MIN_INTER_TONE_GAP} milliseconds`
 			);
-			interToneGap = DTMF_C.MIN_INTER_TONE_GAP;
+			interToneGap = DTMF_MIN_INTER_TONE_GAP;
 		} else {
 			interToneGap = Math.abs(interToneGap);
 		}

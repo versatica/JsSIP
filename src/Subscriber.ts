@@ -17,7 +17,7 @@ import {
 	OutgoingRequest,
 	type OutgoingRequestParams,
 } from './SIPMessage';
-import type { UA } from './UA';
+import { Status as UAStatus, type UA } from './UA';
 import { URI } from './URI';
 import * as Utils from './Utils';
 
@@ -106,42 +106,11 @@ export enum State {
 	WAITING_NOTIFY = 4,
 }
 
-/**
- * The subscriber termination codes and states.
- *
- * @remarks
- * - {@link TerminationCode} and {@link State} hold the same values under
- *   shorter names, and are what the subscriber itself is typed with. For
- *   internal use.
- *
- * @internal
- */
-export const C = {
-	// Termination codes.
-	SUBSCRIBE_RESPONSE_TIMEOUT: TerminationCode.SUBSCRIBE_RESPONSE_TIMEOUT,
-	SUBSCRIBE_TRANSPORT_ERROR: TerminationCode.SUBSCRIBE_TRANSPORT_ERROR,
-	SUBSCRIBE_NON_OK_RESPONSE: TerminationCode.SUBSCRIBE_NON_OK_RESPONSE,
-	SUBSCRIBE_WRONG_OK_RESPONSE: TerminationCode.SUBSCRIBE_WRONG_OK_RESPONSE,
-	SUBSCRIBE_AUTHENTICATION_FAILED:
-		TerminationCode.SUBSCRIBE_AUTHENTICATION_FAILED,
-	UNSUBSCRIBE_TIMEOUT: TerminationCode.UNSUBSCRIBE_TIMEOUT,
-	FINAL_NOTIFY_RECEIVED: TerminationCode.FINAL_NOTIFY_RECEIVED,
-	WRONG_NOTIFY_RECEIVED: TerminationCode.WRONG_NOTIFY_RECEIVED,
-	UA_STOPPED: TerminationCode.UA_STOPPED,
+// RFC 6665 3.1.1, default expires value.
+const DEFAULT_EXPIRES_SEC = 900;
 
-	// Subscriber states.
-	STATE_PENDING: State.PENDING,
-	STATE_ACTIVE: State.ACTIVE,
-	STATE_TERMINATED: State.TERMINATED,
-	STATE_INIT: State.INIT,
-	STATE_WAITING_NOTIFY: State.WAITING_NOTIFY,
-
-	// RFC 6665 3.1.1, default expires value.
-	DEFAULT_EXPIRES_SEC: 900,
-
-	// How long to wait for the final NOTIFY once the un-SUBSCRIBE is accepted.
-	FINAL_NOTIFY_TIMEOUT_SEC: 32,
-};
+// How long to wait for the final NOTIFY once the un-SUBSCRIBE is accepted.
+const FINAL_NOTIFY_TIMEOUT_SEC = 32;
 
 /**
  * The events a {@link Subscriber} emits.
@@ -244,15 +213,6 @@ type QueuedSubscribe = {
  */
 export class Subscriber extends EnhancedEventEmitter<SubscriberEventMap> {
 	/**
-	 * {@link C}, reachable without the instance.
-	 *
-	 * @internal
-	 */
-	static get C(): typeof C {
-		return C;
-	}
-
-	/**
 	 * The UA the subscriber belongs to.
 	 *
 	 * @internal
@@ -347,7 +307,7 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEventMap> {
 		this.#target = normalized;
 
 		if (expires === undefined || !Utils.isDecimal(expires) || expires <= 0) {
-			expires = C.DEFAULT_EXPIRES_SEC;
+			expires = DEFAULT_EXPIRES_SEC;
 		}
 
 		this.#expires = expires;
@@ -396,15 +356,6 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEventMap> {
 		if (allowEvents) {
 			this.#headers.push(`Allow-Events: ${allowEvents}`);
 		}
-	}
-
-	/**
-	 * {@link C}.
-	 *
-	 * @internal
-	 */
-	get C(): typeof C {
-		return C;
 	}
 
 	/**
@@ -880,7 +831,7 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEventMap> {
 			// (RFC 6665 4.1.2.3).
 			if (this.#terminated) {
 				// A stopped UA drops every incoming request, the final NOTIFY too.
-				if (this.ua.status === this.ua.C.STATUS_USER_CLOSED) {
+				if (this.ua.status === UAStatus.USER_CLOSED) {
 					this.#terminateDialog(
 						TerminationCode.UA_STOPPED,
 						undefined,
@@ -901,12 +852,12 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEventMap> {
 
 			if (!Utils.isDecimal(expiresValue) || expires <= 0) {
 				logger.warn(
-					`response with no usable Expires header field, setting a default value of ${C.DEFAULT_EXPIRES_SEC}`
+					`response with no usable Expires header field, setting a default value of ${DEFAULT_EXPIRES_SEC}`
 				);
 
 				// RFC 6665 3.1.1 subscribe OK response must contain Expires header.
 				// Use workaround expires value.
-				expires = C.DEFAULT_EXPIRES_SEC;
+				expires = DEFAULT_EXPIRES_SEC;
 			}
 
 			if (expires > 0) {
@@ -970,7 +921,7 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEventMap> {
 			this.#expiresTimer = undefined;
 			logger.debug('no final NOTIFY received after un-SUBSCRIBE');
 			this.#terminateDialog(TerminationCode.UNSUBSCRIBE_TIMEOUT);
-		}, C.FINAL_NOTIFY_TIMEOUT_SEC * 1000);
+		}, FINAL_NOTIFY_TIMEOUT_SEC * 1000);
 	}
 
 	#parseSubscriptionState(strState: string): State | undefined {

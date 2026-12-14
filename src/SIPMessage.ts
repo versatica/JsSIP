@@ -1,6 +1,5 @@
 /**
- * The SIP messages the library sends and receives, and the types they are
- * built from.
+ * The SIP messages we send and receive, and the types they are built from.
  *
  * @remarks
  * - These are not exported by the package. The application gets them in the
@@ -155,7 +154,7 @@ export class OutgoingRequest {
 	 */
 	ua: UA;
 	/**
-	 * Header fields set by the library, indexed by their capitalized name. A
+	 * Header fields we set, indexed by their capitalized name. A
 	 * header field may appear several times, hence the array.
 	 *
 	 * @internal
@@ -353,7 +352,7 @@ export class OutgoingRequest {
 	 * @returns `undefined` if the request has no such header field.
 	 *
 	 * @remarks
-	 * - Looks in `extraHeaders` too when the library did not set the header
+	 * - Looks in `extraHeaders` too when we did not set the header
 	 *   field itself.
 	 */
 	getHeader(name: string): OutgoingHeaderValue | undefined {

@@ -130,9 +130,9 @@ non-null assertions in `Notifier.ts` currently stand in for.
 
 ### `Info.send()` refuses a state that `RTCSession.sendInfo()` admits
 
-`RTCSession.sendInfo()` lets the call through in `STATUS_CONFIRMED`,
-`STATUS_WAITING_FOR_ACK` or `STATUS_1XX_RECEIVED`, then hands over to
-`Info.send()`, which checks the first two only. Sending an INFO on an early
+`RTCSession.sendInfo()` lets the call through in `Status.CONFIRMED`,
+`Status.WAITING_FOR_ACK` or `Status.PROVISIONAL_RESPONSE_RECEIVED`, then hands
+over to `Info.send()`, which checks the first two only. Sending an INFO on an early
 dialog therefore throws `InvalidStateError` out of a call the session had just
 accepted.
 
@@ -181,33 +181,6 @@ the peer's message: no Contact, no Call-ID, or no From tag.
 There is no better fit in `JsSIP_C.causes`, and the cause reaches applications
 through the `failed` event, so adding a member (or reusing one) is an API
 decision rather than a cleanup.
-
-### Rename `C.STATUS_1XX_RECEIVED` on the next API break
-
-Every member of `RTCSession.C` is the matching `Status` member with a
-`STATUS_` prefix, except this one. `STATUS_1XX_RECEIVED` could not simply
-drop its prefix, because `1XX_RECEIVED` is not a valid identifier, so the
-enum member is `Status.PROVISIONAL_RESPONSE_RECEIVED` and the two names
-diverge:
-
-```ts
-C.STATUS_1XX_RECEIVED === Status.PROVISIONAL_RESPONSE_RECEIVED; // 2
-```
-
-Rename the constant to `STATUS_PROVISIONAL_RESPONSE_RECEIVED` whenever a
-breaking change is acceptable, so that the two agree. `C` is reachable as
-both `RTCSession.C` and `session.C`, and an application comparing
-`session.status` against it would break, hence the wait.
-
-Three other sites spell it the old way and should follow:
-
-- `RTCSession/DTMF.ts`, twice: the `DTMFSession` shim declares it, and
-  `send()` compares the session status against it.
-- `src/test/RTCSession/test-DTMF.ts`, in its stand-in for the session
-  states.
-
-The `DTMFSession` and `InfoSession` shims go away with the event based
-rework anyway, so this may resolve itself there.
 
 ### Make `Cause` the only name on the next API break
 

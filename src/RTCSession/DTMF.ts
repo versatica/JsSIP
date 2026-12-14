@@ -3,22 +3,36 @@ import type { DialogSendRequestOptions } from '../Dialog';
 import { EnhancedEventEmitter } from '../enhancedEvents';
 import { InvalidStateError } from '../Exceptions';
 import { Logger } from '../Logger';
+import { Status } from '../RTCSession';
 import type { IncomingRequest, IncomingResponse } from '../SIPMessage';
 import * as Utils from '../Utils';
 
 const logger = new Logger('RTCSession:DTMF');
 
 /**
- * Bounds the library applies to the duration of a tone and to the gap between
- * tones, all in milliseconds.
+ * Shortest tone sent, in milliseconds.
  */
-export const C = {
-	MIN_DURATION: 70,
-	MAX_DURATION: 6000,
-	DEFAULT_DURATION: 100,
-	MIN_INTER_TONE_GAP: 50,
-	DEFAULT_INTER_TONE_GAP: 500,
-};
+export const MIN_DURATION = 70;
+
+/**
+ * Longest tone sent, in milliseconds.
+ */
+export const MAX_DURATION = 6000;
+
+/**
+ * Tone duration when none is given, in milliseconds.
+ */
+export const DEFAULT_DURATION = 100;
+
+/**
+ * Shortest gap left between tones, in milliseconds.
+ */
+export const MIN_INTER_TONE_GAP = 50;
+
+/**
+ * Gap left between tones when none is given, in milliseconds.
+ */
+export const DEFAULT_INTER_TONE_GAP = 500;
 
 /**
  * Reported when the INFO carrying the tone got a final response.
@@ -57,8 +71,8 @@ export type SendDTMFOptions = {
 	 * How long (in milliseconds) the tone lasts, announced in the body.
 	 *
 	 * @remarks
-	 * - Clamped by `RTCSession` to between {@link C.MIN_DURATION} and
-	 *   {@link C.MAX_DURATION}.
+	 * - Clamped by `RTCSession` to between {@link MIN_DURATION} and
+	 *   {@link MAX_DURATION}.
 	 */
 	duration?: number;
 	/**
@@ -74,12 +88,7 @@ export type SendDTMFOptions = {
  * `RTCSession` is ported to TypeScript.
  */
 export interface DTMFSession {
-	readonly status: number;
-	readonly C: {
-		STATUS_CONFIRMED: number;
-		STATUS_WAITING_FOR_ACK: number;
-		STATUS_1XX_RECEIVED: number;
-	};
+	readonly status: Status;
 
 	sendRequest(method: string, options?: DialogSendRequestOptions): void;
 	newDTMF(data: {
@@ -161,9 +170,9 @@ export class DTMF extends EnhancedEventEmitter {
 
 		// Check RTCSession Status.
 		if (
-			this.#session.status !== this.#session.C.STATUS_CONFIRMED &&
-			this.#session.status !== this.#session.C.STATUS_WAITING_FOR_ACK &&
-			this.#session.status !== this.#session.C.STATUS_1XX_RECEIVED
+			this.#session.status !== Status.CONFIRMED &&
+			this.#session.status !== Status.WAITING_FOR_ACK &&
+			this.#session.status !== Status.PROVISIONAL_RESPONSE_RECEIVED
 		) {
 			throw new InvalidStateError(this.#session.status);
 		}
@@ -271,7 +280,7 @@ export class DTMF extends EnhancedEventEmitter {
 		}
 
 		if (!this.#duration) {
-			this.#duration = C.DEFAULT_DURATION;
+			this.#duration = DEFAULT_DURATION;
 		}
 
 		if (!this.#tone) {

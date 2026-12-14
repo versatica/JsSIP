@@ -2,6 +2,7 @@ import { type Direction, Method, type Originator } from '../Constants';
 import type { DialogSendRequestOptions } from '../Dialog';
 import { EnhancedEventEmitter } from '../enhancedEvents';
 import { InvalidStateError } from '../Exceptions';
+import { Status } from '../RTCSession';
 import type { IncomingRequest, IncomingResponse } from '../SIPMessage';
 import * as Utils from '../Utils';
 
@@ -38,11 +39,7 @@ export type SendInfoOptions = {
  * `RTCSession` is ported to TypeScript.
  */
 export interface InfoSession {
-	readonly status: number;
-	readonly C: {
-		STATUS_CONFIRMED: number;
-		STATUS_WAITING_FOR_ACK: number;
-	};
+	readonly status: Status;
 
 	sendRequest(method: string, options?: DialogSendRequestOptions): void;
 	newInfo(data: {
@@ -118,8 +115,8 @@ export class Info extends EnhancedEventEmitter {
 
 		// Check RTCSession Status.
 		if (
-			this.#session.status !== this.#session.C.STATUS_CONFIRMED &&
-			this.#session.status !== this.#session.C.STATUS_WAITING_FOR_ACK
+			this.#session.status !== Status.CONFIRMED &&
+			this.#session.status !== Status.WAITING_FOR_ACK
 		) {
 			throw new InvalidStateError(this.#session.status);
 		}

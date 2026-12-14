@@ -1,5 +1,5 @@
 /**
- * The errors the library throws.
+ * The errors we throw.
  *
  * @remarks
  * - Reachable as `JsSIP.Exceptions` at runtime.

@@ -38,7 +38,7 @@ export class SyntaxError extends Error {}
  * the start rule.
  *
  * @remarks
- * - The value of the start rule is of no use to the library, which reads
+ * - The value of the start rule is of no use. {@link Grammar.parse} reads
  *   `options.data` instead.
  */
 export function parse(input: string, options?: ParseOptions): unknown;

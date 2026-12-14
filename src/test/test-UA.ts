@@ -37,7 +37,7 @@ describe('UA', () => {
 			ua.contact.toString({
 				outbound: false,
 				anonymous: false,
-				// An option the library knows nothing about is ignored.
+				// An option we know nothing about is ignored.
 				foo: true,
 			} as UAContactOptions)
 		).toBe(`<${contact}>`);

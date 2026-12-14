@@ -6,7 +6,7 @@ import {
 import { Logger } from './Logger';
 import type { IncomingResponse, OutgoingRequest } from './SIPMessage';
 import * as Transactions from './Transactions';
-import type { UA } from './UA';
+import { Status as UAStatus, type UA } from './UA';
 
 const logger = new Logger('RequestSender');
 
@@ -80,7 +80,7 @@ export class RequestSender {
 
 		// If ua is in closing process or even closed just allow sending Bye and ACK.
 		if (
-			ua.status === ua.C.STATUS_USER_CLOSED &&
+			ua.status === UAStatus.USER_CLOSED &&
 			this.#method !== Method.BYE &&
 			this.#method !== Method.ACK
 		) {

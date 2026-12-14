@@ -4,8 +4,13 @@ import type { Originator } from '../../Constants';
 import type { DialogSendRequestOptions } from '../../Dialog';
 import { InvalidStateError } from '../../Exceptions';
 import { UA } from '../../JsSIP';
-import type { RTCSession } from '../../RTCSession';
-import { C, DTMF, type DTMFSession } from '../../RTCSession/DTMF';
+import { type RTCSession, Status } from '../../RTCSession';
+import {
+	DEFAULT_DURATION,
+	DTMF,
+	type DTMFSession,
+	MIN_DURATION,
+} from '../../RTCSession/DTMF';
 import type { IncomingRequest, IncomingResponse } from '../../SIPMessage';
 import {
 	body,
@@ -34,23 +39,12 @@ type NewDTMFEvent = {
 // A response is only handed around, so nothing has to be in it.
 const RESPONSE = {} as IncomingResponse;
 
-// The RTCSession status codes a tone looks at. The values are the ones
-// RTCSession gives them, though the tone only ever compares the status it is
-// told against these.
-const STATUS = {
-	STATUS_1XX_RECEIVED: 2,
-	STATUS_WAITING_FOR_ACK: 6,
-	STATUS_TERMINATED: 8,
-	STATUS_CONFIRMED: 9,
-};
-
 /**
  * Stands in for the `RTCSession` a tone belongs to, recording what the tone
  * asks of it.
  */
 class FakeSession implements DTMFSession {
-	status: number = STATUS.STATUS_CONFIRMED;
-	readonly C = STATUS;
+	status: Status = Status.CONFIRMED;
 	// Every request the tone has asked to be sent, in order.
 	readonly sent: { method: string; options: DialogSendRequestOptions }[] = [];
 	// The tones reported through newDTMF().
@@ -202,7 +196,7 @@ describe('DTMF.send()', () => {
 	test('a session in no state to send is refused', () => {
 		const session = new FakeSession();
 
-		session.status = STATUS.STATUS_TERMINATED;
+		session.status = Status.TERMINATED;
 
 		expect(() => new DTMF(session).send('1')).toThrow(InvalidStateError);
 		expect(session.sent).toHaveLength(0);
@@ -285,7 +279,7 @@ describe('DTMF.init_incoming()', () => {
 		dtmf.init_incoming(new FakeRequest('Signal=*').asRequest);
 
 		expect(dtmf.tone).toBe('*');
-		expect(dtmf.duration).toBe(C.DEFAULT_DURATION);
+		expect(dtmf.duration).toBe(DEFAULT_DURATION);
 	});
 
 	test('a body carrying no tone is answered but reported to nobody', () => {
@@ -463,9 +457,9 @@ describe('DTMF within a session', () => {
 		);
 
 		expect(infos.map(info => body(info))).toEqual([
-			`Signal=1\r\nDuration=${C.MIN_DURATION}`,
-			`Signal=A\r\nDuration=${C.MIN_DURATION}`,
-			`Signal=#\r\nDuration=${C.MIN_DURATION}`,
+			`Signal=1\r\nDuration=${MIN_DURATION}`,
+			`Signal=A\r\nDuration=${MIN_DURATION}`,
+			`Signal=#\r\nDuration=${MIN_DURATION}`,
 		]);
 
 		expect(reported.map(event => [event.originator, event.dtmf.tone])).toEqual([
