@@ -1,3 +1,9 @@
+/**
+ * Application data carried in SIP INFO requests.
+ *
+ * @module RTCSession/Info
+ */
+
 import { type Direction, Method, type Originator } from '../Constants';
 import type { DialogSendRequestOptions } from '../Dialog';
 import { EnhancedEventEmitter } from '../enhancedEvents';
@@ -10,7 +16,13 @@ import * as Utils from '../Utils';
  * Reported when the INFO got a final response.
  */
 export type InfoEvent = {
+	/**
+	 * Always `remote`, since the response the event reports is the peer's.
+	 */
 	originator: Originator;
+	/**
+	 * The final response the INFO got.
+	 */
 	response: IncomingResponse;
 };
 
@@ -18,7 +30,13 @@ export type InfoEvent = {
  * The events an {@link Info} emits.
  */
 export type InfoEventMap = {
+	/**
+	 * The INFO got a positive final response.
+	 */
 	succeeded: (event: InfoEvent) => void;
+	/**
+	 * The INFO got no positive final response.
+	 */
 	failed: (event: InfoEvent) => void;
 };
 
@@ -37,6 +55,8 @@ export type SendInfoOptions = {
  *
  * TODO: Replace with `import type { RTCSession } from '../RTCSession'` once
  * `RTCSession` is ported to TypeScript.
+ *
+ * @internal
  */
 export interface InfoSession {
 	readonly status: Status;
@@ -55,6 +75,17 @@ export interface InfoSession {
 /**
  * Sends and receives SIP INFO requests within a session, so application data
  * carried along an established call.
+ *
+ * @remarks
+ * - Applications get one from the session's `newInfo` event, and send one
+ *   with `RTCSession.sendInfo()`.
+ *
+ * @example
+ * ```ts
+ * session.on('newInfo', ({ info }) => {
+ *   console.log(info.contentType, info.body);
+ * });
+ * ```
  */
 export class Info extends EnhancedEventEmitter {
 	#session: InfoSession;
@@ -66,6 +97,11 @@ export class Info extends EnhancedEventEmitter {
 	 */
 	request?: IncomingRequest;
 
+	/**
+	 * @param session - The call the INFO belongs to.
+	 *
+	 * @internal
+	 */
 	constructor(session: InfoSession) {
 		super();
 
@@ -100,6 +136,12 @@ export class Info extends EnhancedEventEmitter {
 	 * - `TypeError` if `contentType` is not given.
 	 * - {@link InvalidStateError} if the session is neither confirmed nor
 	 *   waiting for the ACK.
+	 *
+	 * @remarks
+	 * - Called by the `RTCSession`. Applications send one through its
+	 *   `sendInfo()` instead.
+	 *
+	 * @internal
 	 */
 	send(
 		contentType: string,
@@ -165,8 +207,7 @@ export class Info extends EnhancedEventEmitter {
 	/**
 	 * Take over a received INFO request, answering it with a 200.
 	 *
-	 * @remarks
-	 * - Called by the `RTCSession`. The application must not call it.
+	 * @internal
 	 */
 	init_incoming(request: IncomingRequest): void {
 		this.#direction = 'incoming';

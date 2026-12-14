@@ -7,8 +7,8 @@
  *
  * NOTE: There is one entry point per module, so that each one gets its own
  * page and names only have to be unique within a module. A single entry point
- * re-exporting everything would instead make the several `C`, `Status`,
- * `State`, `TerminationCode`, `AcceptOptions` and `RejectOptions` ambiguous.
+ * re-exporting everything would instead make the several `Status`, `State`,
+ * `TerminationCode`, `AcceptOptions` and `RejectOptions` ambiguous.
  * The name of the page comes from the `@module` tag at the top of the file.
  *
  * NOTE: `validation.notDocumented` plus `treatWarningsAsErrors` make
@@ -16,10 +16,8 @@
  * undocumented. Modules are added to `entryPoints` as they are documented.
  *
  * NOTE: `intentionallyNotExported` silences `validation.notExported` for the
- * types that public members refer to but that are not part of the public API.
- * They are the structural shims the TypeScript migration needs, plus the
- * modules that are not documented yet. Each entry goes away as the port
- * advances.
+ * types that public members refer to but that are declared in a module which
+ * is not an entry point.
  *
  * NOTE: `projectDocuments` is not set on purpose. The README is already the
  * landing page through `readme`.
@@ -35,6 +33,10 @@ const config = {
 		'src/Notifier.ts',
 		'src/Options.ts',
 		'src/Registrator.ts',
+		'src/RTCSession.ts',
+		'src/RTCSession/DTMF.ts',
+		'src/RTCSession/Info.ts',
+		'src/RTCSession/ReferSubscriber.ts',
 		'src/SIPMessage.ts',
 		'src/Socket.ts',
 		'src/Subscriber.ts',
@@ -61,17 +63,14 @@ const config = {
 	searchInComments: true,
 	readme: 'README.md',
 	intentionallyNotExported: [
-		// Ported but not documented yet.
-		'AnswerOptions',
-		'RTCSession',
-		'RTCSessionEventMap',
-		'TerminateOptions',
 		// Not part of the public API.
+		'DialogSendRequestOptions',
 		'TransportConnectingEvent',
 		'TransportConnectedEvent',
 		'TransportDisconnectedEvent',
 		// Declared in `Grammar.ts`, which is not an entry point.
 		'Grammar',
+		'StatusLine',
 		'ViaHeader',
 		'ReplacesHeader',
 		'EventHeader',

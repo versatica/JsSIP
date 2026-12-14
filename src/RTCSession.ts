@@ -1,3 +1,9 @@
+/**
+ * Audio and video calls.
+ *
+ * @module RTCSession
+ */
+
 import * as sdp_transform from 'sdp-transform';
 import * as JsSIP_C from './Constants';
 import { Cause, type Direction, Method, type Originator } from './Constants';
@@ -44,6 +50,9 @@ import * as Utils from './Utils';
 
 const logger = new Logger('RTCSession');
 
+/**
+ * @internal
+ */
 export enum Status {
 	INIT = 0,
 	INVITE_SENT = 1,
@@ -85,6 +94,9 @@ export interface RTCPeerConnectionDeprecated extends RTCPeerConnection {
  * Whole `Name: value` header field lines added to the request.
  */
 export type ExtraHeaders = {
+	/**
+	 * Whole `Name: value` header field lines.
+	 */
 	extraHeaders?: string[];
 };
 
@@ -97,12 +109,40 @@ export type AnswerOptions = ExtraHeaders & {
 	 * becomes its `data`.
 	 */
 	data?: unknown;
+	/**
+	 * MediaStream constraints.
+	 *
+	 * @defaultValue What the received offer asks for.
+	 */
 	mediaConstraints?: MediaStreamConstraints;
+	/**
+	 * Stream to send to the peer, instead of the one `getUserMedia()` would
+	 * be asked for.
+	 */
 	mediaStream?: MediaStream;
+	/**
+	 * Configuration of the underlying `RTCPeerConnection`.
+	 */
 	pcConfig?: RTCConfiguration;
+	/**
+	 * Constraints of the underlying `RTCPeerConnection`.
+	 */
 	rtcConstraints?: object;
+	/**
+	 * Constraints for `RTCPeerConnection.createAnswer()`.
+	 */
 	rtcAnswerConstraints?: RTCOfferOptions;
+	/**
+	 * Constraints for `RTCPeerConnection.createOffer()`, used by a later
+	 * re-INVITE that arrives without an offer of its own.
+	 */
 	rtcOfferConstraints?: RTCOfferOptions;
+	/**
+	 * How long (in seconds) the session timer interval lasts. Not to be set
+	 * any lower than its default.
+	 *
+	 * @defaultValue `90`
+	 */
 	sessionTimersExpires?: number;
 };
 
@@ -110,7 +150,13 @@ export type AnswerOptions = ExtraHeaders & {
  * Options accepted when turning an incoming call down.
  */
 export type RejectOptions = ExtraHeaders & {
+	/**
+	 * Status code of the response, between 300 and 699.
+	 */
 	status_code?: number;
+	/**
+	 * Reason phrase of the response.
+	 */
 	reason_phrase?: string;
 };
 
@@ -118,7 +164,16 @@ export type RejectOptions = ExtraHeaders & {
  * Options accepted by `terminate()`.
  */
 export type TerminateOptions = RejectOptions & {
+	/**
+	 * Body of the request or response, which needs a Content-Type header
+	 * field line among `extraHeaders`.
+	 */
 	body?: string;
+	/**
+	 * Why the call is being ended, as the `ended` event reports it.
+	 *
+	 * @defaultValue {@link Constants.causes.BYE}
+	 */
 	cause?: Cause | string;
 };
 
@@ -126,6 +181,10 @@ export type TerminateOptions = RejectOptions & {
  * Options accepted by `refer()`.
  */
 export type ReferOptions = ExtraHeaders & {
+	/**
+	 * Listeners registered on the {@link RTCSession_ReferSubscriber} before
+	 * the REFER is sent, so that no event is missed.
+	 */
 	eventHandlers?: SendReferOptions['eventHandlers'];
 	/**
 	 * Session the transfer is to replace, which makes it an attended one.
@@ -137,7 +196,13 @@ export type ReferOptions = ExtraHeaders & {
  * Which ends of the call are on hold.
  */
 export type OnHoldResult = {
+	/**
+	 * Whether we put the peer on hold.
+	 */
 	local: boolean;
+	/**
+	 * Whether the peer put us on hold.
+	 */
 	remote: boolean;
 };
 
@@ -145,8 +210,23 @@ export type OnHoldResult = {
  * Options accepted by `sendDTMF()`.
  */
 export type DTMFOptions = ExtraHeaders & {
+	/**
+	 * How long (in milliseconds) each tone lasts.
+	 *
+	 * @defaultValue `100`
+	 */
 	duration?: number;
+	/**
+	 * How long (in milliseconds) to wait between two tones.
+	 *
+	 * @defaultValue `500`
+	 */
 	interToneGap?: number;
+	/**
+	 * How the tones travel.
+	 *
+	 * @defaultValue {@link Constants.DTMF_TRANSPORT.INFO}
+	 */
 	transportType?: JsSIP_C.DTMF_TRANSPORT;
 	/**
 	 * Set by `sendDTMF()` on each tone it hands over, so that a tone that
@@ -171,6 +251,9 @@ export type HoldOptions = ExtraHeaders & {
  * Options accepted by `renegotiate()`.
  */
 export type RenegotiateOptions = HoldOptions & {
+	/**
+	 * Constraints for `RTCPeerConnection.createOffer()`.
+	 */
 	rtcOfferConstraints?: RTCOfferOptions;
 };
 
@@ -178,7 +261,13 @@ export type RenegotiateOptions = HoldOptions & {
  * The media kinds an operation applies to.
  */
 export type MediaStreamTypes = {
+	/**
+	 * Whether it applies to the audio.
+	 */
 	audio?: boolean;
+	/**
+	 * Whether it applies to the video.
+	 */
 	video?: boolean;
 };
 
@@ -186,6 +275,9 @@ export type MediaStreamTypes = {
  * Reported once the peer connection exists, before it is used.
  */
 export type PeerConnectionEvent = {
+	/**
+	 * The peer connection the session runs its media over.
+	 */
 	peerconnection: RTCPeerConnectionDeprecated;
 };
 
@@ -193,6 +285,9 @@ export type PeerConnectionEvent = {
  * Reported while the call is being set up.
  */
 export type ConnectingEvent = {
+	/**
+	 * The INVITE the call is being set up with, incoming or outgoing.
+	 */
 	request: IncomingRequest | OutgoingRequest;
 };
 
@@ -200,6 +295,9 @@ export type ConnectingEvent = {
  * Reported just before the initial INVITE goes out.
  */
 export type SendingEvent = {
+	/**
+	 * The INVITE about to go out, which can still be mangled.
+	 */
 	request: OutgoingRequest;
 };
 
@@ -212,11 +310,23 @@ export type SendingEvent = {
  */
 export type ProgressEvent =
 	| {
+			/**
+			 * The call is an incoming one, which we are ringing ourselves.
+			 */
 			originator: 'local';
+			/**
+			 * Nothing to report, since the 180 is ours.
+			 */
 			response: null;
 	  }
 	| {
+			/**
+			 * The call is an outgoing one, which the peer is ringing.
+			 */
 			originator: 'remote';
+			/**
+			 * The provisional response, whose body can still be mangled.
+			 */
 			response: IncomingResponse;
 	  };
 
@@ -229,11 +339,23 @@ export type ProgressEvent =
  */
 export type AcceptedEvent =
 	| {
+			/**
+			 * The call is an incoming one, which we answered.
+			 */
 			originator: 'local';
+			/**
+			 * Nothing to report, since the 2xx is ours.
+			 */
 			response: null;
 	  }
 	| {
+			/**
+			 * The call is an outgoing one, which the peer answered.
+			 */
 			originator: 'remote';
+			/**
+			 * The 2xx response that answered the INVITE.
+			 */
 			response: IncomingResponse;
 	  };
 
@@ -246,11 +368,23 @@ export type AcceptedEvent =
  */
 export type ConfirmedEvent =
 	| {
+			/**
+			 * The call is an outgoing one, so we are the ones acknowledging.
+			 */
 			originator: 'local';
+			/**
+			 * Nothing to report, since the ACK is ours.
+			 */
 			ack: null;
 	  }
 	| {
+			/**
+			 * The call is an incoming one, which the peer acknowledged.
+			 */
 			originator: 'remote';
+			/**
+			 * The ACK that confirmed the call.
+			 */
 			ack: IncomingRequest;
 	  };
 
@@ -258,11 +392,17 @@ export type ConfirmedEvent =
  * Reported when the call is over, whether it was ever established.
  */
 export type EndEvent = {
+	/**
+	 * Which side the call ended from.
+	 */
 	originator: Originator;
 	/**
 	 * The message that ended the call, `null` when nothing on the wire did.
 	 */
 	message: IncomingRequest | IncomingResponse | null;
+	/**
+	 * Why the call ended or failed.
+	 */
 	cause: Cause | string;
 };
 
@@ -270,8 +410,17 @@ export type EndEvent = {
  * Reported for a tone sent or received within the call.
  */
 export type DTMFEvent = {
+	/**
+	 * Which side sent the tone.
+	 */
 	originator: Originator;
+	/**
+	 * The tone itself.
+	 */
 	dtmf: RTCSession_DTMF;
+	/**
+	 * The INFO request carrying the tone.
+	 */
 	request: IncomingRequest | OutgoingRequest | null;
 };
 
@@ -279,8 +428,17 @@ export type DTMFEvent = {
  * Reported for an INFO sent or received within the call.
  */
 export type InfoEvent = {
+	/**
+	 * Which side sent the INFO.
+	 */
 	originator: Originator;
+	/**
+	 * The INFO itself.
+	 */
 	info: RTCSession_Info;
+	/**
+	 * The INFO request.
+	 */
 	request: IncomingRequest | OutgoingRequest | undefined;
 };
 
@@ -288,6 +446,9 @@ export type InfoEvent = {
  * Reported when either end puts the call on hold, or takes it off.
  */
 export type HoldEvent = {
+	/**
+	 * Which side put the other on hold, or took it off.
+	 */
 	originator: Originator;
 };
 
@@ -296,8 +457,17 @@ export type HoldEvent = {
  * held back by keeping `callback`, or refused through `reject`.
  */
 export type ReInviteEvent = {
+	/**
+	 * The re-INVITE or UPDATE that arrived.
+	 */
 	request: IncomingRequest;
+	/**
+	 * Called once the request has been answered, if the application sets it.
+	 */
 	callback?: VoidFunction;
+	/**
+	 * Turns the request down, with a 403 unless told otherwise.
+	 */
 	reject: (options?: RejectOptions) => void;
 };
 
@@ -305,6 +475,9 @@ export type ReInviteEvent = {
  * Reported when the peer asks for the call to be transferred.
  */
 export type ReferEvent = {
+	/**
+	 * The REFER that arrived, whose `refer_to` holds the target.
+	 */
 	request: IncomingRequest;
 	/**
 	 * Takes the transfer on, which places a call to the target.
@@ -320,6 +493,9 @@ export type ReferEvent = {
  * Reported when a call arrives asking to take this one over.
  */
 export type ReplacesEvent = {
+	/**
+	 * The INVITE that arrived asking to take this call over.
+	 */
 	request: IncomingRequest;
 	/**
 	 * Takes the replacing call on, which ends this one once the new call is
@@ -337,8 +513,17 @@ export type ReplacesEvent = {
  * that it can be looked at and mangled before it is used.
  */
 export type SDPEvent = {
+	/**
+	 * Which side the description comes from.
+	 */
 	originator: Originator;
+	/**
+	 * Whether the description is an `offer` or an `answer`.
+	 */
 	type: string;
+	/**
+	 * The description itself. Mangling it here is what gets used.
+	 */
 	sdp: string;
 };
 
@@ -347,7 +532,13 @@ export type SDPEvent = {
  * gathering and sends the description built so far.
  */
 export type IceCandidateEvent = {
+	/**
+	 * The candidate that was gathered.
+	 */
 	candidate: RTCIceCandidate;
+	/**
+	 * Stops the gathering and sends the description built so far.
+	 */
 	ready: VoidFunction;
 };
 
@@ -376,30 +567,110 @@ type ReofferOptions = {
  * The events a {@link RTCSession} emits.
  */
 export type RTCSessionEventMap = {
+	/**
+	 * The peer connection was created, and is there to be set up before it is
+	 * used.
+	 */
 	peerconnection: [event: PeerConnectionEvent];
+	/**
+	 * The local media is in and the ICE gathering is about to start, so just
+	 * before the initial INVITE or its 2xx goes out.
+	 */
 	connecting: [event: ConnectingEvent];
+	/**
+	 * The initial INVITE of an outgoing call is about to go out, and can
+	 * still be mangled.
+	 */
 	sending: [event: SendingEvent];
+	/**
+	 * A provisional response was received or sent, so the call is ringing.
+	 */
 	progress: [event: ProgressEvent];
+	/**
+	 * The call was answered, so a 2xx was received or sent.
+	 */
 	accepted: [event: AcceptedEvent];
+	/**
+	 * The answer was acknowledged, so the call is established.
+	 */
 	confirmed: [event: ConfirmedEvent];
+	/**
+	 * An established call ended.
+	 */
 	ended: [event: EndEvent];
+	/**
+	 * The call never got established.
+	 */
 	failed: [event: EndEvent];
+	/**
+	 * A tone was received or sent.
+	 */
 	newDTMF: [event: DTMFEvent];
+	/**
+	 * An INFO was received or sent.
+	 */
 	newInfo: [event: InfoEvent];
+	/**
+	 * Either side put the other on hold.
+	 */
 	hold: [event: HoldEvent];
+	/**
+	 * Either side took the other off hold.
+	 */
 	unhold: [event: HoldEvent];
+	/**
+	 * The local media was muted.
+	 */
 	muted: [event: MediaStreamTypes];
+	/**
+	 * The local media was unmuted.
+	 */
 	unmuted: [event: MediaStreamTypes];
+	/**
+	 * A re-INVITE arrived.
+	 */
 	reinvite: [event: ReInviteEvent];
+	/**
+	 * An UPDATE arrived.
+	 */
 	update: [event: ReInviteEvent];
+	/**
+	 * The peer asked for the call to be transferred, which taking on places
+	 * a call to the target.
+	 */
 	refer: [event: ReferEvent];
+	/**
+	 * A call arrived asking to take this one over, which taking on ends this
+	 * call once the new one is established.
+	 */
 	replaces: [event: ReplacesEvent];
+	/**
+	 * A session description is about to be used, and can still be mangled.
+	 */
 	sdp: [event: SDPEvent];
+	/**
+	 * A local ICE candidate was gathered.
+	 */
 	icecandidate: [event: IceCandidateEvent];
+	/**
+	 * `getUserMedia()` failed, and the call is given up.
+	 */
 	getusermediafailed: [error: unknown];
+	/**
+	 * `RTCPeerConnection.createOffer()` failed.
+	 */
 	'peerconnection:createofferfailed': [error: unknown];
+	/**
+	 * `RTCPeerConnection.createAnswer()` failed.
+	 */
 	'peerconnection:createanswerfailed': [error: unknown];
+	/**
+	 * `RTCPeerConnection.setLocalDescription()` failed.
+	 */
 	'peerconnection:setlocaldescriptionfailed': [error: unknown];
+	/**
+	 * `RTCPeerConnection.setRemoteDescription()` failed.
+	 */
 	'peerconnection:setremotedescriptionfailed': [error: unknown];
 	/**
 	 * Emitted just before `failed`, so that the transfer machinery can
@@ -418,6 +689,23 @@ export type RTCSessionEventHandlers = {
 	[K in keyof RTCSessionEventMap]: (...args: RTCSessionEventMap[K]) => void;
 };
 
+/**
+ * An audio and/or video call.
+ *
+ * @remarks
+ * - Applications get one from `UA.call()`, and from the UA's `newRTCSession`
+ *   event when the peer is the one calling.
+ *
+ * @example
+ * ```ts
+ * const session = ua.call('sip:bob@example.com', {
+ *   mediaConstraints: { audio: true, video: false },
+ * });
+ *
+ * session.on('confirmed', () => console.log('call established'));
+ * session.on('ended', ({ cause }) => console.log('call ended', cause));
+ * ```
+ */
 export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 	/**
 	 * The UA the session belongs to.
@@ -495,6 +783,11 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 	// Custom session empty object for high level use.
 	#data: unknown = {};
 
+	/**
+	 * @param ua - The UA the call belongs to.
+	 *
+	 * @internal
+	 */
 	constructor(ua: UA) {
 		logger.debug('new');
 
@@ -525,50 +818,93 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		return JsSIP_C.causes;
 	}
 
+	/**
+	 * Identifier of the call, which is its Call-ID and its local tag.
+	 */
 	get id(): string | null {
 		return this.#id ?? null;
 	}
 
+	/**
+	 * The peer connection the call runs its media over, there to be set up
+	 * and read.
+	 *
+	 * @remarks
+	 * - It exists from `UA.call()` on an outgoing call, and from
+	 *   {@link RTCSession.answer} on an incoming one.
+	 */
 	get connection(): RTCPeerConnectionDeprecated | null {
 		return this.#connection ?? null;
 	}
 
+	/**
+	 * The address we put in the Contact header field of the call's requests.
+	 */
 	get contact(): string | null {
 		return this.#contact ?? null;
 	}
 
+	/**
+	 * Which side placed the call.
+	 */
 	get direction(): SessionDirection | null {
 		return this.#direction ?? null;
 	}
 
+	/**
+	 * Our own identity, so the From of an outgoing call and the To of an
+	 * incoming one.
+	 */
 	get local_identity(): NameAddrHeader | null {
 		return this.#localIdentity ?? null;
 	}
 
+	/**
+	 * The peer's identity, so the To of an outgoing call and the From of an
+	 * incoming one.
+	 */
 	get remote_identity(): NameAddrHeader | null {
 		return this.#remoteIdentity ?? null;
 	}
 
+	/**
+	 * When the call was answered, taken at the `accepted` event.
+	 */
 	get start_time(): Date | null {
 		return this.#startTime ?? null;
 	}
 
+	/**
+	 * When the call ended, taken at the `ended` event.
+	 */
 	get end_time(): Date | null {
 		return this.#endTime ?? null;
 	}
 
+	/**
+	 * Anything the application wants to keep along with the call.
+	 */
 	get data(): unknown {
 		return this.#data;
 	}
 
+	/**
+	 * Anything the application wants to keep along with the call.
+	 */
 	set data(data: unknown) {
 		this.#data = data;
 	}
 
+	/**
+	 * @internal
+	 */
 	get status(): Status {
 		return this.#status;
 	}
 
+	/**
+	 * Whether the session is in progress, so neither established nor ended.
+	 */
 	isInProgress(): boolean {
 		switch (this.#status) {
 			case Status.INIT:
@@ -585,6 +921,9 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		}
 	}
 
+	/**
+	 * Whether the session is established.
+	 */
 	isEstablished(): boolean {
 		switch (this.#status) {
 			case Status.ANSWERED:
@@ -599,6 +938,9 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		}
 	}
 
+	/**
+	 * Whether the session is ended.
+	 */
 	isEnded(): boolean {
 		switch (this.#status) {
 			case Status.CANCELED:
@@ -612,6 +954,9 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		}
 	}
 
+	/**
+	 * Whether the local audio and video are muted.
+	 */
 	isMuted(): MediaStreamTypes {
 		return {
 			audio: this.#audioMuted,
@@ -619,6 +964,9 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		};
 	}
 
+	/**
+	 * Whether each side of the session is on hold.
+	 */
 	isOnHold(): OnHoldResult {
 		return {
 			local: this.#localHold,
@@ -626,6 +974,11 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		};
 	}
 
+	/**
+	 * Place the call, which is what `UA.call()` does.
+	 *
+	 * @internal
+	 */
 	connect(
 		target: string | URI,
 		options: CallOptions = {},
@@ -771,6 +1124,12 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		);
 	}
 
+	/**
+	 * Take on an incoming call, which is what the UA does with an INVITE
+	 * that starts one.
+	 *
+	 * @internal
+	 */
 	init_incoming(request: IncomingRequest, initCallback?: InitCallback): void {
 		logger.debug('init_incoming()');
 
@@ -1306,6 +1665,17 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		}
 	}
 
+	/**
+	 * Send one or more DTMF tones within the call.
+	 *
+	 * @param tones - One or more of `0` to `9`, `A` to `D`, `R`, `#` and `*`.
+	 *
+	 * @throws
+	 * - `TypeError` if a tone is not one of the accepted ones, or `duration`
+	 *   or `interToneGap` is not a number.
+	 * - {@link Exceptions.InvalidStateError} if the call is neither
+	 *   established, waiting for the ACK, nor ringing.
+	 */
 	sendDTMF(tones: string | number, options: DTMFOptions = {}): void {
 		logger.debug('sendDTMF() | tones: %s', tones);
 
@@ -1446,6 +1816,16 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		}
 	}
 
+	/**
+	 * Send an INFO request within the call.
+	 *
+	 * @param contentType - Value of the Content-Type header field.
+	 * @param body - Body of the request.
+	 *
+	 * @throws
+	 * - {@link Exceptions.InvalidStateError} if the call is neither
+	 *   established, waiting for the ACK, nor ringing.
+	 */
 	sendInfo(
 		contentType: string,
 		body?: string,
@@ -1468,7 +1848,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 	}
 
 	/**
-	 * Mute
+	 * Mute the local audio and/or video.
 	 */
 	mute(options: MediaStreamTypes = { audio: true, video: false }): void {
 		logger.debug('mute()');
@@ -1497,7 +1877,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 	}
 
 	/**
-	 * Unmute
+	 * Unmute the local audio and/or video.
 	 */
 	unmute(options: MediaStreamTypes = { audio: true, video: true }): void {
 		logger.debug('unmute()');
@@ -1532,7 +1912,12 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 	}
 
 	/**
-	 * Hold
+	 * Put the call on hold, by sending a re-INVITE or an UPDATE.
+	 *
+	 * @param done - Called once the renegotiation has succeeded.
+	 *
+	 * @returns `false` if the call is not in a state to be renegotiated, or
+	 *   is already on hold.
 	 */
 	hold(options: HoldOptions = {}, done?: VoidFunction): boolean {
 		logger.debug('hold()');
@@ -1586,6 +1971,14 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		return true;
 	}
 
+	/**
+	 * Resume the call from hold, by sending a re-INVITE or an UPDATE.
+	 *
+	 * @param done - Called once the renegotiation has succeeded.
+	 *
+	 * @returns `false` if the call is not in a state to be renegotiated, or
+	 *   is not on hold.
+	 */
 	unhold(options: HoldOptions = {}, done?: VoidFunction): boolean {
 		logger.debug('unhold()');
 
@@ -1638,6 +2031,14 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		return true;
 	}
 
+	/**
+	 * Renegotiate the media, by sending a re-INVITE or an UPDATE. Useful
+	 * after changing the tracks of the underlying {@link RTCSession.connection}.
+	 *
+	 * @param done - Called once the renegotiation has succeeded.
+	 *
+	 * @returns `false` if the call is not in a state to be renegotiated.
+	 */
 	renegotiate(options: RenegotiateOptions = {}, done?: VoidFunction): boolean {
 		logger.debug('renegotiate()');
 
@@ -1690,7 +2091,15 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 	}
 
 	/**
-	 * Refer
+	 * Ask the peer to transfer the call, by sending a REFER with the given
+	 * target as its Refer-To resource.
+	 *
+	 * @throws
+	 * - `TypeError` if the target is not a valid one.
+	 *
+	 * @returns The subscription to the state of the transfer, which the NOTIFY
+	 *   requests the peer sends back are reported through. `false` if the call
+	 *   is not established.
 	 */
 	refer(
 		target: string | URI,
@@ -1746,7 +2155,9 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 	}
 
 	/**
-	 * Send a generic in-dialog Request
+	 * Send a request of the given method within the dialog.
+	 *
+	 * @returns `undefined` if there is no dialog to send it within.
 	 */
 	sendRequest(
 		method: string,
@@ -1770,7 +2181,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 	}
 
 	/**
-	 * In dialog Request Reception
+	 * @internal
 	 */
 	receiveRequest(request: IncomingRequest): void {
 		logger.debug('receiveRequest()');
@@ -1954,9 +2365,8 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 	}
 
 	/**
-	 * Session Callbacks
+	 * @internal
 	 */
-
 	onTransportError(): void {
 		logger.warn('onTransportError()');
 
@@ -1969,6 +2379,9 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		}
 	}
 
+	/**
+	 * @internal
+	 */
 	onRequestTimeout(): void {
 		logger.warn('onRequestTimeout()');
 
@@ -1981,6 +2394,9 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		}
 	}
 
+	/**
+	 * @internal
+	 */
 	onDialogError(): void {
 		logger.warn('onDialogError()');
 
@@ -1993,14 +2409,22 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		}
 	}
 
-	// Called from DTMF handler.
+	/**
+	 * Report a tone the {@link DTMF} handler sent or received.
+	 *
+	 * @internal
+	 */
 	newDTMF(data: DTMFEvent): void {
 		logger.debug('newDTMF()');
 
 		this.emit('newDTMF', data);
 	}
 
-	// Called from Info handler.
+	/**
+	 * Report an INFO the {@link Info} handler sent or received.
+	 *
+	 * @internal
+	 */
 	newInfo(data: InfoEvent): void {
 		logger.debug('newInfo()');
 
@@ -2395,9 +2819,6 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		);
 	}
 
-	/**
-	 * Dialog Management
-	 */
 	#createDialog(
 		message: IncomingMessage,
 		type: DialogType,
@@ -2588,9 +3009,6 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		}
 	}
 
-	/**
-	 * In dialog UPDATE Reception
-	 */
 	#receiveUpdate(request: IncomingRequest): void {
 		logger.debug('receiveUpdate()');
 
@@ -2767,9 +3185,6 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		return this.#connectionPromiseQueue;
 	}
 
-	/**
-	 * In dialog Refer Reception
-	 */
 	#receiveRefer(request: IncomingRequest): void {
 		logger.debug('receiveRefer()');
 
@@ -2881,9 +3296,6 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		}
 	}
 
-	/**
-	 * In dialog Notify Reception
-	 */
 	#receiveNotify(request: IncomingRequest): void {
 		logger.debug('receiveNotify()');
 
@@ -2930,9 +3342,6 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		}
 	}
 
-	/**
-	 * INVITE with Replaces Reception
-	 */
 	#receiveReplaces(request: IncomingRequest): void {
 		logger.debug('receiveReplaces()');
 
@@ -2974,9 +3383,6 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		});
 	}
 
-	/**
-	 * Initial Request Sender
-	 */
 	#sendInitialRequest(
 		mediaConstraints: MediaStreamConstraints,
 		rtcOfferConstraints: RTCOfferOptions | undefined,
@@ -3079,9 +3485,6 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 			});
 	}
 
-	/**
-	 * Get DTMF RTCRtpSender.
-	 */
 	#getDTMFRTPSender(): RTCDTMFSender | undefined {
 		const sender = this.#connection!.getSenders().find(rtpSender => {
 			return rtpSender.track?.kind === 'audio';
@@ -3096,9 +3499,6 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		return sender.dtmf;
 	}
 
-	/**
-	 * Reception of Response for Initial INVITE
-	 */
 	#receiveInviteResponse(response: IncomingResponse): void {
 		logger.debug('receiveInviteResponse()');
 
@@ -3291,9 +3691,6 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		}
 	}
 
-	/**
-	 * Send Re-INVITE
-	 */
 	#sendReinvite(options: ReofferOptions = {}): void {
 		logger.debug('sendReinvite()');
 
@@ -3415,9 +3812,6 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		}
 	}
 
-	/**
-	 * Send UPDATE
-	 */
 	#sendUpdate(options: ReofferOptions = {}): void {
 		logger.debug('sendUpdate()');
 

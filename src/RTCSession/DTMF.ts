@@ -1,3 +1,9 @@
+/**
+ * DTMF tones carried in SIP INFO requests.
+ *
+ * @module RTCSession/DTMF
+ */
+
 import { type Direction, Method, type Originator } from '../Constants';
 import type { DialogSendRequestOptions } from '../Dialog';
 import { EnhancedEventEmitter } from '../enhancedEvents';
@@ -38,7 +44,13 @@ export const DEFAULT_INTER_TONE_GAP_MS = 500;
  * Reported when the INFO carrying the tone got a final response.
  */
 export type DTMFEvent = {
+	/**
+	 * Always `remote`, since the response the event reports is the peer's.
+	 */
 	originator: Originator;
+	/**
+	 * The final response the INFO got.
+	 */
 	response: IncomingResponse;
 };
 
@@ -46,7 +58,13 @@ export type DTMFEvent = {
  * The events a {@link DTMF} emits.
  */
 export type DTMFEventMap = {
+	/**
+	 * The INFO carrying the tone got a positive final response.
+	 */
 	succeeded: (event: DTMFEvent) => void;
+	/**
+	 * The INFO carrying the tone got no positive final response.
+	 */
 	failed: (event: DTMFEvent) => void;
 };
 
@@ -86,6 +104,8 @@ export type SendDTMFOptions = {
  *
  * TODO: Replace with `import type { RTCSession } from '../RTCSession'` once
  * `RTCSession` is ported to TypeScript.
+ *
+ * @internal
  */
 export interface DTMFSession {
 	readonly status: Status;
@@ -106,9 +126,16 @@ export interface DTMFSession {
  * request with an `application/dtmf-relay` body.
  *
  * @remarks
+ * - Applications get one from the session's `newDTMF` event, and send one
+ *   with `RTCSession.sendDTMF()`.
  * - This is the `INFO` transport of
  *   {@link Constants.DTMF_TRANSPORT}. The `RFC2833` one travels in the media
  *   stream instead and never reaches this class.
+ *
+ * @example
+ * ```ts
+ * session.on('newDTMF', ({ dtmf }) => console.log(dtmf.tone));
+ * ```
  */
 export class DTMF extends EnhancedEventEmitter {
 	#session: DTMFSession;
@@ -123,6 +150,11 @@ export class DTMF extends EnhancedEventEmitter {
 	 */
 	eventHandlers: DTMFEventHandlers = {};
 
+	/**
+	 * @param session - The call the tone belongs to.
+	 *
+	 * @internal
+	 */
 	constructor(session: DTMFSession) {
 		super();
 
@@ -158,6 +190,12 @@ export class DTMF extends EnhancedEventEmitter {
 	 *   not one of the accepted tones.
 	 * - {@link InvalidStateError} if the session is neither confirmed, waiting
 	 *   for the ACK, nor in early state.
+	 *
+	 * @remarks
+	 * - Called by the `RTCSession`. Applications send tones through its
+	 *   `sendDTMF()` instead.
+	 *
+	 * @internal
 	 */
 	send(tone: string | number, options: SendDTMFOptions = {}): void {
 		if (tone === undefined) {
@@ -248,9 +286,10 @@ export class DTMF extends EnhancedEventEmitter {
 	 * 200.
 	 *
 	 * @remarks
-	 * - Called by the `RTCSession`. The application must not call it.
 	 * - A request whose body carries no recognizable tone is discarded, so no
 	 *   event is reported for it.
+	 *
+	 * @internal
 	 */
 	init_incoming(request: IncomingRequest): void {
 		const regTone = /^(Signal\s*?=\s*?)([0-9A-D#*]{1})(\s)?.*/;

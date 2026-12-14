@@ -73,7 +73,16 @@ export type UnregisteredEvent = {
  * Manages the UA registration procedures.
  *
  * @remarks
- * - Reachable through `ua.registrator`. Applications do not build one.
+ * - Reachable through `ua.registrator()`.
+ *
+ * @example
+ * ```ts
+ * const registrator = ua.registrator();
+ *
+ * registrator.setExtraHeaders(['X-Foo: bar']);
+ *
+ * ua.register();
+ * ```
  */
 export class Registrator {
 	#ua: UA;
@@ -141,7 +150,7 @@ export class Registrator {
 	 *
 	 * @example
 	 * ```ts
-	 * ua.registrator.setExtraHeaders(['X-Foo: bar']);
+	 * ua.registrator().setExtraHeaders(['X-Foo: bar']);
 	 * ```
 	 */
 	setExtraHeaders(extraHeaders: string[]): void {
@@ -162,7 +171,7 @@ export class Registrator {
 	 *
 	 * @example
 	 * ```ts
-	 * ua.registrator.setExtraContactParams({ 'x-vendor': 'FooBar' });
+	 * ua.registrator().setExtraContactParams({ 'x-vendor': 'FooBar' });
 	 * // Adds ;x-vendor=FooBar
 	 * ```
 	 */

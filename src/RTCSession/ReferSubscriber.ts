@@ -1,3 +1,9 @@
+/**
+ * The transferor side of a call transfer.
+ *
+ * @module RTCSession/ReferSubscriber
+ */
+
 import { Cause, Method } from '../Constants';
 import type { DialogId, DialogSendRequestOptions } from '../Dialog';
 import { EnhancedEventEmitter } from '../enhancedEvents';
@@ -17,6 +23,9 @@ const logger = new Logger('RTCSession:ReferSubscriber');
  * Reported when the REFER got a final positive response.
  */
 export type ReferRequestSucceededEvent = {
+	/**
+	 * The 2xx response that accepted the REFER.
+	 */
 	response: IncomingResponse;
 };
 
@@ -29,6 +38,9 @@ export type ReferRequestFailedEvent = {
 	 * got one.
 	 */
 	response: IncomingResponse | null;
+	/**
+	 * Why the REFER failed.
+	 */
 	cause: Cause;
 };
 
@@ -36,6 +48,9 @@ export type ReferRequestFailedEvent = {
  * Reported for each NOTIFY the peer sends about how the transfer is going.
  */
 export type ReferNotifyEvent = {
+	/**
+	 * The NOTIFY that arrived.
+	 */
 	request: IncomingRequest;
 	/**
 	 * Status line of the `message/sipfrag` body of the NOTIFY, so the status
@@ -48,16 +63,37 @@ export type ReferNotifyEvent = {
  * The events a {@link ReferSubscriber} emits.
  */
 export type ReferSubscriberEventMap = {
+	/**
+	 * The REFER got a positive final response, so the peer took the transfer
+	 * on.
+	 */
 	requestSucceeded: [event: ReferRequestSucceededEvent];
+	/**
+	 * The REFER got no positive final response.
+	 */
 	requestFailed: [event: ReferRequestFailedEvent];
 	/**
 	 * The REFER was challenged and sent again, so {@link ReferSubscriber.id}
 	 * has changed.
 	 */
 	authenticated: [];
+	/**
+	 * A NOTIFY reported a 100, so the transferred call is being placed.
+	 */
 	trying: [event: ReferNotifyEvent];
+	/**
+	 * A NOTIFY reported another provisional status, so the transferred call
+	 * is ringing.
+	 */
 	progress: [event: ReferNotifyEvent];
+	/**
+	 * A NOTIFY reported a 2xx, so the transferred call was answered.
+	 */
 	accepted: [event: ReferNotifyEvent];
+	/**
+	 * A NOTIFY reported a failure, so the transferred call never got
+	 * established.
+	 */
 	failed: [event: ReferNotifyEvent];
 };
 
@@ -76,6 +112,8 @@ export type ReferSubscriberEventHandlers = {
  *
  * TODO: Replace with `import type { RTCSession } from '../RTCSession'` once
  * `RTCSession` is ported to TypeScript.
+ *
+ * @internal
  */
 export interface ReplacedSession {
 	readonly dialog: { id: DialogId } | null;
@@ -110,6 +148,8 @@ export type SendReferOptions = {
  *
  * TODO: Replace with `import type { RTCSession } from '../RTCSession'` once
  * `RTCSession` is ported to TypeScript.
+ *
+ * @internal
  */
 export interface ReferSubscriberSession {
 	readonly contact: string | null;
@@ -127,11 +167,29 @@ export interface ReferSubscriberSession {
  * Asks the peer to transfer the call, by sending a REFER and following the
  * NOTIFY requests that report how it goes, per
  * [RFC 3515](https://datatracker.ietf.org/doc/html/rfc3515).
+ *
+ * @remarks
+ * - Applications get one from `RTCSession.refer()`.
+ *
+ * @example
+ * ```ts
+ * session.refer('sip:carol@example.com', {
+ *   eventHandlers: {
+ *     accepted: () => console.log('transfer accepted'),
+ *     failed: () => console.log('transfer failed'),
+ *   },
+ * });
+ * ```
  */
 export class ReferSubscriber extends EnhancedEventEmitter {
 	#session: ReferSubscriberSession;
 	#id?: number;
 
+	/**
+	 * @param session - The call to be transferred.
+	 *
+	 * @internal
+	 */
 	constructor(session: ReferSubscriberSession) {
 		super();
 
@@ -156,6 +214,8 @@ export class ReferSubscriber extends EnhancedEventEmitter {
 	 * @remarks
 	 * - Called by the `RTCSession`. Applications ask for a transfer through
 	 *   its `refer()` instead.
+	 *
+	 * @internal
 	 */
 	sendRefer(target: URI | string, options: SendReferOptions = {}): void {
 		logger.debug('sendRefer()');
@@ -269,9 +329,10 @@ export class ReferSubscriber extends EnhancedEventEmitter {
 	 * Take over a NOTIFY reporting how the transfer is going.
 	 *
 	 * @remarks
-	 * - Called by the `RTCSession`. The application must not call it.
 	 * - A NOTIFY with no body, or one whose body does not start with a status
 	 *   line, is discarded, so no event is reported for it.
+	 *
+	 * @internal
 	 */
 	receiveNotify(request: IncomingRequest): void {
 		logger.debug('receiveNotify()');
