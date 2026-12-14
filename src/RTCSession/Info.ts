@@ -70,7 +70,6 @@ export class Info extends EnhancedEventEmitter {
 		super();
 
 		this.#session = session;
-		this.#direction = undefined;
 	}
 
 	/**

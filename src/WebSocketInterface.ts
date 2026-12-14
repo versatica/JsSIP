@@ -74,7 +74,6 @@ export class WebSocketInterface implements Socket {
 		logger.debug('new() [url:"%s"]', url);
 
 		this.#url = url;
-		this.#ws = undefined;
 
 		const parsedUrl = Grammar.parse(url, 'absoluteURI');
 

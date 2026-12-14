@@ -127,8 +127,6 @@ export class DTMF extends EnhancedEventEmitter {
 		super();
 
 		this.#session = session;
-		this.#direction = undefined;
-		this.#request = undefined;
 	}
 
 	/**

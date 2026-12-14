@@ -45,7 +45,7 @@ import * as Utils from './Utils';
 const logger = new Logger('RTCSession');
 
 export enum Status {
-	NULL = 0,
+	INIT = 0,
 	INVITE_SENT = 1,
 	PROVISIONAL_RESPONSE_RECEIVED = 2,
 	INVITE_RECEIVED = 3,
@@ -426,42 +426,61 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 	 */
 	readonly ua: UA;
 	#id?: string;
-	#status: Status;
+	#status = Status.INIT;
 	#dialog?: Dialog;
-	#earlyDialogs: Record<string, Dialog>;
+	#earlyDialogs: Record<string, Dialog> = {};
 	#contact?: string;
 	#fromTag?: string;
 	#toTag?: string;
+	// The RTCPeerConnection instance.
 	#connection?: RTCPeerConnectionDeprecated;
-	#connectionPromiseQueue: Promise<unknown>;
+	// Prevent races on serial PeerConnction operations.
+	#connectionPromiseQueue: Promise<unknown> = Promise.resolve();
+	// Incoming/Outgoing request being currently processed.
 	#request?: IncomingRequest | OutgoingRequest;
-	#isCanceled: boolean;
-	#cancelReason: string;
-	#isConfirmed: boolean;
-	#lateSdp: boolean;
+	// Cancel state for initial outgoing request.
+	#isCanceled = false;
+	#cancelReason = '';
+	// RTCSession confirmation flag.
+	#isConfirmed = false;
+	// Is late SDP being negotiated.
+	#lateSdp = false;
+	// Default rtcOfferConstraints and rtcAnswerConstrainsts (passed in connect() or answer()).
 	#rtcOfferConstraints?: RTCOfferOptions;
 	#rtcAnswerConstraints?: RTCOfferOptions;
+	// Local MediaStream.
 	#localMediaStream?: MediaStream;
-	#localMediaStreamLocallyGenerated: boolean;
-	#rtcReady: boolean;
-	#iceReady: boolean;
+	#localMediaStreamLocallyGenerated = false;
+	// Flag to indicate PeerConnection ready for new actions.
+	#rtcReady = true;
+	// Flag to indicate ICE candidate gathering is finished even if iceGatheringState is not yet 'complete'.
+	#iceReady = false;
+	// SIP Timers.
 	#timers: {
 		ackTimer: ReturnType<typeof setTimeout> | undefined;
 		expiresTimer: ReturnType<typeof setTimeout> | undefined;
 		invite2xxTimer: ReturnType<typeof setTimeout> | undefined;
 		userNoAnswerTimer: ReturnType<typeof setTimeout> | undefined;
+	} = {
+		ackTimer: undefined,
+		expiresTimer: undefined,
+		invite2xxTimer: undefined,
+		userNoAnswerTimer: undefined,
 	};
+	// Session info.
 	#direction?: SessionDirection;
 	#localIdentity?: NameAddrHeader;
 	#remoteIdentity?: NameAddrHeader;
 	#startTime?: Date;
 	#endTime?: Date;
 	#tones?: string;
-	#audioMuted: boolean;
-	#videoMuted: boolean;
-	#localHold: boolean;
-	#remoteHold: boolean;
-	// Session timers (RFC 4028).
+	// Mute/Hold state.
+	#audioMuted = false;
+	#videoMuted = false;
+	#localHold = false;
+	#remoteHold = false;
+	// Session timers (RFC 4028), which the constructor fills in from the UA
+	// configuration.
 	#sessionTimers: {
 		enabled: boolean;
 		refreshMethod: string;
@@ -471,79 +490,18 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		refresher: boolean;
 		timer: ReturnType<typeof setTimeout> | undefined;
 	};
-	#referSubscribers: Record<number, RTCSession_ReferSubscriber>;
-	#data: unknown;
+	// Map of ReferSubscriber instances indexed by the REFER's CSeq number.
+	#referSubscribers: Record<number, RTCSession_ReferSubscriber> = {};
+	// Custom session empty object for high level use.
+	#data: unknown = {};
 
 	constructor(ua: UA) {
 		logger.debug('new');
 
 		super();
 
-		this.#id = undefined;
 		this.ua = ua;
-		this.#status = Status.NULL;
-		this.#dialog = undefined;
-		this.#earlyDialogs = {};
-		this.#contact = undefined;
-		this.#fromTag = undefined;
-		this.#toTag = undefined;
 
-		// The RTCPeerConnection instance (public attribute).
-		this.#connection = undefined;
-
-		// Prevent races on serial PeerConnction operations.
-		this.#connectionPromiseQueue = Promise.resolve();
-
-		// Incoming/Outgoing request being currently processed.
-		this.#request = undefined;
-
-		// Cancel state for initial outgoing request.
-		this.#isCanceled = false;
-		this.#cancelReason = '';
-
-		// RTCSession confirmation flag.
-		this.#isConfirmed = false;
-
-		// Is late SDP being negotiated.
-		this.#lateSdp = false;
-
-		// Default rtcOfferConstraints and rtcAnswerConstrainsts (passed in connect() or answer()).
-		this.#rtcOfferConstraints = undefined;
-		this.#rtcAnswerConstraints = undefined;
-
-		// Local MediaStream.
-		this.#localMediaStream = undefined;
-		this.#localMediaStreamLocallyGenerated = false;
-
-		// Flag to indicate PeerConnection ready for new actions.
-		this.#rtcReady = true;
-
-		// Flag to indicate ICE candidate gathering is finished even if iceGatheringState is not yet 'complete'.
-		this.#iceReady = false;
-
-		// SIP Timers.
-		this.#timers = {
-			ackTimer: undefined,
-			expiresTimer: undefined,
-			invite2xxTimer: undefined,
-			userNoAnswerTimer: undefined,
-		};
-
-		// Session info.
-		this.#direction = undefined;
-		this.#localIdentity = undefined;
-		this.#remoteIdentity = undefined;
-		this.#startTime = undefined;
-		this.#endTime = undefined;
-		this.#tones = undefined;
-
-		// Mute/Hold state.
-		this.#audioMuted = false;
-		this.#videoMuted = false;
-		this.#localHold = false;
-		this.#remoteHold = false;
-
-		// Session Timers (RFC 4028).
 		this.#sessionTimers = {
 			enabled: this.ua.configuration.session_timers,
 			refreshMethod: this.ua.configuration.session_timers_refresh_method,
@@ -553,12 +511,6 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 			refresher: false,
 			timer: undefined, // A setTimeout.
 		};
-
-		// Map of ReferSubscriber instances indexed by the REFER's CSeq number.
-		this.#referSubscribers = {};
-
-		// Custom session empty object for high level use.
-		this.#data = {};
 	}
 
 	/**
@@ -619,7 +571,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 
 	isInProgress(): boolean {
 		switch (this.#status) {
-			case Status.NULL:
+			case Status.INIT:
 			case Status.INVITE_SENT:
 			case Status.PROVISIONAL_RESPONSE_RECEIVED:
 			case Status.INVITE_RECEIVED:
@@ -687,7 +639,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		}
 
 		// Check Session Status.
-		if (this.#status !== Status.NULL) {
+		if (this.#status !== Status.INIT) {
 			throw new Exceptions.InvalidStateError(this.#status);
 		}
 
@@ -1234,7 +1186,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 
 		switch (this.#status) {
 			// - UAC -
-			case Status.NULL:
+			case Status.INIT:
 			case Status.INVITE_SENT:
 			case Status.PROVISIONAL_RESPONSE_RECEIVED: {
 				logger.debug('canceling session');
@@ -1249,7 +1201,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 
 				// Check Session Status.
 				if (
-					this.#status === Status.NULL ||
+					this.#status === Status.INIT ||
 					this.#status === Status.INVITE_SENT
 				) {
 					this.#isCanceled = true;

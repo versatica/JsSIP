@@ -84,11 +84,14 @@ export class Registrator {
 	#cseq: number;
 	#toUri: URI;
 	#registrationTimer?: ReturnType<typeof setTimeout>;
-	#registering: boolean;
-	#registered: boolean;
+	// Ongoing Register request.
+	#registering = false;
+	#registered = false;
 	#contact: string;
-	#extraHeaders: string[];
-	#extraContactParams: string;
+	// Custom headers for REGISTER and un-REGISTER.
+	#extraHeaders: string[] = [];
+	// Custom Contact header params for REGISTER and un-REGISTER.
+	#extraContactParams = '';
 	#sipInstance: string;
 	// Forced to 1.
 	readonly #regId = 1;
@@ -110,25 +113,11 @@ export class Registrator {
 
 		this.#toUri = ua.configuration.uri;
 
-		this.#registrationTimer = undefined;
-
-		// Ongoing Register request.
-		this.#registering = false;
-
-		// Set status.
-		this.#registered = false;
-
 		// Contact header.
 		this.#contact = this.#ua.contact.toString();
 
 		// Sip.ice media feature tag (RFC 5768).
 		this.#contact += ';+sip.ice';
-
-		// Custom headers for REGISTER and un-REGISTER.
-		this.#extraHeaders = [];
-
-		// Custom Contact header params for REGISTER and un-REGISTER.
-		this.#extraContactParams = '';
 
 		// Contents of the sip.instance Contact header parameter.
 		this.#sipInstance = `"<urn:uuid:${this.#ua.configuration.instance_id}>"`;

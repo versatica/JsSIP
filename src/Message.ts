@@ -172,15 +172,15 @@ export type RejectOptions = {
 export class Message extends EnhancedEventEmitter<MessageEventMap> {
 	#ua: UA;
 	#request?: OutgoingRequest | IncomingRequest;
-	#closed: boolean;
+	#closed = false;
 	#direction?: Direction;
 	#localIdentity?: NameAddrHeader;
 	#remoteIdentity?: NameAddrHeader;
 	// Whether an incoming message has been replied.
-	#isReplied: boolean;
+	#isReplied = false;
 	// Custom message empty object for high level use.
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any
-	#data: any;
+	#data: any = {};
 
 	/**
 	 * @param ua - The UA that sends or received the MESSAGE.
@@ -195,16 +195,6 @@ export class Message extends EnhancedEventEmitter<MessageEventMap> {
 		super();
 
 		this.#ua = ua;
-		this.#request = undefined;
-		this.#closed = false;
-
-		this.#direction = undefined;
-		this.#localIdentity = undefined;
-		this.#remoteIdentity = undefined;
-
-		this.#isReplied = false;
-
-		this.#data = {};
 	}
 
 	/**

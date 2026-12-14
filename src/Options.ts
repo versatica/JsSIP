@@ -162,15 +162,15 @@ export type RejectOptions = {
 export class Options extends EnhancedEventEmitter<OptionsEventMap> {
 	#ua: UA;
 	#request?: OutgoingRequest | IncomingRequest;
-	#closed: boolean;
+	#closed = false;
 	#direction?: Direction;
 	#localIdentity?: NameAddrHeader;
 	#remoteIdentity?: NameAddrHeader;
 	// Whether an incoming OPTIONS has been replied.
-	#isReplied: boolean;
+	#isReplied = false;
 	// Custom object for high level use.
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any
-	#data: any;
+	#data: any = {};
 
 	/**
 	 * @param ua - The UA that sends or received the OPTIONS.
@@ -185,16 +185,6 @@ export class Options extends EnhancedEventEmitter<OptionsEventMap> {
 		super();
 
 		this.#ua = ua;
-		this.#request = undefined;
-		this.#closed = false;
-
-		this.#direction = undefined;
-		this.#localIdentity = undefined;
-		this.#remoteIdentity = undefined;
-
-		this.#isReplied = false;
-
-		this.#data = {};
 	}
 
 	/**

@@ -135,7 +135,6 @@ export class ReferSubscriber extends EnhancedEventEmitter {
 	constructor(session: ReferSubscriberSession) {
 		super();
 
-		this.#id = undefined;
 		this.#session = session;
 	}
 
