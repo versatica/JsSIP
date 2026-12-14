@@ -4,8 +4,7 @@
  * @module Options
  */
 
-import * as JsSIP_C from './Constants';
-import { type Direction, Method, type Originator } from './Constants';
+import { Cause, type Direction, Method, type Originator } from './Constants';
 import { EnhancedEventEmitter } from './enhancedEvents';
 import { NotSupportedError } from './Exceptions';
 import { Logger } from './Logger';
@@ -53,7 +52,7 @@ export type OptionsFailedEvent = {
 	/**
 	 * Why the OPTIONS was not answered.
 	 */
-	cause: JsSIP_C.causes;
+	cause: Cause;
 };
 
 /**
@@ -447,7 +446,7 @@ export class Options extends EnhancedEventEmitter<OptionsEventMap> {
 			return;
 		}
 
-		this.#failed('system', null, JsSIP_C.causes.REQUEST_TIMEOUT);
+		this.#failed('system', null, Cause.REQUEST_TIMEOUT);
 	}
 
 	#onTransportError(): void {
@@ -455,7 +454,7 @@ export class Options extends EnhancedEventEmitter<OptionsEventMap> {
 			return;
 		}
 
-		this.#failed('system', null, JsSIP_C.causes.CONNECTION_ERROR);
+		this.#failed('system', null, Cause.CONNECTION_ERROR);
 	}
 
 	#close(): void {
@@ -489,7 +488,7 @@ export class Options extends EnhancedEventEmitter<OptionsEventMap> {
 	#failed(
 		originator: Originator,
 		response: IncomingResponse | null,
-		cause: JsSIP_C.causes
+		cause: Cause
 	): void {
 		logger.debug('OPTIONS failed');
 

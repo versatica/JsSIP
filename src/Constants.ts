@@ -166,6 +166,16 @@ export enum causes {
 }
 
 /**
+ * {@link causes} under the name the library uses internally, singular since
+ * each value is one cause, and named after the `cause` field it is read from.
+ *
+ * @remarks
+ * - The same enum, so a value of either is a value of the other. The one an
+ *   application reaches through `JsSIP.C` is `causes`.
+ */
+export { causes as Cause };
+
+/**
  * The SIP response codes each {@link causes} member is reported for, indexed
  * by the name of the cause.
  *

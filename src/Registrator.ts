@@ -4,8 +4,7 @@
  * @module Registrator
  */
 
-import * as JsSIP_C from './Constants';
-import { Method } from './Constants';
+import { Cause, Method } from './Constants';
 import { Logger } from './Logger';
 import { NameAddrHeader } from './NameAddrHeader';
 import { RequestSender } from './RequestSender';
@@ -68,7 +67,7 @@ export type UnregisteredEvent = {
 	 * Why the registration failed or the binding was given up. Not given when
 	 * a positive response to an un-REGISTER removed the binding.
 	 */
-	cause?: JsSIP_C.causes | null;
+	cause?: Cause | null;
 };
 
 /**
@@ -255,10 +254,10 @@ export class Registrator {
 
 		const requestSender = new RequestSender(this.#ua, request, {
 			onRequestTimeout: () => {
-				this.#registrationFailure(null, JsSIP_C.causes.REQUEST_TIMEOUT);
+				this.#registrationFailure(null, Cause.REQUEST_TIMEOUT);
 			},
 			onTransportError: () => {
-				this.#registrationFailure(null, JsSIP_C.causes.CONNECTION_ERROR);
+				this.#registrationFailure(null, Cause.CONNECTION_ERROR);
 			},
 			// Increase the CSeq on authentication.
 			onAuthenticated: () => {
@@ -413,10 +412,7 @@ export class Registrator {
 								'423 response received for REGISTER without Min-Expires'
 							);
 
-							this.#registrationFailure(
-								response,
-								JsSIP_C.causes.SIP_FAILURE_CODE
-							);
+							this.#registrationFailure(response, Cause.SIP_FAILURE_CODE);
 						}
 
 						break;
@@ -487,10 +483,10 @@ export class Registrator {
 
 		const requestSender = new RequestSender(this.#ua, request, {
 			onRequestTimeout: () => {
-				this.#unregistered(null, JsSIP_C.causes.REQUEST_TIMEOUT);
+				this.#unregistered(null, Cause.REQUEST_TIMEOUT);
 			},
 			onTransportError: () => {
-				this.#unregistered(null, JsSIP_C.causes.CONNECTION_ERROR);
+				this.#unregistered(null, Cause.CONNECTION_ERROR);
 			},
 			// Increase the CSeq on authentication.
 			onAuthenticated: () => {
@@ -551,10 +547,7 @@ export class Registrator {
 		}
 	}
 
-	#registrationFailure(
-		response: IncomingResponse | null,
-		cause: JsSIP_C.causes
-	): void {
+	#registrationFailure(response: IncomingResponse | null, cause: Cause): void {
 		this.#registering = false;
 		this.#ua.registrationFailed({
 			response: response || null,
@@ -570,10 +563,7 @@ export class Registrator {
 		}
 	}
 
-	#unregistered(
-		response: IncomingResponse | null,
-		cause?: JsSIP_C.causes
-	): void {
+	#unregistered(response: IncomingResponse | null, cause?: Cause): void {
 		this.#registering = false;
 		this.#registered = false;
 		this.#ua.unregistered({

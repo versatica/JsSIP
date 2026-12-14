@@ -1,5 +1,4 @@
-import * as JsSIP_C from '../Constants';
-import { Method } from '../Constants';
+import { Cause, Method } from '../Constants';
 import type { DialogId, DialogSendRequestOptions } from '../Dialog';
 import { EnhancedEventEmitter } from '../enhancedEvents';
 import * as Grammar from '../Grammar';
@@ -30,7 +29,7 @@ export type ReferRequestFailedEvent = {
 	 * got one.
 	 */
 	response: IncomingResponse | null;
-	cause: JsSIP_C.causes;
+	cause: Cause;
 };
 
 /**
@@ -244,16 +243,16 @@ export class ReferSubscriber extends EnhancedEventEmitter {
 					this.#requestSucceeded(response);
 				},
 				onErrorResponse: response => {
-					this.#requestFailed(response, JsSIP_C.causes.REJECTED);
+					this.#requestFailed(response, Cause.REJECTED);
 				},
 				onTransportError: () => {
-					this.#requestFailed(null, JsSIP_C.causes.CONNECTION_ERROR);
+					this.#requestFailed(null, Cause.CONNECTION_ERROR);
 				},
 				onRequestTimeout: () => {
-					this.#requestFailed(null, JsSIP_C.causes.REQUEST_TIMEOUT);
+					this.#requestFailed(null, Cause.REQUEST_TIMEOUT);
 				},
 				onDialogError: () => {
-					this.#requestFailed(null, JsSIP_C.causes.DIALOG_ERROR);
+					this.#requestFailed(null, Cause.DIALOG_ERROR);
 				},
 				onAuthenticated: authenticated_request => {
 					this.#id = authenticated_request.cseq;
@@ -348,10 +347,7 @@ export class ReferSubscriber extends EnhancedEventEmitter {
 		});
 	}
 
-	#requestFailed(
-		response: IncomingResponse | null,
-		cause: JsSIP_C.causes
-	): void {
+	#requestFailed(response: IncomingResponse | null, cause: Cause): void {
 		logger.debug('REFER failed');
 
 		logger.debug('emit "requestFailed"');

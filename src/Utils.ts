@@ -1,4 +1,4 @@
-import { causes, SIP, SIP_ERROR_CAUSES } from './Constants';
+import { Cause, SIP, SIP_ERROR_CAUSES } from './Constants';
 import * as Grammar from './Grammar';
 import { URI } from './URI';
 
@@ -247,14 +247,14 @@ export const headerize = (string: string): string => {
 	return hname;
 };
 
-export const sipErrorCause = (status_code: number): causes => {
+export const sipErrorCause = (status_code: number): Cause => {
 	for (const cause in SIP_ERROR_CAUSES) {
 		if (SIP_ERROR_CAUSES[cause]!.includes(status_code)) {
-			return (causes as Record<string, causes>)[cause]!;
+			return (Cause as Record<string, Cause>)[cause]!;
 		}
 	}
 
-	return causes.SIP_FAILURE_CODE;
+	return Cause.SIP_FAILURE_CODE;
 };
 
 /**

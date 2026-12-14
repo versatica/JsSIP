@@ -1,5 +1,5 @@
 import { setTimeout as delay } from 'timers/promises';
-import { causes } from '../Constants';
+import { Cause } from '../Constants';
 import { NotSupportedError } from '../Exceptions';
 import { UA } from '../JsSIP';
 import type { Message, MessageFailedEvent } from '../Message';
@@ -33,7 +33,7 @@ class AnsweringSocket extends TestSocket {
 // What the UA made of an outgoing MESSAGE.
 type Sent = {
 	outcome: 'succeeded' | 'failed';
-	cause?: causes;
+	cause?: Cause;
 	// The MESSAGE as it left the UA.
 	request: string;
 };
@@ -80,14 +80,14 @@ describe('outgoing MESSAGE', () => {
 		const sent = await sendMessage(404);
 
 		expect(sent.outcome).toBe('failed');
-		expect(sent.cause).toBe(causes.NOT_FOUND);
+		expect(sent.cause).toBe(Cause.NOT_FOUND);
 	});
 
 	test('a 486 reports "failed" with the mapped cause', async () => {
 		const sent = await sendMessage(486);
 
 		expect(sent.outcome).toBe('failed');
-		expect(sent.cause).toBe(causes.BUSY);
+		expect(sent.cause).toBe(Cause.BUSY);
 	});
 
 	test('accept() and reject() are refused on an outgoing message', async () => {

@@ -209,6 +209,27 @@ Three other sites spell it the old way and should follow:
 The `DTMFSession` and `InfoSession` shims go away with the event based
 rework anyway, so this may resolve itself there.
 
+### Make `Cause` the only name on the next API break
+
+`Constants.ts` declares `enum causes` and re-exports it as `Cause`, which is
+the name the library uses internally:
+
+```ts
+export { causes as Cause };
+```
+
+`Cause` is the better of the two. It is singular, where each member is one
+cause, and it is named after the `cause` field of the `failed` and `ended`
+events it is read from. `causes` also reads as a collection, which is what
+kept `ErrorCause` from being right either: `BYE`, `CANCELED`, `NO_ANSWER` and
+`EXPIRES` are ordinary outcomes rather than errors.
+
+Drop the `causes` name whenever a breaking change is acceptable. It is
+reachable as `JsSIP.C.causes`, and as `RTCSession.causes` and
+`session.causes`, whose getter is typed with it on purpose so that the
+declarations match the documentation. An application comparing a reported
+cause against any of those would break, hence the wait.
+
 ### `failed` on `Info` and `DTMF` carries neither a cause nor `'system'`
 
 Both pages document the event as `originator: 'remote'/'system'` plus a

@@ -1,6 +1,6 @@
 import * as sdp_transform from 'sdp-transform';
 import * as JsSIP_C from './Constants';
-import { type Direction, Method, type Originator } from './Constants';
+import { Cause, type Direction, Method, type Originator } from './Constants';
 import {
 	Dialog,
 	DialogId,
@@ -141,7 +141,7 @@ export type RejectOptions = ExtraHeaders & {
  */
 export type TerminateOptions = RejectOptions & {
 	body?: string;
-	cause?: JsSIP_C.causes | string;
+	cause?: Cause | string;
 };
 
 /**
@@ -285,7 +285,7 @@ export type EndEvent = {
 	 * The message that ended the call, `null` when nothing on the wire did.
 	 */
 	message: IncomingRequest | IncomingResponse | null;
-	cause: JsSIP_C.causes | string;
+	cause: Cause | string;
 };
 
 /**
@@ -606,6 +606,9 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 	}
 
 	// Expose session failed/ended causes as a property of the RTCSession instance.
+	//
+	// NOTE: Typed with the public name rather than `Cause`, so that it
+	// reads the same way in the declarations as in the documentation.
 	get causes(): typeof JsSIP_C.causes {
 		return JsSIP_C.causes;
 	}
@@ -919,7 +922,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		// Set userNoAnswerTimer.
 		this.#timers.userNoAnswerTimer = setTimeout(() => {
 			request.reply(408);
-			this.#failed('local', null, JsSIP_C.causes.NO_ANSWER);
+			this.#failed('local', null, Cause.NO_ANSWER);
 		}, this.ua.configuration.no_answer_timeout);
 
 		// Set expiresTimer
@@ -928,7 +931,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 			this.#timers.expiresTimer = setTimeout(() => {
 				if (this.#status === Status.WAITING_FOR_ANSWER) {
 					request.reply(487);
-					this.#failed('system', null, JsSIP_C.causes.EXPIRES);
+					this.#failed('system', null, Cause.EXPIRES);
 				}
 			}, expires);
 		}
@@ -1122,11 +1125,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 							}
 
 							request.reply(480);
-							this.#failed(
-								'local',
-								null,
-								JsSIP_C.causes.USER_DENIED_MEDIA_ACCESS
-							);
+							this.#failed('local', null, Cause.USER_DENIED_MEDIA_ACCESS);
 
 							logger.warn('emit "getusermediafailed" [error:%o]', error);
 
@@ -1175,7 +1174,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 					.catch(error => {
 						request.reply(488);
 
-						this.#failed('system', null, JsSIP_C.causes.WEBRTC_ERROR);
+						this.#failed('system', null, Cause.WEBRTC_ERROR);
 
 						logger.warn(
 							'emit "peerconnection:setremotedescriptionfailed" [error:%o]',
@@ -1239,7 +1238,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 						this.#accepted('local');
 					},
 					() => {
-						this.#failed('system', null, JsSIP_C.causes.CONNECTION_ERROR);
+						this.#failed('system', null, Cause.CONNECTION_ERROR);
 					}
 				);
 			})
@@ -1250,7 +1249,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 
 				logger.warn(`answer() failed: ${error.message}`);
 
-				this.#failed('system', error.message, JsSIP_C.causes.INTERNAL_ERROR);
+				this.#failed('system', error.message, Cause.INTERNAL_ERROR);
 			});
 	}
 
@@ -1265,7 +1264,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 			throw new Exceptions.InvalidStateError(this.#status);
 		}
 
-		const cause = options.cause || JsSIP_C.causes.BYE;
+		const cause = options.cause || Cause.BYE;
 		const extraHeaders = Utils.cloneArray(options.extraHeaders);
 		const body = options.body;
 
@@ -1301,7 +1300,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 
 				this.#status = Status.CANCELED;
 
-				this.#failed('local', null, JsSIP_C.causes.CANCELED);
+				this.#failed('local', null, Cause.CANCELED);
 
 				break;
 			}
@@ -1318,7 +1317,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 				}
 
 				this.#incoming.reply(status_code, reason_phrase, extraHeaders, body);
-				this.#failed('local', null, JsSIP_C.causes.REJECTED);
+				this.#failed('local', null, Cause.REJECTED);
 
 				break;
 			}
@@ -1653,7 +1652,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 			},
 			failed: () => {
 				this.terminate({
-					cause: JsSIP_C.causes.WEBRTC_ERROR,
+					cause: Cause.WEBRTC_ERROR,
 					status_code: 500,
 					reason_phrase: 'Hold Failed',
 				});
@@ -1705,7 +1704,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 			},
 			failed: () => {
 				this.terminate({
-					cause: JsSIP_C.causes.WEBRTC_ERROR,
+					cause: Cause.WEBRTC_ERROR,
 					status_code: 500,
 					reason_phrase: 'Unhold Failed',
 				});
@@ -1752,7 +1751,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 			},
 			failed: () => {
 				this.terminate({
-					cause: JsSIP_C.causes.WEBRTC_ERROR,
+					cause: Cause.WEBRTC_ERROR,
 					status_code: 500,
 					reason_phrase: 'Media Renegotiation Failed',
 				});
@@ -1880,7 +1879,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 			) {
 				this.#status = Status.CANCELED;
 				this.#incoming.reply(487);
-				this.#failed('remote', request, JsSIP_C.causes.CANCELED);
+				this.#failed('remote', request, Cause.CANCELED);
 			}
 		} else {
 			// Requests arriving here are in-dialog requests.
@@ -1899,7 +1898,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 					if (this.#lateSdp) {
 						if (!request.body) {
 							this.terminate({
-								cause: JsSIP_C.causes.MISSING_SDP,
+								cause: Cause.MISSING_SDP,
 								status_code: 400,
 							});
 
@@ -1929,7 +1928,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 							})
 							.catch(error => {
 								this.terminate({
-									cause: JsSIP_C.causes.BAD_MEDIA_DESCRIPTION,
+									cause: Cause.BAD_MEDIA_DESCRIPTION,
 									status_code: 488,
 								});
 
@@ -1952,14 +1951,14 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 						this.#status === Status.WAITING_FOR_ACK
 					) {
 						request.reply(200);
-						this.#ended('remote', request, JsSIP_C.causes.BYE);
+						this.#ended('remote', request, Cause.BYE);
 					} else if (
 						this.#status === Status.INVITE_RECEIVED ||
 						this.#status === Status.WAITING_FOR_ANSWER
 					) {
 						request.reply(200);
 						this.#incoming.reply(487, 'BYE Received');
-						this.#ended('remote', request, JsSIP_C.causes.BYE);
+						this.#ended('remote', request, Cause.BYE);
 					} else {
 						request.reply(403, 'Wrong Status');
 					}
@@ -2054,8 +2053,8 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		if (this.#status !== Status.TERMINATED) {
 			this.terminate({
 				status_code: 500,
-				reason_phrase: JsSIP_C.causes.CONNECTION_ERROR,
-				cause: JsSIP_C.causes.CONNECTION_ERROR,
+				reason_phrase: Cause.CONNECTION_ERROR,
+				cause: Cause.CONNECTION_ERROR,
 			});
 		}
 	}
@@ -2066,8 +2065,8 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		if (this.#status !== Status.TERMINATED) {
 			this.terminate({
 				status_code: 408,
-				reason_phrase: JsSIP_C.causes.REQUEST_TIMEOUT,
-				cause: JsSIP_C.causes.REQUEST_TIMEOUT,
+				reason_phrase: Cause.REQUEST_TIMEOUT,
+				cause: Cause.REQUEST_TIMEOUT,
 			});
 		}
 	}
@@ -2078,8 +2077,8 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		if (this.#status !== Status.TERMINATED) {
 			this.terminate({
 				status_code: 500,
-				reason_phrase: JsSIP_C.causes.DIALOG_ERROR,
-				cause: JsSIP_C.causes.DIALOG_ERROR,
+				reason_phrase: Cause.DIALOG_ERROR,
+				cause: Cause.DIALOG_ERROR,
 			});
 		}
 	}
@@ -2294,7 +2293,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 
 				clearTimeout(this.#timers.invite2xxTimer);
 				this.sendRequest(Method.BYE);
-				this.#ended('remote', null, JsSIP_C.causes.NO_ACK);
+				this.#ended('remote', null, Cause.NO_ACK);
 			}
 		}, Timers.TIMER_H);
 	}
@@ -2318,9 +2317,9 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 			// TODO: Do more with different states.
 			if (state === 'failed') {
 				this.terminate({
-					cause: JsSIP_C.causes.RTP_TIMEOUT,
+					cause: Cause.RTP_TIMEOUT,
 					status_code: 408,
-					reason_phrase: JsSIP_C.causes.RTP_TIMEOUT,
+					reason_phrase: Cause.RTP_TIMEOUT,
 				});
 			}
 		});
@@ -2523,7 +2522,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 					this.#failed(
 						'remote',
 						message as IncomingRequest | IncomingResponse,
-						JsSIP_C.causes.INTERNAL_ERROR
+						Cause.INTERNAL_ERROR
 					);
 
 					return false;
@@ -2559,7 +2558,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 				this.#failed(
 					'remote',
 					message as IncomingRequest | IncomingResponse,
-					JsSIP_C.causes.INTERNAL_ERROR
+					Cause.INTERNAL_ERROR
 				);
 
 				return false;
@@ -3118,11 +3117,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 								throw new Error('terminated');
 							}
 
-							this.#failed(
-								'local',
-								null,
-								JsSIP_C.causes.USER_DENIED_MEDIA_ACCESS
-							);
+							this.#failed('local', null, Cause.USER_DENIED_MEDIA_ACCESS);
 
 							logger.warn('emit "getusermediafailed" [error:%o]', error);
 
@@ -3153,7 +3148,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 
 				return this.#createLocalDescription('offer', rtcOfferConstraints).catch(
 					error => {
-						this.#failed('local', null, JsSIP_C.causes.WEBRTC_ERROR);
+						this.#failed('local', null, Cause.WEBRTC_ERROR);
 
 						throw error;
 					}
@@ -3323,12 +3318,8 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 				this.#status = Status.CONFIRMED;
 
 				if (!response.body) {
-					this.#acceptAndTerminate(response, 400, JsSIP_C.causes.MISSING_SDP);
-					this.#failed(
-						'remote',
-						response,
-						JsSIP_C.causes.BAD_MEDIA_DESCRIPTION
-					);
+					this.#acceptAndTerminate(response, 400, Cause.MISSING_SDP);
+					this.#failed('remote', response, Cause.BAD_MEDIA_DESCRIPTION);
 
 					break;
 				}
@@ -3363,7 +3354,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 								.then(offer => this.#connection!.setLocalDescription(offer))
 								.catch(error => {
 									this.#acceptAndTerminate(response, 500, error.toString());
-									this.#failed('local', response, JsSIP_C.causes.WEBRTC_ERROR);
+									this.#failed('local', response, Cause.WEBRTC_ERROR);
 								});
 						}
 
@@ -3381,11 +3372,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 							})
 							.catch(error => {
 								this.#acceptAndTerminate(response, 488, 'Not Acceptable Here');
-								this.#failed(
-									'remote',
-									response,
-									JsSIP_C.causes.BAD_MEDIA_DESCRIPTION
-								);
+								this.#failed('remote', response, Cause.BAD_MEDIA_DESCRIPTION);
 
 								logger.warn(
 									'emit "peerconnection:setremotedescriptionfailed" [error:%o]',
@@ -3906,7 +3893,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 				);
 
 				this.terminate({
-					cause: JsSIP_C.causes.REQUEST_TIMEOUT,
+					cause: Cause.REQUEST_TIMEOUT,
 					status_code: 408,
 					reason_phrase: 'Session Timer Expired',
 				});
@@ -4009,7 +3996,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 	#ended(
 		originator: Originator,
 		message: IncomingRequest | IncomingResponse | null,
-		cause: JsSIP_C.causes | string
+		cause: Cause | string
 	): void {
 		logger.debug('session ended');
 
@@ -4029,7 +4016,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 	#failed(
 		originator: Originator,
 		message: IncomingRequest | IncomingResponse | null,
-		cause: JsSIP_C.causes | string
+		cause: Cause | string
 	): void {
 		logger.debug('session failed');
 
