@@ -9,10 +9,10 @@
  * @module SIPMessage
  */
 
-import type { EventEmitter } from 'events';
 import * as sdp_transform from 'sdp-transform';
 import * as JsSIP_C from './Constants';
 import { Method } from './Constants';
+import type { EnhancedEventEmitter } from './enhancedEvents';
 import * as Grammar from './Grammar';
 import { Logger } from './Logger';
 import { NameAddrHeader } from './NameAddrHeader';
@@ -133,7 +133,7 @@ export interface ClientTransactionLike {
  *
  * @internal
  */
-export interface ServerTransactionLike extends EventEmitter {
+export interface ServerTransactionLike extends EnhancedEventEmitter {
 	state: TransactionStatus;
 
 	receiveResponse(

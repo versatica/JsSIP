@@ -4,9 +4,9 @@
  * @module Options
  */
 
-import { EventEmitter } from 'events';
 import * as JsSIP_C from './Constants';
 import { type Direction, Method, type Originator } from './Constants';
+import { EnhancedEventEmitter } from './enhancedEvents';
 import { NotSupportedError } from './Exceptions';
 import { Logger } from './Logger';
 import { NameAddrHeader } from './NameAddrHeader';
@@ -160,7 +160,7 @@ export type RejectOptions = {
  * options.data = { probe: 'keepalive' };
  * ```
  */
-export class Options extends EventEmitter<OptionsEventMap> {
+export class Options extends EnhancedEventEmitter<OptionsEventMap> {
 	#ua: UA;
 	#request?: OutgoingRequest | IncomingRequest;
 	#closed: boolean;

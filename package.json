@@ -53,6 +53,8 @@
 		"docs:check": "node npm-scripts.mjs docs:check"
 	},
 	"dependencies": {
+		"@types/debug": "^4.1.12",
+		"@types/events-alias": "npm:@types/events@^3.0.3",
 		"@types/sdp-transform": "^3.0.0",
 		"debug": "^4.3.1",
 		"events": "^3.3.0",
@@ -60,7 +62,6 @@
 	},
 	"devDependencies": {
 		"@eslint/js": "^9.39.2",
-		"@types/debug": "^4.1.12",
 		"@types/jest": "^30.0.0",
 		"@types/node": "^25.0.10",
 		"cpx": "^1.5.0",

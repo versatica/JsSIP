@@ -4,9 +4,9 @@
  * @module Notifier
  */
 
-import { EventEmitter } from 'events';
 import { Method } from './Constants';
 import { Dialog, type DialogId } from './Dialog';
+import { EnhancedEventEmitter } from './enhancedEvents';
 import { InvalidStateError } from './Exceptions';
 import { Logger } from './Logger';
 import type { IncomingRequest } from './SIPMessage';
@@ -182,7 +182,7 @@ export type NotifierOptions = {
  * });
  * ```
  */
-export class Notifier extends EventEmitter<NotifierEventMap> {
+export class Notifier extends EnhancedEventEmitter<NotifierEventMap> {
 	/**
 	 * Answer a SUBSCRIBE the UA cannot dispatch to an existing dialog,
 	 * invoking the callback when it is one a notifier could serve.

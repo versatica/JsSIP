@@ -1,6 +1,6 @@
-import { EventEmitter } from 'events';
 import { type Direction, Method, type Originator } from '../Constants';
 import type { DialogSendRequestOptions } from '../Dialog';
+import { EnhancedEventEmitter } from '../enhancedEvents';
 import { InvalidStateError } from '../Exceptions';
 import type { IncomingRequest, IncomingResponse } from '../SIPMessage';
 import * as Utils from '../Utils';
@@ -59,7 +59,7 @@ export interface InfoSession {
  * Sends and receives SIP INFO requests within a session, so application data
  * carried along an established call.
  */
-export class Info extends EventEmitter {
+export class Info extends EnhancedEventEmitter {
 	#session: InfoSession;
 	#direction?: Direction;
 	#contentType?: string;

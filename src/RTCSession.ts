@@ -1,4 +1,3 @@
-import { EventEmitter } from 'events';
 import * as sdp_transform from 'sdp-transform';
 import * as JsSIP_C from './Constants';
 import { type Direction, Method, type Originator } from './Constants';
@@ -9,6 +8,7 @@ import {
 	type DialogType,
 	Status as DialogStatus,
 } from './Dialog';
+import { EnhancedEventEmitter } from './enhancedEvents';
 import * as Exceptions from './Exceptions';
 import { Logger } from './Logger';
 import { NameAddrHeader } from './NameAddrHeader';
@@ -440,7 +440,7 @@ export type RTCSessionEventHandlers = {
 	[K in keyof RTCSessionEventMap]: (...args: RTCSessionEventMap[K]) => void;
 };
 
-export class RTCSession extends EventEmitter<RTCSessionEventMap> {
+export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 	/**
 	 * {@link C}, reachable without the instance.
 	 *
@@ -771,7 +771,7 @@ export class RTCSession extends EventEmitter<RTCSessionEventMap> {
 
 		// Set event handlers. The map pairs each name with the listener of
 		// that event, which the loop cannot express on its own.
-		const emitter = this as unknown as EventEmitter;
+		const emitter = this as unknown as EnhancedEventEmitter;
 
 		for (const [event, handler] of Object.entries(eventHandlers)) {
 			emitter.on(event, handler as unknown as (...args: unknown[]) => void);

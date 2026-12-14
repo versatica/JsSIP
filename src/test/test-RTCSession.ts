@@ -1,7 +1,7 @@
 import { once } from 'events';
 import { setTimeout as delay } from 'timers/promises';
 import { C, UA } from '../JsSIP';
-import type { RTCSession } from '../RTCSession';
+import type { RTCSession, RTCSessionEventMap } from '../RTCSession';
 import {
 	body,
 	buildRequest,
@@ -1005,7 +1005,7 @@ describe('a browser that refuses to set the call up', () => {
 	 */
 	async function callWith(
 		fail: Failable[],
-		event: string
+		event: keyof RTCSessionEventMap
 	): Promise<{ reported: boolean; failure: unknown; invites: number }> {
 		installWebRTC(fail);
 

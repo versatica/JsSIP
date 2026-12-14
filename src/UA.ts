@@ -1,9 +1,9 @@
-import { EventEmitter } from 'events';
 import type { Configuration } from './Configuration';
 import * as config from './Configuration';
 import * as JsSIP_C from './Constants';
 import { Method, type Originator } from './Constants';
 import { type Dialog, DialogId } from './Dialog';
+import { EnhancedEventEmitter } from './enhancedEvents';
 import { ConfigurationError } from './Exceptions';
 import { Logger } from './Logger';
 import { Message, type SendMessageOptions } from './Message';
@@ -672,7 +672,7 @@ export type UAEventMap = {
  * ua.start();
  * ```
  */
-export class UA extends EventEmitter<UAEventMap> {
+export class UA extends EnhancedEventEmitter<UAEventMap> {
 	/**
 	 * {@link C}, reachable without the instance.
 	 *

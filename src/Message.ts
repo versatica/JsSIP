@@ -4,9 +4,9 @@
  * @module Message
  */
 
-import { EventEmitter } from 'events';
 import * as JsSIP_C from './Constants';
 import { type Direction, Method, type Originator } from './Constants';
+import { EnhancedEventEmitter } from './enhancedEvents';
 import { NotSupportedError } from './Exceptions';
 import { Logger } from './Logger';
 import { NameAddrHeader } from './NameAddrHeader';
@@ -170,7 +170,7 @@ export type RejectOptions = {
  * message.data = { conversation: 42 };
  * ```
  */
-export class Message extends EventEmitter<MessageEventMap> {
+export class Message extends EnhancedEventEmitter<MessageEventMap> {
 	#ua: UA;
 	#request?: OutgoingRequest | IncomingRequest;
 	#closed: boolean;

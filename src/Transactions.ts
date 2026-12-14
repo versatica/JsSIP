@@ -1,5 +1,5 @@
-import { EventEmitter } from 'events';
 import { Method } from './Constants';
+import { EnhancedEventEmitter } from './enhancedEvents';
 import { Logger } from './Logger';
 import {
 	type IncomingRequest,
@@ -68,7 +68,7 @@ export interface TransactionRegistry {
 	ist: Map<string, InviteServerTransaction>;
 }
 
-export class NonInviteClientTransaction extends EventEmitter {
+export class NonInviteClientTransaction extends EnhancedEventEmitter {
 	type: Type;
 	id: string;
 	ua: UA;
@@ -187,7 +187,7 @@ export class NonInviteClientTransaction extends EventEmitter {
 	}
 }
 
-export class InviteClientTransaction extends EventEmitter {
+export class InviteClientTransaction extends EnhancedEventEmitter {
 	type: Type;
 	id: string;
 	ua: UA;
@@ -395,7 +395,7 @@ export class InviteClientTransaction extends EventEmitter {
 	}
 }
 
-export class AckClientTransaction extends EventEmitter {
+export class AckClientTransaction extends EnhancedEventEmitter {
 	id: string;
 	transport: Transport;
 	request: OutgoingRequest;
@@ -433,7 +433,7 @@ export class AckClientTransaction extends EventEmitter {
 	}
 }
 
-export class NonInviteServerTransaction extends EventEmitter {
+export class NonInviteServerTransaction extends EnhancedEventEmitter {
 	type: Type;
 	id: string;
 	ua: UA;
@@ -556,7 +556,7 @@ export class NonInviteServerTransaction extends EventEmitter {
 	}
 }
 
-export class InviteServerTransaction extends EventEmitter {
+export class InviteServerTransaction extends EnhancedEventEmitter {
 	type: Type;
 	id: string;
 	ua: UA;

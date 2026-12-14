@@ -1,7 +1,7 @@
-import { EventEmitter } from 'events';
 import * as JsSIP_C from '../Constants';
 import { Method } from '../Constants';
 import type { DialogId, DialogSendRequestOptions } from '../Dialog';
+import { EnhancedEventEmitter } from '../enhancedEvents';
 import * as Grammar from '../Grammar';
 import { Logger } from '../Logger';
 import type {
@@ -129,7 +129,7 @@ export interface ReferSubscriberSession {
  * NOTIFY requests that report how it goes, per
  * [RFC 3515](https://datatracker.ietf.org/doc/html/rfc3515).
  */
-export class ReferSubscriber extends EventEmitter {
+export class ReferSubscriber extends EnhancedEventEmitter {
 	#session: ReferSubscriberSession;
 	#id?: number;
 

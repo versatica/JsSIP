@@ -4,9 +4,9 @@
  * @module Subscriber
  */
 
-import { EventEmitter } from 'events';
 import { Method } from './Constants';
 import { Dialog, type DialogId } from './Dialog';
+import { EnhancedEventEmitter } from './enhancedEvents';
 import { InvalidStateError } from './Exceptions';
 import * as Grammar from './Grammar';
 import { Logger } from './Logger';
@@ -242,7 +242,7 @@ type QueuedSubscribe = {
  * subscriber.subscribe();
  * ```
  */
-export class Subscriber extends EventEmitter<SubscriberEventMap> {
+export class Subscriber extends EnhancedEventEmitter<SubscriberEventMap> {
 	/**
 	 * {@link C}, reachable without the instance.
 	 *

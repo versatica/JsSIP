@@ -1,6 +1,6 @@
-import { EventEmitter } from 'events';
 import { type Direction, Method, type Originator } from '../Constants';
 import type { DialogSendRequestOptions } from '../Dialog';
+import { EnhancedEventEmitter } from '../enhancedEvents';
 import { InvalidStateError } from '../Exceptions';
 import { Logger } from '../Logger';
 import type { IncomingRequest, IncomingResponse } from '../SIPMessage';
@@ -101,7 +101,7 @@ export interface DTMFSession {
  *   {@link Constants.DTMF_TRANSPORT}. The `RFC2833` one travels in the media
  *   stream instead and never reaches this class.
  */
-export class DTMF extends EventEmitter {
+export class DTMF extends EnhancedEventEmitter {
 	#session: DTMFSession;
 	#direction?: Direction;
 	#tone?: string;
