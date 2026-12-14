@@ -45,7 +45,6 @@ export class RequestSender {
 	 * calls right after construction.
 	 */
 	clientTransaction?: ClientTransaction;
-
 	#ua: UA;
 	#eventHandlers: RequestSenderEventHandlers;
 	#method: string;

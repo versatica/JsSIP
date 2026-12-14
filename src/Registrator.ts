@@ -91,7 +91,6 @@ export class Registrator {
 	#extraHeaders: string[];
 	#extraContactParams: string;
 	#sipInstance: string;
-
 	// Forced to 1.
 	readonly #regId = 1;
 

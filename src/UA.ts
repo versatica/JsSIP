@@ -3,7 +3,7 @@ import type { Configuration } from './Configuration';
 import * as config from './Configuration';
 import * as JsSIP_C from './Constants';
 import { Method, type Originator } from './Constants';
-import type { Dialog } from './Dialog';
+import { type Dialog, DialogId } from './Dialog';
 import { ConfigurationError } from './Exceptions';
 import { Logger } from './Logger';
 import { Message, type SendMessageOptions } from './Message';
@@ -693,7 +693,6 @@ export class UA extends EventEmitter<UAEventMap> {
 		ist: new Map(),
 		ict: new Map(),
 	};
-
 	/**
 	 * User actions outside any session or dialog, so the MESSAGE and OPTIONS
 	 * requests that have not finished yet.
@@ -701,15 +700,12 @@ export class UA extends EventEmitter<UAEventMap> {
 	 * @internal
 	 */
 	readonly applicants: Set<Message | Options> = new Set();
-
 	#configuration: WorkingConfiguration;
 	#dynConfiguration: { register?: boolean } = {};
 	#dialogs: Map<string, Dialog> = new Map();
 	#sessions: Map<string, RTCSession> = new Map();
-
 	// Subscriber instances with a subscription sent or established.
 	#subscribers: Set<Subscriber> = new Set();
-
 	#transport!: Transport;
 	#contact!: UAContact;
 	#status: Status = Status.INIT;
@@ -1662,30 +1658,39 @@ export class UA extends EventEmitter<UAEventMap> {
 		call_id?: string;
 		from_tag?: string | null;
 		to_tag?: string | null;
-	}): RTCSession | null {
-		// A missing tag takes part in the key as the text of its own absence,
-		// which is how the ids were built in the first place.
-		const sessionIDa = `${call_id}${from_tag}`;
-		const sessionA = this.#sessions.get(sessionIDa);
-		const sessionIDb = `${call_id}${to_tag}`;
-		const sessionB = this.#sessions.get(sessionIDb);
+	}): RTCSession | undefined {
+		// A session is registered under its Call-ID and the tag of whichever
+		// side started it.
+		if (!call_id) {
+			return undefined;
+		}
+
+		const sessionA = from_tag
+			? this.#sessions.get(`${call_id}${from_tag}`)
+			: undefined;
+		const sessionB = to_tag
+			? this.#sessions.get(`${call_id}${to_tag}`)
+			: undefined;
 
 		if (sessionA) {
 			return sessionA;
 		} else if (sessionB) {
 			return sessionB;
 		} else {
-			return null;
+			return undefined;
 		}
 	}
 
 	/**
 	 * Get the subscriber whose dialog is created by the given NOTIFY, if any.
 	 *
-	 * RFC 6665 4.1.2.4: the first NOTIFY of a subscription may arrive before
-	 * the 2xx response to the initial SUBSCRIBE, so there is no dialog yet.
-	 * Only a subscriber still waiting for that first NOTIFY matches; any later
-	 * NOTIFY is routed by `#findDialog()`.
+	 * The first NOTIFY of a subscription may arrive before the 2xx response to
+	 * the initial SUBSCRIBE, so there is no dialog yet. Only a subscriber still
+	 * waiting for that first NOTIFY matches; any later NOTIFY is routed by
+	 * `#findDialog()`.
+	 *
+	 * @see
+	 * - [RFC 6665 section 4.1.2.4](https://datatracker.ietf.org/doc/html/rfc6665#section-4.1.2.4)
 	 */
 	#findEarlyNotifySubscriber({
 		call_id,
@@ -1693,40 +1698,53 @@ export class UA extends EventEmitter<UAEventMap> {
 	}: {
 		call_id?: string;
 		to_tag?: string | null;
-	}): Subscriber | null {
+	}): Subscriber | undefined {
 		for (const subscriber of this.#subscribers) {
 			if (subscriber.matchEarlyNotify(call_id, to_tag)) {
 				return subscriber;
 			}
 		}
 
-		return null;
+		return undefined;
 	}
 
 	/**
-	 * Get the dialog to which the request belongs to, if any.
+	 * Get the dialog the request belongs to, if any.
+	 *
+	 * @remarks
+	 * - The tags are nullable because an incoming message distinguishes a
+	 *   valueless `;tag` parameter from an absent one, while a Replaces header
+	 *   field only ever has the latter.
 	 */
-	// The tags are nullable because an incoming message distinguishes a
-	// valueless `;tag` parameter from an absent one, while a Replaces header
-	// field only ever has the latter.
 	#findDialog(
 		call_id: string | undefined,
 		from_tag: string | null | undefined,
 		to_tag: string | null | undefined
-	): Dialog | null {
-		let id = `${call_id}${from_tag}${to_tag}`;
+	): Dialog | undefined {
+		// `Dialog.Create()` turns down anything without all three, so a message
+		// missing one belongs to no dialog and there is nothing to look up.
+		if (!call_id || !from_tag || !to_tag) {
+			return undefined;
+		}
+
+		// The two orderings are the dialog seen from either side, since a
+		// request carries the tags the way its sender sees them.
+		const key = (local: string, remote: string): string =>
+			new DialogId(call_id, local, remote).toString();
+
+		let id = key(from_tag, to_tag);
 		let dialog = this.#dialogs.get(id);
 
 		if (dialog) {
 			return dialog;
 		} else {
-			id = `${call_id}${to_tag}${from_tag}`;
+			id = key(to_tag, from_tag);
 			dialog = this.#dialogs.get(id);
 
 			if (dialog) {
 				return dialog;
 			} else {
-				return null;
+				return undefined;
 			}
 		}
 	}

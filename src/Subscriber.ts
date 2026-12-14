@@ -258,36 +258,28 @@ export class Subscriber extends EventEmitter<SubscriberEventMap> {
 	 * @internal
 	 */
 	readonly ua: UA;
-
 	#target: URI;
 	#expires: number;
 	#contentType?: string;
 	#params: OutgoingRequestParams;
 	#state: State = State.INIT;
 	#dialog?: Dialog;
-
 	// Whether the 2xx response to the initial SUBSCRIBE was already processed.
 	#accepted = false;
-
 	// CSeq of the initial SUBSCRIBE. The dialog created by an early NOTIFY
 	// must continue this sequence (RFC 6665 4.1.2.4).
 	#initialCseq?: number;
-
 	// To refresh subscription.
 	#expiresTimer?: ReturnType<typeof setTimeout>;
 	#expiresTimestamp?: number;
-
 	// To prevent duplicate terminated call.
 	#terminated = false;
-
 	#eventName: string;
 	#eventId?: string;
 	#headers: string[];
-
 	// To enqueue SUBSCRIBE requests created before the reception of the
 	// initial subscribe OK response.
 	#queue: QueuedSubscribe[] = [];
-
 	#data: unknown = {};
 
 	/**

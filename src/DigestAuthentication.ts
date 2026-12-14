@@ -240,13 +240,13 @@ export class DigestAuthentication {
 	 * Return the Proxy-Authorization or WWW-Authorization header value.
 	 */
 	toString(): string {
-		const authParams: string[] = [];
-
 		if (!this.#response) {
 			throw new Error(
 				'response field does not exist, cannot generate Authorization header'
 			);
 		}
+
+		const authParams: string[] = [];
 
 		authParams.push(`algorithm=${this.#algorithm}`);
 		authParams.push(`username="${this.#credentials.username}"`);

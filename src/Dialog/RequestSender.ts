@@ -33,7 +33,6 @@ export class DialogRequestSender {
 	#ua: UA;
 	#request: OutgoingRequest;
 	#eventHandlers: DialogRequestSenderEventHandlers;
-
 	/**
 	 * RFC3261 14.1 Modifying an Existing Session. UAC Behavior.
 	 */

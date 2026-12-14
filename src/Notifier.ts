@@ -264,7 +264,6 @@ export class Notifier extends EventEmitter<NotifierEventMap> {
 	 * @internal
 	 */
 	readonly ua: UA;
-
 	#initialSubscribe: IncomingRequest;
 	#dialog?: Dialog;
 	#expires: number = 0;

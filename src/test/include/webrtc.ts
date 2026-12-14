@@ -77,13 +77,10 @@ export class MockRTCPeerConnection {
 	iceConnectionState = 'new';
 	iceGatheringState = 'complete';
 	connectionState = 'new';
-
 	localDescription: Description | null = null;
 	remoteDescription: Description | null = null;
-
 	// Every description this connection has produced, in order.
 	readonly created: Description[] = [];
-
 	private readonly senders: { track: FakeMediaStreamTrack }[] = [];
 	private readonly listeners: Map<string, Listener[]> = new Map();
 	private readonly id = ++connectionCount;

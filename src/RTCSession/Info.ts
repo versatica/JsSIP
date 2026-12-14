@@ -64,7 +64,6 @@ export class Info extends EventEmitter {
 	#direction?: Direction;
 	#contentType?: string;
 	#body?: string;
-
 	/**
 	 * The received INFO request, only set on an incoming one.
 	 */

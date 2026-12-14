@@ -120,12 +120,16 @@ export const escapeUser = (user: string): string =>
  *   one that can be used.
  *
  * @remarks
- * - A URI header field value travels percent-escaped (RFC 3261 19.1.2), so
- *   unescaping it gives back whatever octets the peer escaped. A CRLF among
- *   them would carry header field lines of the peer's own into the INVITE
- *   that accepting the transfer places.
- * - Hence the parse. RFC 3261 19.1.5: a URI forming a request that is not
- *   a valid SIP request is itself invalid, and the request must not be sent.
+ * - A URI header field value travels percent-escaped, so unescaping it gives
+ *   back whatever octets the peer escaped. A CRLF among them would carry
+ *   header field lines of the peer's own into the INVITE that accepting the
+ *   transfer places.
+ * - Hence the parse: a URI forming a request that is not a valid SIP request
+ *   is itself invalid, and the request must not be sent.
+ *
+ * @see
+ * - [RFC 3261 section 19.1.2](https://datatracker.ietf.org/doc/html/rfc3261#section-19.1.2)
+ * - [RFC 3261 section 19.1.5](https://datatracker.ietf.org/doc/html/rfc3261#section-19.1.5)
  */
 export const validateReplaces = (uri: URI): string | undefined => {
 	let replaces;

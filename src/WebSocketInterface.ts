@@ -31,7 +31,6 @@ export class WebSocketInterface implements Socket {
 	#sipUri: string;
 	#viaTransport: string;
 	#ws?: WebSocket;
-
 	/**
 	 * Called once the WebSocket is open.
 	 *
@@ -39,7 +38,6 @@ export class WebSocketInterface implements Socket {
 	 * - Assigned by the library. The application must not call it.
 	 */
 	declare onconnect: () => void;
-
 	/**
 	 * Called once the WebSocket is closed, cleanly or not.
 	 *
@@ -51,7 +49,6 @@ export class WebSocketInterface implements Socket {
 		code?: number,
 		reason?: string
 	) => void;
-
 	/**
 	 * Called for every message received over the WebSocket.
 	 *

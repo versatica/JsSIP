@@ -50,15 +50,11 @@ const STATUS = {
  */
 class FakeSession implements DTMFSession {
 	status: number = STATUS.STATUS_CONFIRMED;
-
 	readonly C = STATUS;
-
 	// Every request the tone has asked to be sent, in order.
 	readonly sent: { method: string; options: DialogSendRequestOptions }[] = [];
-
 	// The tones reported through newDTMF().
 	readonly reported: NewDTMFEvent[] = [];
-
 	// The failures the tone has handed back, in order.
 	readonly failures: string[] = [];
 
@@ -104,7 +100,6 @@ class FakeSession implements DTMFSession {
 class FakeRequest {
 	// Status codes this request has been answered with, in order.
 	readonly replies: number[] = [];
-
 	readonly body: string;
 
 	constructor(payload: string) {

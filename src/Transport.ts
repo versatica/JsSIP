@@ -83,7 +83,6 @@ export class Transport {
 	#recoveryTimer?: ReturnType<typeof setTimeout>;
 	#closeRequested = false;
 	#textDecoder?: TextDecoder;
-
 	// NOTE: These are assigned by `UA` once the transport is in use.
 	declare onconnecting: (event: TransportConnectingEvent) => void;
 	declare onconnect: (event: TransportConnectedEvent) => void;

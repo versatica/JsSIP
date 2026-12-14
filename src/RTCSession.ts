@@ -4,6 +4,7 @@ import * as JsSIP_C from './Constants';
 import { type Direction, Method, type Originator } from './Constants';
 import {
 	Dialog,
+	DialogId,
 	type DialogSendRequestOptions,
 	type DialogType,
 	Status as DialogStatus,
@@ -455,7 +456,6 @@ export class RTCSession extends EventEmitter<RTCSessionEventMap> {
 	 * @internal
 	 */
 	readonly ua: UA;
-
 	#id?: string;
 	#status: Status;
 	#dialog?: Dialog;
@@ -476,26 +476,23 @@ export class RTCSession extends EventEmitter<RTCSessionEventMap> {
 	#localMediaStreamLocallyGenerated: boolean;
 	#rtcReady: boolean;
 	#iceReady: boolean;
-
 	#timers: {
 		ackTimer: ReturnType<typeof setTimeout> | undefined;
 		expiresTimer: ReturnType<typeof setTimeout> | undefined;
 		invite2xxTimer: ReturnType<typeof setTimeout> | undefined;
 		userNoAnswerTimer: ReturnType<typeof setTimeout> | undefined;
 	};
-
 	#direction?: SessionDirection;
 	#localIdentity?: NameAddrHeader;
 	#remoteIdentity?: NameAddrHeader;
 	#startTime?: Date;
 	#endTime?: Date;
 	#tones?: string;
-
 	#audioMuted: boolean;
 	#videoMuted: boolean;
 	#localHold: boolean;
 	#remoteHold: boolean;
-
+	// Session timers (RFC 4028).
 	#sessionTimers: {
 		enabled: boolean;
 		refreshMethod: string;
@@ -505,7 +502,6 @@ export class RTCSession extends EventEmitter<RTCSessionEventMap> {
 		refresher: boolean;
 		timer: ReturnType<typeof setTimeout> | undefined;
 	};
-
 	#referSubscribers: Record<number, RTCSession_ReferSubscriber>;
 	#data: unknown;
 
@@ -722,6 +718,16 @@ export class RTCSession extends EventEmitter<RTCSessionEventMap> {
 	): void {
 		logger.debug('connect()');
 
+		// Check target.
+		if (target === undefined) {
+			throw new TypeError('Not enough arguments');
+		}
+
+		// Check Session Status.
+		if (this.#status !== Status.NULL) {
+			throw new Exceptions.InvalidStateError(this.#status);
+		}
+
 		const originalTarget = target;
 		const eventHandlers = Utils.cloneObject(options.eventHandlers);
 		const extraHeaders = Utils.cloneArray(options.extraHeaders);
@@ -738,16 +744,6 @@ export class RTCSession extends EventEmitter<RTCSessionEventMap> {
 		this.#rtcAnswerConstraints = options.rtcAnswerConstraints ?? undefined;
 
 		this.#data = options.data || this.#data;
-
-		// Check target.
-		if (target === undefined) {
-			throw new TypeError('Not enough arguments');
-		}
-
-		// Check Session Status.
-		if (this.#status !== Status.NULL) {
-			throw new Exceptions.InvalidStateError(this.#status);
-		}
 
 		// Check WebRTC support.
 
@@ -875,14 +871,18 @@ export class RTCSession extends EventEmitter<RTCSessionEventMap> {
 			return;
 		}
 
+		// The From tag is mandatory to create a dialog.
+		if (!request.from_tag) {
+			logger.debug('invalid INVITE, no From tag');
+
+			request.reply(400, 'Missing From tag');
+
+			return;
+		}
+
 		// Session parameter initialization.
 		this.#status = Status.INVITE_RECEIVED;
-		this.#fromTag = request.from_tag ?? undefined;
-		// NOTE: Built from the From tag as it arrived rather than from
-		// `#fromTag`, so that it reads the same way as the key
-		// `UA.#findSession()` builds to look the session up by. The dialog check
-		// below turns an INVITE with no From tag away, so the two only ever meet
-		// a tag that is really there.
+		this.#fromTag = request.from_tag;
 		this.#id = `${request.call_id}${request.from_tag}`;
 		this.#request = request;
 		this.#contact = this.ua.contact.toString();
@@ -964,6 +964,18 @@ export class RTCSession extends EventEmitter<RTCSessionEventMap> {
 	answer(options: AnswerOptions = {}): void {
 		logger.debug('answer()');
 
+		// Check Session Direction and Status.
+		if (this.#direction !== 'incoming') {
+			throw new Exceptions.NotSupportedError(
+				'"answer" not supported for outgoing RTCSession'
+			);
+		}
+
+		// Check Session status.
+		if (this.#status !== Status.WAITING_FOR_ANSWER) {
+			throw new Exceptions.InvalidStateError(this.#status);
+		}
+
 		const request = this.#incoming;
 		const extraHeaders = Utils.cloneArray(options.extraHeaders);
 		const mediaConstraints = Utils.cloneObject(options.mediaConstraints);
@@ -983,18 +995,6 @@ export class RTCSession extends EventEmitter<RTCSessionEventMap> {
 		this.#rtcOfferConstraints = options.rtcOfferConstraints ?? undefined;
 
 		this.#data = options.data || this.#data;
-
-		// Check Session Direction and Status.
-		if (this.#direction !== 'incoming') {
-			throw new Exceptions.NotSupportedError(
-				'"answer" not supported for outgoing RTCSession'
-			);
-		}
-
-		// Check Session status.
-		if (this.#status !== Status.WAITING_FOR_ANSWER) {
-			throw new Exceptions.InvalidStateError(this.#status);
-		}
 
 		// Session Timers.
 		if (this.#sessionTimers.enabled) {
@@ -1260,6 +1260,11 @@ export class RTCSession extends EventEmitter<RTCSessionEventMap> {
 	terminate(options: TerminateOptions = {}): void {
 		logger.debug('terminate()');
 
+		// Check Session Status.
+		if (this.#status === Status.TERMINATED) {
+			throw new Exceptions.InvalidStateError(this.#status);
+		}
+
 		const cause = options.cause || JsSIP_C.causes.BYE;
 		const extraHeaders = Utils.cloneArray(options.extraHeaders);
 		const body = options.body;
@@ -1267,11 +1272,6 @@ export class RTCSession extends EventEmitter<RTCSessionEventMap> {
 		let cancel_reason;
 		let status_code = options.status_code;
 		let reason_phrase = options.reason_phrase;
-
-		// Check Session Status.
-		if (this.#status === Status.TERMINATED) {
-			throw new Exceptions.InvalidStateError(this.#status);
-		}
 
 		switch (this.#status) {
 			// - UAC -
@@ -2500,7 +2500,13 @@ export class RTCSession extends EventEmitter<RTCSessionEventMap> {
 	): boolean {
 		const local_tag = type === 'UAS' ? message.to_tag : message.from_tag;
 		const remote_tag = type === 'UAS' ? message.from_tag : message.to_tag;
-		const id = `${message.call_id}${local_tag}${remote_tag}`;
+		// `String()` because the three come off a message and may be missing, in
+		// which case the key names no stored dialog, as it always has.
+		const id = new DialogId(
+			String(message.call_id),
+			String(local_tag),
+			String(remote_tag)
+		).toString();
 
 		let earlyDialog = this.#earlyDialogs[id];
 
@@ -3950,7 +3956,9 @@ export class RTCSession extends EventEmitter<RTCSessionEventMap> {
 	}
 
 	#progress(originator: 'local'): void;
+
 	#progress(originator: 'remote', response: IncomingResponse): void;
+
 	#progress(originator: 'local' | 'remote', response?: IncomingResponse): void {
 		logger.debug('session progress');
 
@@ -3963,7 +3971,9 @@ export class RTCSession extends EventEmitter<RTCSessionEventMap> {
 	}
 
 	#accepted(originator: 'local'): void;
+
 	#accepted(originator: 'remote', response: IncomingResponse): void;
+
 	#accepted(originator: 'local' | 'remote', response?: IncomingResponse): void {
 		logger.debug('session accepted');
 
@@ -3978,7 +3988,9 @@ export class RTCSession extends EventEmitter<RTCSessionEventMap> {
 	}
 
 	#confirmed(originator: 'local'): void;
+
 	#confirmed(originator: 'remote', ack: IncomingRequest): void;
+
 	#confirmed(originator: 'local' | 'remote', ack?: IncomingRequest): void {
 		logger.debug('session confirmed');
 

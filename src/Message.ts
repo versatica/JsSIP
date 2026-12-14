@@ -177,10 +177,8 @@ export class Message extends EventEmitter<MessageEventMap> {
 	#direction?: Direction;
 	#localIdentity?: NameAddrHeader;
 	#remoteIdentity?: NameAddrHeader;
-
 	// Whether an incoming message has been replied.
 	#isReplied: boolean;
-
 	// Custom message empty object for high level use.
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any
 	#data: any;
@@ -376,9 +374,6 @@ export class Message extends EventEmitter<MessageEventMap> {
 	 * - `Error` if the message was already replied.
 	 */
 	accept(options: AcceptOptions = {}): void {
-		const extraHeaders = Utils.cloneArray(options.extraHeaders);
-		const body = options.body;
-
 		if (this.#direction !== 'incoming') {
 			throw new NotSupportedError(
 				'"accept" not supported for outgoing Message'
@@ -388,6 +383,9 @@ export class Message extends EventEmitter<MessageEventMap> {
 		if (this.#isReplied) {
 			throw new Error('incoming Message already replied');
 		}
+
+		const extraHeaders = Utils.cloneArray(options.extraHeaders);
+		const body = options.body;
 
 		this.#isReplied = true;
 		this.#incomingRequest().reply(200, null, extraHeaders, body);
@@ -405,11 +403,6 @@ export class Message extends EventEmitter<MessageEventMap> {
 	 * - `TypeError` if `status_code` is not between 300 and 699.
 	 */
 	reject(options: RejectOptions = {}): void {
-		const status_code = options.status_code || 480;
-		const reason_phrase = options.reason_phrase;
-		const extraHeaders = Utils.cloneArray(options.extraHeaders);
-		const body = options.body;
-
 		if (this.#direction !== 'incoming') {
 			throw new NotSupportedError(
 				'"reject" not supported for outgoing Message'
@@ -420,9 +413,15 @@ export class Message extends EventEmitter<MessageEventMap> {
 			throw new Error('incoming Message already replied');
 		}
 
+		const status_code = options.status_code || 480;
+
 		if (status_code < 300 || status_code >= 700) {
 			throw new TypeError(`Invalid status_code: ${status_code}`);
 		}
+
+		const reason_phrase = options.reason_phrase;
+		const extraHeaders = Utils.cloneArray(options.extraHeaders);
+		const body = options.body;
 
 		this.#isReplied = true;
 		this.#incomingRequest().reply(

@@ -153,6 +153,22 @@ reply is all the peer gets.
 Emitting `newRTCSession` before attempting the dialog would fix it, but it would
 expose a session that is about to die. Only reachable for a malformed INVITE.
 
+### A dialog is not formed when the peer omits its tag
+
+RFC 3261 Section 12.1.1 says a UAS "MUST be prepared to receive a request
+without a tag in the From field, in which case the tag is considered to have a
+value of null", for backwards compatibility with RFC 2543. Section 12.1.2 says
+the same of a UAC and a response with no To tag. JsSIP forms neither dialog:
+`Dialog.Create()` throws `NO_ID` without a remote tag, and
+`RTCSession.init_incoming()` turns the request away with a 400 before that.
+
+Supporting it is more than dropping the checks. A dialog id has to be able to
+hold a null remote tag and stay distinct from one holding the text `'null'`,
+and Section 12.2.1.1 requires the tag parameter to be omitted from the To or
+From header field of the requests sent within such a dialog.
+
+Only peers predating RFC 3261 omit the tag, which is why it has gone unnoticed.
+
 ## API decisions
 
 ### No `causes` member fits a malformed request

@@ -44,6 +44,18 @@ const config = tsEslint.config(
 					groups: [['^node:', '^@?\\w', '^\\.'], ['^\\u0000']],
 				},
 			],
+			// Fields are one block; methods stay separated. This is how rtp.js and
+			// mediasoup-client are written.
+			'lines-between-class-members': [
+				2,
+				{
+					enforce: [
+						{ blankLine: 'never', prev: 'field', next: 'field' },
+						{ blankLine: 'always', prev: 'method', next: '*' },
+						{ blankLine: 'always', prev: '*', next: 'method' },
+					],
+				},
+			],
 			'constructor-super': 2,
 			curly: [2, 'all'],
 			// Unfortunatelly `curly` does not apply to blocks in `switch` cases so

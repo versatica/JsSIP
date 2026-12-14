@@ -196,7 +196,6 @@ export class OutgoingRequest {
 	 * The CSeq number.
 	 */
 	cseq: number;
-
 	/**
 	 * `declare` makes TypeScript generate no field declaration for
 	 * these, so they do not become own properties set to `undefined` on every
@@ -922,7 +921,6 @@ export class IncomingMessage {
 	 * @internal
 	 */
 	sdp: SDP | null;
-
 	/**
 	 * Interval (in seconds) of the Session-Expires header field, only set when
 	 * the message carries one.

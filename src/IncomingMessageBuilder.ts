@@ -23,7 +23,6 @@ const logger = new Logger('IncomingMessageBuilder');
  */
 export class IncomingMessageBuilder {
 	#headers: IncomingHeaders = {};
-
 	#via?: Grammar.ViaHeader;
 	#viaBranch?: string;
 	#callId?: string;
@@ -41,7 +40,6 @@ export class IncomingMessageBuilder {
 	 */
 	#fromTag?: string | null;
 	#toTag?: string | null;
-
 	// Only set when the corresponding header field is present.
 	#sessionExpires?: number;
 	#sessionExpiresRefresher?: string;

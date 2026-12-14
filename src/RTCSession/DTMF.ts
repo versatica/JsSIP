@@ -107,7 +107,6 @@ export class DTMF extends EventEmitter {
 	#tone?: string;
 	#duration?: number;
 	#request?: IncomingRequest;
-
 	/**
 	 * Callbacks given by the `RTCSession` that is sending a string of tones.
 	 *

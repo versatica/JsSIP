@@ -54,7 +54,11 @@ export class DialogError extends Error {
 }
 
 /**
- * Which side of the dialog the local peer is on. RFC 3261 12.1.1 and 12.1.2.
+ * Which side of the dialog the local peer is on.
+ *
+ * @see
+ * - [RFC 3261 section 12.1.1](https://datatracker.ietf.org/doc/html/rfc3261#section-12.1.1)
+ * - [RFC 3261 section 12.1.2](https://datatracker.ietf.org/doc/html/rfc3261#section-12.1.2)
  */
 export type DialogType = 'UAS' | 'UAC';
 
@@ -66,27 +70,29 @@ export type DialogType = 'UAS' | 'UAC';
  * @remarks
  * - Its `toString()` is the key the UA indexes dialogs by.
  */
-export type DialogId = {
+export class DialogId {
 	/**
-	 * Value of the Call-ID header field of the request that created the
-	 * dialog.
+	 * @param call_id - Value of the Call-ID header field of the request that
+	 *   created the dialog.
+	 * @param local_tag - The local tag, so the one of the From header field
+	 *   for a UAC and the one of the To header field for a UAS.
+	 * @param remote_tag - The remote tag, so the one of the To header field
+	 *   for a UAC and the one of the From header field for a UAS.
 	 */
-	call_id: string;
+	constructor(
+		readonly call_id: string,
+		readonly local_tag: string,
+		readonly remote_tag: string
+	) {}
+
 	/**
-	 * The local tag, so the one of the From header field for a UAC and the
-	 * one of the To header field for a UAS.
+	 * The three of them concatenated, which is the key the UA indexes dialogs
+	 * by.
 	 */
-	local_tag: string;
-	/**
-	 * The remote tag, so the one of the To header field for a UAC and the one
-	 * of the From header field for a UAS.
-	 */
-	remote_tag: string;
-	/**
-	 * The three of them concatenated.
-	 */
-	toString(): string;
-};
+	toString(): string {
+		return `${this.call_id}${this.local_tag}${this.remote_tag}`;
+	}
+}
 
 /**
  * The dialog usage that owns the dialog and gets its in-dialog requests.
@@ -149,35 +155,26 @@ export class Dialog {
 			throw error;
 		}
 
-		const id: DialogId = {
-			call_id,
-			local_tag,
-			remote_tag,
-			toString() {
-				return this.call_id + this.local_tag + this.remote_tag;
-			},
-		};
-
-		return new Dialog(owner, message, type, state, id);
+		return new Dialog(
+			owner,
+			message,
+			type,
+			state,
+			new DialogId(call_id, local_tag, remote_tag)
+		);
 	}
 
 	#owner: DialogOwner;
 	#ua: UA;
-
 	#uacPendingReply = false;
 	#uasPendingReply = false;
-
+	// CSeq carried by the ACK of the INVITE of each direction.
 	#incomingAckSeqnum?: number;
 	#outgoingAckSeqnum?: number;
-
-	/**
-	 * Only set while there is a sequence number to remember.
-	 * `#localSeqnum` is lazily initialized by `#createRequest()` on dialogs
-	 * created by an incoming request.
-	 */
+	// `#localSeqnum` is lazily set by `#createRequest()` on dialogs created by
+	// an incoming request.
 	#localSeqnum?: number;
 	#remoteSeqnum?: number;
-
 	#id: DialogId;
 	#state: Status;
 	#localUri: URI;
