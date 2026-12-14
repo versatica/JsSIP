@@ -399,10 +399,10 @@ describe('parser', () => {
 		expect(parsed.host_type).toBe('IPv6');
 
 		data = '1.2.3.444';
-		expect((parsed = Grammar.parse(data, 'host'))).toBe(-1);
+		expect(Grammar.parse(data, 'host')).toBe(-1);
 
 		data = 'iñaki.com';
-		expect((parsed = Grammar.parse(data, 'host'))).toBe(-1);
+		expect(Grammar.parse(data, 'host')).toBe(-1);
 
 		data = '1.2.3.bar.qwe-asd.foo';
 		expect((parsed = Grammar.parse(data, 'host'))).not.toBe(-1);

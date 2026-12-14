@@ -308,7 +308,9 @@ describe('UA.stop()', () => {
 	test('closes anyway when they never finish', async () => {
 		const elapsed = await timeStop(false);
 
-		expect(elapsed).toBeGreaterThanOrEqual(CLOSE_TIMEOUT);
+		// NOTE: A timer and `Date.now()` read different clocks, so the former can
+		// fire a millisecond before the latter says its delay has passed.
+		expect(elapsed).toBeGreaterThanOrEqual(CLOSE_TIMEOUT - 50);
 		expect(elapsed).toBeLessThan(CLOSE_TIMEOUT * 2);
 	});
 });

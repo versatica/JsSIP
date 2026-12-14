@@ -114,7 +114,7 @@ function getHeader(data: string, headerStart: number): number {
 	// 'end' position of the header.
 	let end = 0;
 	// 'partial end' position of the header.
-	let partialEnd = 0;
+	let partialEnd: number;
 
 	// End of message.
 	if (data.substring(start, start + 2).match(/(^\r\n)/)) {

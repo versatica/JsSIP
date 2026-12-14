@@ -1752,10 +1752,7 @@ export class UA extends EnhancedEventEmitter<UAEventMap> {
 	#loadConfig(configuration: UAConfiguration): void {
 		// Check and load the given configuration.
 		// This can throw.
-		config.load(
-			this.#configuration,
-			configuration as unknown as Record<string, unknown>
-		);
+		config.load(this.#configuration, configuration);
 
 		// Post Configuration Process.
 

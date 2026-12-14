@@ -1,6 +1,6 @@
 import { builtinModules } from 'node:module';
 import eslint from '@eslint/js';
-import importEslint from 'eslint-plugin-import';
+import importEslint from 'eslint-plugin-import-x';
 import jestEslint from 'eslint-plugin-jest';
 import prettierRecommendedEslint from 'eslint-plugin-prettier/recommended';
 import simpleImportSortEslint from 'eslint-plugin-simple-import-sort';
@@ -22,7 +22,7 @@ const config = tsEslint.config(
 	prettierRecommendedEslint,
 	{
 		plugins: {
-			import: importEslint,
+			'import-x': importEslint,
 			'simple-import-sort': simpleImportSortEslint,
 		},
 		rules: {
@@ -33,7 +33,7 @@ const config = tsEslint.config(
 			// `import type` statement, which is what erases it at compile time.
 			// That matters here, where `SIPMessage`, `UA` and `Transactions`
 			// import one another.
-			'import/no-duplicates': [2, { 'prefer-inline': true }],
+			'import-x/no-duplicates': [2, { 'prefer-inline': true }],
 			// Node.js builtins, then packages, then the relative imports, each
 			// sorted alphabetically. They are printed as a single block, with no
 			// blank line in it, since the rule only separates outer groups and all

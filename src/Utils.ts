@@ -376,7 +376,7 @@ export const calculateMD5 = (string: string): string => {
 			(lNumberOfWords_temp1 - (lNumberOfWords_temp1 % 64)) / 64;
 		const lNumberOfWords = (lNumberOfWords_temp2 + 1) * 16;
 		const lWordArray: number[] = new Array(lNumberOfWords - 1);
-		let lBytePosition = 0;
+		let lBytePosition: number;
 		let lByteCount = 0;
 
 		while (lByteCount < lMessageLength) {
@@ -400,7 +400,7 @@ export const calculateMD5 = (string: string): string => {
 
 	function wordToHex(lValue: number): string {
 		let wordToHexValue = '',
-			wordToHexValue_temp = '',
+			wordToHexValue_temp,
 			lByte,
 			lCount;
 

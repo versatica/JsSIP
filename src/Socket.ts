@@ -67,9 +67,13 @@ export interface Socket {
 	/**
 	 * Called by the library when the given data needs to be sent.
 	 *
+	 * @remarks
+	 * - The library only ever sends a string. The rest is what `WebSocket`
+	 *   takes, so that a socket can be one.
+	 *
 	 * @returns `true` if the data was successfully sent, `false` otherwise.
 	 */
-	send(message: string | ArrayBufferLike | Blob | ArrayBufferView): boolean;
+	send(message: string | BufferSource | Blob): boolean;
 
 	/**
 	 * Whether the transport is up and able to send.

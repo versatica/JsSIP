@@ -198,7 +198,7 @@ export class WebSocketInterface implements Socket {
 	 * @returns Whether the message was handed to the WebSocket, so `false` if
 	 *   it is not open.
 	 */
-	send(message: string | ArrayBufferLike | Blob | ArrayBufferView): boolean {
+	send(message: string | BufferSource | Blob): boolean {
 		logger.debug('send()');
 
 		if (this.#ws && this.isConnected()) {

@@ -44,8 +44,7 @@ export class NameAddrHeader {
 	 */
 	static parse(name_addr_header: string): NameAddrHeader | undefined {
 		const parsed = Grammar.parse(name_addr_header, 'Name_Addr_Header') as
-			| NameAddrHeader
-			| -1;
+			NameAddrHeader | -1;
 
 		if (parsed !== -1) {
 			return parsed;

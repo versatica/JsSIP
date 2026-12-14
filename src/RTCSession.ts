@@ -2305,10 +2305,12 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 	): void {
 		// The second argument is the legacy constraints form, which the
 		// current typings no longer carry.
-		this.#connection = new (RTCPeerConnection as unknown as new (
-			config?: RTCConfiguration,
-			constraints?: object | null
-		) => RTCPeerConnectionDeprecated)(pcConfig, rtcConstraints);
+		this.#connection = new (
+			RTCPeerConnection as unknown as new (
+				config?: RTCConfiguration,
+				constraints?: object | null
+			) => RTCPeerConnectionDeprecated
+		)(pcConfig, rtcConstraints);
 
 		this.#connection.addEventListener('iceconnectionstatechange', () => {
 			const state = this.#connection!.iceConnectionState;

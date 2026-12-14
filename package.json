@@ -58,17 +58,17 @@
 		"@types/sdp-transform": "^3.0.0",
 		"debug": "^4.3.1",
 		"events": "^3.3.0",
-		"sdp-transform": "^2.14.1"
+		"sdp-transform": "^3.0.0"
 	},
 	"devDependencies": {
-		"@eslint/js": "^9.39.2",
+		"@eslint/js": "^10.0.1",
 		"@types/jest": "^30.0.0",
-		"@types/node": "^25.0.10",
+		"@types/node": "^26.6.12",
 		"cpx": "^1.5.0",
-		"esbuild": "^0.27.2",
-		"eslint": "^9.39.1",
+		"esbuild": "^0.28.2",
+		"eslint": "^10.17.0",
 		"eslint-config-prettier": "^10.1.8",
-		"eslint-plugin-import": "^2.32.0",
+		"eslint-plugin-import-x": "^4.20.1",
 		"eslint-plugin-jest": "^29.12.1",
 		"eslint-plugin-prettier": "^5.5.5",
 		"eslint-plugin-simple-import-sort": "^14.0.0",
@@ -76,12 +76,12 @@
 		"globals": "^17.0.0",
 		"jest": "^30.2.0",
 		"knip": "^6.56.0",
-		"open-cli": "^8.0.0",
+		"open-cli": "^9.0.0",
 		"pegjs": "^0.7.0",
 		"prettier": "^3.8.1",
 		"ts-jest": "^29.4.6",
 		"typedoc": "^0.28.16",
-		"typescript": "^5.9.3",
-		"typescript-eslint": "^8.53.1"
+		"typescript": "^6.0.3",
+		"typescript-eslint": "^8.75.0"
 	}
 }

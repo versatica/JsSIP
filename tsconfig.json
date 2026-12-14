@@ -15,10 +15,6 @@
 		"declaration": true,
 		"declarationMap": true,
 		"isolatedModules": true,
-		// NOTE: `module: NodeNext` turns this on. It is kept off because it makes
-		// every `import * as X` emit as `__importStar(require('X'))`, which drags
-		// a 30 line helper into most modules of the built library.
-		"esModuleInterop": false,
 		"allowUnreachableCode": false,
 		"allowUnusedLabels": false,
 		"noFallthroughCasesInSwitch": true,
