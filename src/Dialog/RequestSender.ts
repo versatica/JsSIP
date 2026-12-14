@@ -4,10 +4,11 @@ import { RequestSender } from '../RequestSender';
 import type { IncomingResponse, OutgoingRequest } from '../SIPMessage';
 import * as Transactions from '../Transactions';
 import type { UA } from '../UA';
+import { noop } from '../Utils';
 
 /**
  * The callbacks a dialog request sender reports to the applicant. Every one of
- * them is optional; the ones left out fall back to `DEFAULT_EVENT_HANDLERS`.
+ * them is optional; the ones left out do nothing.
  */
 export interface DialogRequestSenderEventHandlers {
 	onRequestTimeout(): void;
@@ -17,16 +18,6 @@ export interface DialogRequestSenderEventHandlers {
 	onAuthenticated(request: OutgoingRequest): void;
 	onDialogError(response: IncomingResponse): void;
 }
-
-// Default event handlers.
-const DEFAULT_EVENT_HANDLERS: DialogRequestSenderEventHandlers = {
-	onRequestTimeout: () => {},
-	onTransportError: () => {},
-	onSuccessResponse: () => {},
-	onErrorResponse: () => {},
-	onAuthenticated: () => {},
-	onDialogError: () => {},
-};
 
 export class DialogRequestSender {
 	#dialog: Dialog;
@@ -47,23 +38,14 @@ export class DialogRequestSender {
 		this.#ua = dialog.ua;
 		this.#request = request;
 
-		this.#eventHandlers = Object.assign(eventHandlers, {
-			onRequestTimeout:
-				eventHandlers.onRequestTimeout ||
-				DEFAULT_EVENT_HANDLERS.onRequestTimeout,
-			onTransportError:
-				eventHandlers.onTransportError ||
-				DEFAULT_EVENT_HANDLERS.onTransportError,
-			onSuccessResponse:
-				eventHandlers.onSuccessResponse ||
-				DEFAULT_EVENT_HANDLERS.onSuccessResponse,
-			onErrorResponse:
-				eventHandlers.onErrorResponse || DEFAULT_EVENT_HANDLERS.onErrorResponse,
-			onAuthenticated:
-				eventHandlers.onAuthenticated || DEFAULT_EVENT_HANDLERS.onAuthenticated,
-			onDialogError:
-				eventHandlers.onDialogError || DEFAULT_EVENT_HANDLERS.onDialogError,
-		});
+		this.#eventHandlers = {
+			onRequestTimeout: eventHandlers.onRequestTimeout ?? noop,
+			onTransportError: eventHandlers.onTransportError ?? noop,
+			onSuccessResponse: eventHandlers.onSuccessResponse ?? noop,
+			onErrorResponse: eventHandlers.onErrorResponse ?? noop,
+			onAuthenticated: eventHandlers.onAuthenticated ?? noop,
+			onDialogError: eventHandlers.onDialogError ?? noop,
+		};
 	}
 
 	get request(): OutgoingRequest {

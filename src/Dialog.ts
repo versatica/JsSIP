@@ -302,7 +302,7 @@ export class Dialog {
 		const request = this.#createRequest(method, extraHeaders, body);
 
 		// Some usages may need to know about authentication.
-		const onAuthenticated = eventHandlers.onAuthenticated || (() => {});
+		const onAuthenticated = eventHandlers.onAuthenticated ?? Utils.noop;
 
 		// Increase the local CSeq on authentication.
 		eventHandlers.onAuthenticated = authenticated_request => {

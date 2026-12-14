@@ -4,6 +4,7 @@ import {
 } from './Constants';
 import { Logger } from './Logger';
 import { isSocket, type Socket, type WeightedSocket } from './Socket';
+import { noop } from './Utils';
 
 const logger = new Logger('Transport');
 
@@ -208,11 +209,9 @@ export class Transport {
 		}
 
 		// Unbind socket event callbacks.
-		this.#socket.onconnect = () => {};
-
-		this.#socket.ondisconnect = () => {};
-
-		this.#socket.ondata = () => {};
+		this.#socket.onconnect = noop;
+		this.#socket.ondisconnect = noop;
+		this.#socket.ondata = noop;
 
 		this.#socket.disconnect();
 		this.ondisconnect({

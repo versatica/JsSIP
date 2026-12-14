@@ -7,12 +7,13 @@ import { Logger } from './Logger';
 import type { IncomingResponse, OutgoingRequest } from './SIPMessage';
 import * as Transactions from './Transactions';
 import { Status as UAStatus, type UA } from './UA';
+import { noop } from './Utils';
 
 const logger = new Logger('RequestSender');
 
 /**
  * The callbacks a request sender reports to the applicant. Every one of them is
- * optional; the ones left out fall back to `DEFAULT_EVENT_HANDLERS`.
+ * optional; the ones left out do nothing.
  */
 export interface RequestSenderEventHandlers {
 	onRequestTimeout(): void;
@@ -30,14 +31,6 @@ export type ClientTransaction =
 	| Transactions.NonInviteClientTransaction
 	| Transactions.InviteClientTransaction
 	| Transactions.AckClientTransaction;
-
-// Default event handlers.
-const DEFAULT_EVENT_HANDLERS: RequestSenderEventHandlers = {
-	onRequestTimeout: () => {},
-	onTransportError: () => {},
-	onReceiveResponse: () => {},
-	onAuthenticated: () => {},
-};
 
 export class RequestSender {
 	/**
@@ -62,21 +55,12 @@ export class RequestSender {
 		this.#method = request.method;
 		this.#request = request;
 
-		// NOTE: Fills the given object in place, so the applicant sees the
-		// defaults too.
-		this.#eventHandlers = Object.assign(eventHandlers, {
-			onRequestTimeout:
-				eventHandlers.onRequestTimeout ||
-				DEFAULT_EVENT_HANDLERS.onRequestTimeout,
-			onTransportError:
-				eventHandlers.onTransportError ||
-				DEFAULT_EVENT_HANDLERS.onTransportError,
-			onReceiveResponse:
-				eventHandlers.onReceiveResponse ||
-				DEFAULT_EVENT_HANDLERS.onReceiveResponse,
-			onAuthenticated:
-				eventHandlers.onAuthenticated || DEFAULT_EVENT_HANDLERS.onAuthenticated,
-		});
+		this.#eventHandlers = {
+			onRequestTimeout: eventHandlers.onRequestTimeout ?? noop,
+			onTransportError: eventHandlers.onTransportError ?? noop,
+			onReceiveResponse: eventHandlers.onReceiveResponse ?? noop,
+			onAuthenticated: eventHandlers.onAuthenticated ?? noop,
+		};
 
 		// If ua is in closing process or even closed just allow sending Bye and ACK.
 		if (

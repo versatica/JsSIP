@@ -7,6 +7,7 @@
 import * as Grammar from './Grammar';
 import { Logger } from './Logger';
 import type { Socket } from './Socket';
+import { noop } from './Utils';
 
 const logger = new Logger('WebSocketInterface');
 
@@ -178,13 +179,10 @@ export class WebSocketInterface implements Socket {
 
 		if (this.#ws) {
 			// Unbind websocket event callbacks.
-			this.#ws.onopen = () => {};
-
-			this.#ws.onclose = () => {};
-
-			this.#ws.onmessage = () => {};
-
-			this.#ws.onerror = () => {};
+			this.#ws.onopen = noop;
+			this.#ws.onclose = noop;
+			this.#ws.onmessage = noop;
+			this.#ws.onerror = noop;
 
 			this.#ws.close();
 			this.#ws = undefined;

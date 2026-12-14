@@ -2,6 +2,8 @@ import { Cause, SIP, SIP_ERROR_CAUSES } from './Constants';
 import * as Grammar from './Grammar';
 import { URI } from './URI';
 
+export const noop = (): void => {};
+
 export const str_utf8_length = (string: string): number =>
 	unescape(encodeURIComponent(string)).length;
 
