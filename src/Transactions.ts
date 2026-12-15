@@ -112,19 +112,15 @@ export class NonInviteClientTransaction extends EnhancedEventEmitter<ClientTrans
 	F?: ReturnType<typeof setTimeout>;
 	K?: ReturnType<typeof setTimeout>;
 
-	constructor(
-		context: UAContext,
-		transport: Transport,
-		request: OutgoingRequest
-	) {
+	constructor(context: UAContext, request: OutgoingRequest) {
 		super();
 
 		this.type = Type.NON_INVITE_CLIENT;
 		this.id = `z9hG4bK${Math.floor(Math.random() * 10000000)}`;
-		this.transport = transport;
+		this.transport = context.transport;
 		this.request = request;
 
-		let via = `SIP/2.0/${transport.via_transport}`;
+		let via = `SIP/2.0/${this.transport.via_transport}`;
 
 		via += ` ${context.viaHost};branch=${this.id}`;
 
@@ -227,21 +223,17 @@ export class InviteClientTransaction extends EnhancedEventEmitter<ClientTransact
 	D?: ReturnType<typeof setTimeout>;
 	M?: ReturnType<typeof setTimeout>;
 
-	constructor(
-		context: UAContext,
-		transport: Transport,
-		request: OutgoingRequest
-	) {
+	constructor(context: UAContext, request: OutgoingRequest) {
 		super();
 
 		this.type = Type.INVITE_CLIENT;
 		this.id = `z9hG4bK${Math.floor(Math.random() * 10000000)}`;
 		this.context = context;
-		this.transport = transport;
+		this.transport = context.transport;
 		this.request = request;
 		request.transaction = this;
 
-		let via = `SIP/2.0/${transport.via_transport}`;
+		let via = `SIP/2.0/${this.transport.via_transport}`;
 
 		via += ` ${context.viaHost};branch=${this.id}`;
 
@@ -425,18 +417,14 @@ export class AckClientTransaction extends EnhancedEventEmitter<ClientTransaction
 	transport: Transport;
 	request: OutgoingRequest;
 
-	constructor(
-		context: UAContext,
-		transport: Transport,
-		request: OutgoingRequest
-	) {
+	constructor(context: UAContext, request: OutgoingRequest) {
 		super();
 
 		this.id = `z9hG4bK${Math.floor(Math.random() * 10000000)}`;
-		this.transport = transport;
+		this.transport = context.transport;
 		this.request = request;
 
-		let via = `SIP/2.0/${transport.via_transport}`;
+		let via = `SIP/2.0/${this.transport.via_transport}`;
 
 		via += ` ${context.viaHost};branch=${this.id}`;
 
@@ -469,12 +457,12 @@ export class NonInviteServerTransaction extends EnhancedEventEmitter<ServerTrans
 	transportError?: boolean;
 	J?: ReturnType<typeof setTimeout>;
 
-	constructor(transport: Transport, request: IncomingRequest) {
+	constructor(context: UAContext, request: IncomingRequest) {
 		super();
 
 		this.type = Type.NON_INVITE_SERVER;
 		this.id = request.via_branch!;
-		this.transport = transport;
+		this.transport = context.transport;
 		this.request = request;
 		this.last_response = '';
 		request.server_transaction = this;
@@ -593,12 +581,12 @@ export class InviteServerTransaction extends EnhancedEventEmitter<ServerTransact
 	I?: ReturnType<typeof setTimeout>;
 	L?: ReturnType<typeof setTimeout>;
 
-	constructor(transport: Transport, request: IncomingRequest) {
+	constructor(context: UAContext, request: IncomingRequest) {
 		super();
 
 		this.type = Type.INVITE_SERVER;
 		this.id = request.via_branch!;
-		this.transport = transport;
+		this.transport = context.transport;
 		this.request = request;
 		this.last_response = '';
 		request.server_transaction = this;
