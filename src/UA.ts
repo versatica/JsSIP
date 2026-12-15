@@ -1274,7 +1274,6 @@ export class UA extends EnhancedEventEmitter<UAEventMap> implements UACore {
 			case Method.INVITE: {
 				const transaction = new Transactions.InviteClientTransaction(
 					this,
-					this.#transport,
 					request
 				);
 
@@ -1284,17 +1283,12 @@ export class UA extends EnhancedEventEmitter<UAEventMap> implements UACore {
 			}
 
 			case Method.ACK: {
-				return new Transactions.AckClientTransaction(
-					this,
-					this.#transport,
-					request
-				);
+				return new Transactions.AckClientTransaction(this, request);
 			}
 
 			default: {
 				const transaction = new Transactions.NonInviteClientTransaction(
 					this,
-					this.#transport,
 					request
 				);
 
@@ -1459,11 +1453,11 @@ export class UA extends EnhancedEventEmitter<UAEventMap> implements UACore {
 		// request.
 		if (method === Method.INVITE) {
 			this.#addTransaction(
-				new Transactions.InviteServerTransaction(this.#transport, request)
+				new Transactions.InviteServerTransaction(this, request)
 			);
 		} else if (method !== Method.ACK && method !== Method.CANCEL) {
 			this.#addTransaction(
-				new Transactions.NonInviteServerTransaction(this.#transport, request)
+				new Transactions.NonInviteServerTransaction(this, request)
 			);
 		}
 
