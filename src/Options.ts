@@ -67,6 +67,11 @@ export type OptionsEventMap = {
 	 * The OPTIONS got no final positive response.
 	 */
 	failed: [event: OptionsFailedEvent];
+	// Private events.
+	/**
+	 * @internal
+	 */
+	'@closed': [];
 };
 
 /**
@@ -289,16 +294,18 @@ export class Options extends EnhancedEventEmitter<OptionsEventMap> {
 			request.body = body;
 		}
 
-		const requestSender = new RequestSender(this.#ua, request, {
-			onRequestTimeout: () => {
-				this.#onRequestTimeout();
-			},
-			onTransportError: () => {
-				this.#onTransportError();
-			},
-			onReceiveResponse: response => {
-				this.#receiveResponse(response);
-			},
+		const requestSender = new RequestSender(this.#ua, request);
+
+		requestSender.on('@requesttimeout', () => {
+			this.#onRequestTimeout();
+		});
+
+		requestSender.on('@transporterror', () => {
+			this.#onTransportError();
+		});
+
+		requestSender.on('@receiveresponse', response => {
+			this.#receiveResponse(response);
 		});
 
 		this.#newOptions('local', request);
@@ -449,7 +456,7 @@ export class Options extends EnhancedEventEmitter<OptionsEventMap> {
 
 	#close(): void {
 		this.#closed = true;
-		this.#ua.destroyOptions(this);
+		this.emit('@closed');
 	}
 
 	// Internal callbacks.

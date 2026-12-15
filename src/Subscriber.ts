@@ -148,6 +148,11 @@ export type SubscriberEventMap = {
 		body: string,
 		contentType: string | undefined,
 	];
+	// Private events.
+	/**
+	 * @internal
+	 */
+	'@closed': [];
 };
 
 /**
@@ -212,12 +217,7 @@ type QueuedSubscribe = {
  * ```
  */
 export class Subscriber extends EnhancedEventEmitter<SubscriberEventMap> {
-	/**
-	 * The UA the subscriber belongs to.
-	 *
-	 * @internal
-	 */
-	readonly ua: UA;
+	#ua: UA;
 	#target: URI;
 	#expires: number;
 	#contentType?: string;
@@ -296,9 +296,9 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEventMap> {
 			throw new TypeError('Missing Event header field');
 		}
 
-		this.ua = ua;
+		this.#ua = ua;
 
-		const normalized = this.ua.normalizeTarget(target);
+		const normalized = this.#ua.normalizeTarget(target);
 
 		if (!normalized) {
 			throw new TypeError(`Invalid target: ${target.toString()}`);
@@ -319,7 +319,7 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEventMap> {
 		this.#params = Utils.cloneObject(params);
 
 		if (!this.#params.from_uri) {
-			this.#params.from_uri = this.ua.configuration.uri;
+			this.#params.from_uri = this.#ua.configuration.uri;
 		}
 
 		this.#params.from_tag = Utils.newTag();
@@ -348,7 +348,7 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEventMap> {
 		]);
 
 		if (!this.#headers.find(header => header.startsWith('Contact'))) {
-			const contact = `Contact: ${this.ua.contact.toString()}`;
+			const contact = `Contact: ${this.#ua.contact.toString()}`;
 
 			this.#headers.push(contact);
 		}
@@ -442,7 +442,7 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEventMap> {
 		let dialog;
 
 		try {
-			dialog = Dialog.Create(this, request, 'UAS');
+			dialog = Dialog.Create(this.#ua, request, 'UAS');
 		} catch {
 			// NOTIFY without Contact.
 			request.reply(400);
@@ -454,6 +454,10 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEventMap> {
 		// sequence number yet. Continue the sequence of the initial SUBSCRIBE,
 		// otherwise the refresh would use a random (possibly lower) CSeq.
 		dialog.local_seqnum = this.#initialCseq;
+
+		dialog.on('@request', received => {
+			this.receiveRequest(received);
+		});
 
 		this.#dialog = dialog;
 
@@ -672,7 +676,7 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEventMap> {
 			this.#dialog = undefined;
 		}
 
-		this.ua.destroySubscriber(this);
+		this.emit('@closed');
 
 		logger.debug(`emit "terminated" code=${terminationCode}`);
 
@@ -691,12 +695,12 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEventMap> {
 
 		this.#state = State.WAITING_NOTIFY;
 
-		this.ua.newSubscriber(this);
+		this.#ua.newSubscriber(this);
 
 		const request = new OutgoingRequest(
 			Method.SUBSCRIBE,
 			this.#target,
-			this.ua,
+			this.#ua,
 			this.#params,
 			headers,
 			// A request carries no body either way, but the field is typed as
@@ -706,24 +710,27 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEventMap> {
 
 		this.#initialCseq = request.cseq;
 
-		const requestSender = new RequestSender(this.ua, request, {
-			onRequestTimeout: () => {
-				this.onRequestTimeout();
-			},
-			onTransportError: () => {
-				this.onTransportError();
-			},
-			onAuthenticated: authenticated_request => {
-				// The SUBSCRIBE is re-sent with an increased CSeq.
-				this.#initialCseq = authenticated_request.cseq;
+		const requestSender = new RequestSender(this.#ua, request);
 
-				if (this.#dialog) {
-					this.#dialog.local_seqnum = this.#initialCseq;
-				}
-			},
-			onReceiveResponse: response => {
-				this.#receiveSubscribeResponse(response);
-			},
+		requestSender.on('@requesttimeout', () => {
+			this.onRequestTimeout();
+		});
+
+		requestSender.on('@transporterror', () => {
+			this.onTransportError();
+		});
+
+		requestSender.on('@authenticated', authenticated_request => {
+			// The SUBSCRIBE is re-sent with an increased CSeq.
+			this.#initialCseq = authenticated_request.cseq;
+
+			if (this.#dialog) {
+				this.#dialog.local_seqnum = this.#initialCseq;
+			}
+		});
+
+		requestSender.on('@receiveresponse', response => {
+			this.#receiveSubscribeResponse(response);
 		});
 
 		requestSender.send();
@@ -751,27 +758,32 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEventMap> {
 			headers.push(`Content-Type: ${this.#contentType}`);
 		}
 
-		this.#dialog.sendRequest(Method.SUBSCRIBE, {
+		const requestSender = this.#dialog.createRequestSender(Method.SUBSCRIBE, {
 			body,
 			extraHeaders: headers,
-			eventHandlers: {
-				onRequestTimeout: () => {
-					this.onRequestTimeout();
-				},
-				onTransportError: () => {
-					this.onTransportError();
-				},
-				onSuccessResponse: response => {
-					this.#receiveSubscribeResponse(response);
-				},
-				onErrorResponse: response => {
-					this.#receiveSubscribeResponse(response);
-				},
-				onDialogError: response => {
-					this.#receiveSubscribeResponse(response);
-				},
-			},
 		});
+
+		requestSender.on('@requesttimeout', () => {
+			this.onRequestTimeout();
+		});
+
+		requestSender.on('@transporterror', () => {
+			this.onTransportError();
+		});
+
+		requestSender.on('@successresponse', response => {
+			this.#receiveSubscribeResponse(response);
+		});
+
+		requestSender.on('@errorresponse', response => {
+			this.#receiveSubscribeResponse(response);
+		});
+
+		requestSender.on('@dialogerror', response => {
+			this.#receiveSubscribeResponse(response);
+		});
+
+		requestSender.send();
 	}
 
 	#receiveSubscribeResponse(response: IncomingResponse): void {
@@ -785,7 +797,7 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEventMap> {
 				let dialog;
 
 				try {
-					dialog = Dialog.Create(this, response, 'UAC');
+					dialog = Dialog.Create(this.#ua, response, 'UAC');
 				} catch {
 					// OK response without Contact.
 					this.#terminateDialog(
@@ -797,6 +809,10 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEventMap> {
 
 					return;
 				}
+
+				dialog.on('@request', request => {
+					this.receiveRequest(request);
+				});
 
 				this.#dialog = dialog;
 			}
@@ -823,7 +839,7 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEventMap> {
 			// (RFC 6665 4.1.2.3).
 			if (this.#terminated) {
 				// A stopped UA drops every incoming request, the final NOTIFY too.
-				if (this.ua.status === UAStatus.USER_CLOSED) {
+				if (this.#ua.status === UAStatus.USER_CLOSED) {
 					this.#terminateDialog(
 						TerminationCode.UA_STOPPED,
 						undefined,

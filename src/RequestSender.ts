@@ -3,24 +3,24 @@ import {
 	DigestAuthentication,
 	type DigestChallenge,
 } from './DigestAuthentication';
+import { EnhancedEventEmitter } from './enhancedEvents';
 import { Logger } from './Logger';
 import type { IncomingResponse, OutgoingRequest } from './SIPMessage';
 import * as Transactions from './Transactions';
 import { Status as UAStatus, type UA } from './UA';
-import { noop } from './Utils';
 
 const logger = new Logger('RequestSender');
 
 /**
- * The callbacks a request sender reports to the applicant. Every one of them is
- * optional; the ones left out do nothing.
+ * What a request sender reports to the applicant.
  */
-export interface RequestSenderEventHandlers {
-	onRequestTimeout(): void;
-	onTransportError(): void;
-	onReceiveResponse(response: IncomingResponse): void;
-	onAuthenticated(request: OutgoingRequest): void;
-}
+export type RequestSenderEvents = {
+	// Private events.
+	'@requesttimeout': [];
+	'@transporterror': [];
+	'@receiveresponse': [response: IncomingResponse];
+	'@authenticated': [request: OutgoingRequest];
+};
 
 /**
  * The transaction an outgoing request is sent over. Note that
@@ -32,70 +32,53 @@ export type ClientTransaction =
 	| Transactions.InviteClientTransaction
 	| Transactions.AckClientTransaction;
 
-export class RequestSender {
+export class RequestSender extends EnhancedEventEmitter<RequestSenderEvents> {
 	/**
 	 * Not set by the constructor. Set by `send()`, which every applicant
 	 * calls right after construction.
 	 */
 	clientTransaction?: ClientTransaction;
 	#ua: UA;
-	#eventHandlers: RequestSenderEventHandlers;
 	#method: string;
 	#request: OutgoingRequest;
 	#auth?: DigestAuthentication;
 	#challenged = false;
 	#staled = false;
 
-	constructor(
-		ua: UA,
-		request: OutgoingRequest,
-		eventHandlers: Partial<RequestSenderEventHandlers>
-	) {
+	constructor(ua: UA, request: OutgoingRequest) {
+		super();
+
 		this.#ua = ua;
 		this.#method = request.method;
 		this.#request = request;
-
-		this.#eventHandlers = {
-			onRequestTimeout: eventHandlers.onRequestTimeout ?? noop,
-			onTransportError: eventHandlers.onTransportError ?? noop,
-			onReceiveResponse: eventHandlers.onReceiveResponse ?? noop,
-			onAuthenticated: eventHandlers.onAuthenticated ?? noop,
-		};
-
-		// If ua is in closing process or even closed just allow sending Bye and ACK.
-		if (
-			ua.status === UAStatus.USER_CLOSED &&
-			this.#method !== Method.BYE &&
-			this.#method !== Method.ACK
-		) {
-			this.#eventHandlers.onTransportError();
-		}
 	}
 
 	/**
 	 * Create the client transaction and send the message.
 	 */
 	send(): void {
-		const eventHandlers: Transactions.ClientTransactionEventHandlers = {
-			onRequestTimeout: () => {
-				this.#eventHandlers.onRequestTimeout();
-			},
-			onTransportError: () => {
-				this.#eventHandlers.onTransportError();
-			},
-			onReceiveResponse: response => {
-				this.#receiveResponse(response);
-			},
-		};
+		// If ua is in closing process or even closed just allow sending Bye and ACK.
+		//
+		// NOTE: Only on the first attempt, since a challenge re-enters here.
+		if (
+			!this.clientTransaction &&
+			this.#ua.status === UAStatus.USER_CLOSED &&
+			this.#method !== Method.BYE &&
+			this.#method !== Method.ACK
+		) {
+			this.emit('@transporterror');
+		}
 
 		switch (this.#method) {
 			case 'INVITE': {
-				this.clientTransaction = new Transactions.InviteClientTransaction(
+				const transaction = new Transactions.InviteClientTransaction(
 					this.#ua,
 					this.#ua.transport,
-					this.#request,
-					eventHandlers
+					this.#request
 				);
+
+				this.clientTransaction = transaction;
+				this.#ua.newTransaction(transaction);
 
 				break;
 			}
@@ -104,22 +87,36 @@ export class RequestSender {
 				this.clientTransaction = new Transactions.AckClientTransaction(
 					this.#ua,
 					this.#ua.transport,
-					this.#request,
-					eventHandlers
+					this.#request
 				);
 
 				break;
 			}
 
+			// An ACK is not a real transaction, so the UA does not hold it.
 			default: {
-				this.clientTransaction = new Transactions.NonInviteClientTransaction(
+				const transaction = new Transactions.NonInviteClientTransaction(
 					this.#ua,
 					this.#ua.transport,
-					this.#request,
-					eventHandlers
+					this.#request
 				);
+
+				this.clientTransaction = transaction;
+				this.#ua.newTransaction(transaction);
 			}
 		}
+
+		this.clientTransaction.on('@requesttimeout', () => {
+			this.emit('@requesttimeout');
+		});
+
+		this.clientTransaction.on('@transporterror', () => {
+			this.emit('@transporterror');
+		});
+
+		this.clientTransaction.on('@receiveresponse', response => {
+			this.#receiveResponse(response);
+		});
 
 		// If authorization JWT is present, use it.
 		if (this.#ua.configuration.authorization_jwt) {
@@ -162,7 +159,7 @@ export class RequestSender {
 				logger.debug(
 					`${response.status_code} with wrong or missing challenge, cannot authenticate`
 				);
-				this.#eventHandlers.onReceiveResponse(response);
+				this.emit('@receiveresponse', response);
 
 				return;
 			}
@@ -179,7 +176,7 @@ export class RequestSender {
 
 				// Verify that the challenge is really valid.
 				if (!this.#auth.authenticate(this.#request, challenge)) {
-					this.#eventHandlers.onReceiveResponse(response);
+					this.emit('@receiveresponse', response);
 
 					return;
 				}
@@ -205,13 +202,13 @@ export class RequestSender {
 					this.#auth.toString()
 				);
 
-				this.#eventHandlers.onAuthenticated(this.#request);
+				this.emit('@authenticated', this.#request);
 				this.send();
 			} else {
-				this.#eventHandlers.onReceiveResponse(response);
+				this.emit('@receiveresponse', response);
 			}
 		} else {
-			this.#eventHandlers.onReceiveResponse(response);
+			this.emit('@receiveresponse', response);
 		}
 	}
 }

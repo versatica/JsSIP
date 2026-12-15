@@ -64,7 +64,7 @@ const config = {
 	readme: 'README.md',
 	intentionallyNotExported: [
 		// Not part of the public API.
-		'DialogSendRequestOptions',
+		'DialogRequestOptions',
 		'TransportConnectingEvent',
 		'TransportConnectedEvent',
 		'TransportDisconnectedEvent',

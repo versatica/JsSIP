@@ -5,11 +5,9 @@
  */
 
 import { type Direction, Method, type Originator } from '../Constants';
-import type { DialogSendRequestOptions } from '../Dialog';
+import type { GetRequestSender } from '../Dialog/RequestSender';
 import { EnhancedEventEmitter } from '../enhancedEvents';
-import { InvalidStateError } from '../Exceptions';
 import { Logger } from '../Logger';
-import { Status } from '../RTCSession';
 import type { IncomingRequest, IncomingResponse } from '../SIPMessage';
 import * as Utils from '../Utils';
 
@@ -61,20 +59,32 @@ export type DTMFEventMap = {
 	/**
 	 * The INFO carrying the tone got a positive final response.
 	 */
-	succeeded: (event: DTMFEvent) => void;
+	succeeded: [event: DTMFEvent];
 	/**
 	 * The INFO carrying the tone got no positive final response.
 	 */
-	failed: (event: DTMFEvent) => void;
-};
-
-/**
- * Callbacks the `RTCSession` gives a tone it sends.
- *
- * @internal
- */
-export type DTMFEventHandlers = {
-	onFailed?: () => void;
+	failed: [event: DTMFEvent];
+	// Private events.
+	/**
+	 * @internal
+	 */
+	'@newdtmf': [originator: Originator, request: IncomingRequest | null];
+	/**
+	 * @internal
+	 */
+	'@getrequestsender': GetRequestSender;
+	/**
+	 * @internal
+	 */
+	'@transporterror': [];
+	/**
+	 * @internal
+	 */
+	'@requesttimeout': [];
+	/**
+	 * @internal
+	 */
+	'@dialogerror': [];
 };
 
 /**
@@ -93,33 +103,7 @@ export type SendDTMFOptions = {
 	 *   {@link MAX_DURATION_MS}.
 	 */
 	duration?: number;
-	/**
-	 * @internal
-	 */
-	eventHandlers?: DTMFEventHandlers | null;
 };
-
-/**
- * The `RTCSession` surface a tone depends on.
- *
- * TODO: Replace with `import type { RTCSession } from '../RTCSession'` once
- * `RTCSession` is ported to TypeScript.
- *
- * @internal
- */
-export interface DTMFSession {
-	readonly status: Status;
-
-	sendRequest(method: string, options?: DialogSendRequestOptions): void;
-	newDTMF(data: {
-		originator: Originator;
-		dtmf: DTMF;
-		request: IncomingRequest | null;
-	}): void;
-	onTransportError(): void;
-	onRequestTimeout(): void;
-	onDialogError(): void;
-}
 
 /**
  * Sends and receives a DTMF tone within a session, carried in an INFO
@@ -137,29 +121,11 @@ export interface DTMFSession {
  * session.on('newDTMF', ({ dtmf }) => console.log(dtmf.tone));
  * ```
  */
-export class DTMF extends EnhancedEventEmitter {
-	#session: DTMFSession;
+export class DTMF extends EnhancedEventEmitter<DTMFEventMap> {
 	#direction?: Direction;
 	#tone?: string;
 	#duration?: number;
 	#request?: IncomingRequest;
-	/**
-	 * Callbacks given by the `RTCSession` that is sending a string of tones.
-	 *
-	 * @internal
-	 */
-	eventHandlers: DTMFEventHandlers = {};
-
-	/**
-	 * @param session - The call the tone belongs to.
-	 *
-	 * @internal
-	 */
-	constructor(session: DTMFSession) {
-		super();
-
-		this.#session = session;
-	}
 
 	/**
 	 * Whether the tone was sent or received.
@@ -188,8 +154,6 @@ export class DTMF extends EnhancedEventEmitter {
 	 * @throws
 	 * - `TypeError` if `tone` is not given, is not a string or a number, or is
 	 *   not one of the accepted tones.
-	 * - {@link InvalidStateError} if the session is neither confirmed, waiting
-	 *   for the ACK, nor in early state.
 	 *
 	 * @remarks
 	 * - Called by the `RTCSession`. Applications send tones through its
@@ -204,18 +168,7 @@ export class DTMF extends EnhancedEventEmitter {
 
 		this.#direction = 'outgoing';
 
-		// Check RTCSession Status.
-		if (
-			this.#session.status !== Status.CONFIRMED &&
-			this.#session.status !== Status.WAITING_FOR_ACK &&
-			this.#session.status !== Status.PROVISIONAL_RESPONSE_RECEIVED
-		) {
-			throw new InvalidStateError(this.#session.status);
-		}
-
 		const extraHeaders = Utils.cloneArray(options.extraHeaders);
-
-		this.eventHandlers = Utils.cloneObject(options.eventHandlers);
 
 		// Check tone type.
 		if (typeof tone === 'string') {
@@ -242,43 +195,45 @@ export class DTMF extends EnhancedEventEmitter {
 
 		body += `Duration=${this.#duration}`;
 
-		this.#session.newDTMF({
-			originator: 'local',
-			dtmf: this,
-			request: this.#request ?? null,
-		});
+		this.emit('@newdtmf', 'local', this.#request ?? null);
 
-		this.#session.sendRequest(Method.INFO, {
-			extraHeaders,
-			eventHandlers: {
-				onSuccessResponse: response => {
+		this.emit(
+			'@getrequestsender',
+			Method.INFO,
+			{
+				extraHeaders,
+				body,
+			},
+			requestSender => {
+				requestSender.on('@successresponse', response => {
 					this.emit('succeeded', {
 						originator: 'remote',
 						response,
 					});
-				},
-				onErrorResponse: response => {
-					if (this.eventHandlers.onFailed) {
-						this.eventHandlers.onFailed();
-					}
+				});
 
+				requestSender.on('@errorresponse', response => {
 					this.emit('failed', {
 						originator: 'remote',
 						response,
 					});
-				},
-				onRequestTimeout: () => {
-					this.#session.onRequestTimeout();
-				},
-				onTransportError: () => {
-					this.#session.onTransportError();
-				},
-				onDialogError: () => {
-					this.#session.onDialogError();
-				},
-			},
-			body,
-		});
+				});
+
+				requestSender.on('@requesttimeout', () => {
+					this.emit('@requesttimeout');
+				});
+
+				requestSender.on('@transporterror', () => {
+					this.emit('@transporterror');
+				});
+
+				requestSender.on('@dialogerror', () => {
+					this.emit('@dialogerror');
+				});
+
+				requestSender.send();
+			}
+		);
 	}
 
 	/**
@@ -323,11 +278,7 @@ export class DTMF extends EnhancedEventEmitter {
 		if (!this.#tone) {
 			logger.debug('invalid INFO DTMF received, discarded');
 		} else {
-			this.#session.newDTMF({
-				originator: 'remote',
-				dtmf: this,
-				request,
-			});
+			this.emit('@newdtmf', 'remote', request);
 		}
 	}
 }

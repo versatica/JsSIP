@@ -118,7 +118,7 @@ class PeerSocket extends TestSocket {
 	 * Calls in with an INVITE that asks to take the established dialog over,
 	 * which is how the third party of an attended transfer arrives.
 	 */
-	replaces(): void {
+	replaces(replaced?: string): void {
 		const invite = this.requests('INVITE')[0]!;
 
 		this.receive(
@@ -131,9 +131,12 @@ class PeerSocket extends TestSocket {
 					`Contact: <${PEER_CONTACT}>`,
 					// RFC 3891: the tags name the dialog as the party being
 					// replaced sees it.
-					`Replaces: ${header(invite, 'Call-ID')};from-tag=${tag(
-						header(invite, 'From')
-					)};to-tag=${PEER_TAG}`,
+					`Replaces: ${
+						replaced ??
+						`${header(invite, 'Call-ID')};from-tag=${tag(
+							header(invite, 'From')
+						)};to-tag=${PEER_TAG}`
+					}`,
 				],
 				contentType: 'application/sdp',
 				body: sdp(2),
@@ -684,11 +687,62 @@ describe('RTCSession', () => {
 
 		expect(beforeAck).toBe(0);
 
-		// The BYE never follows, because terminating the session took the
-		// dialog down with it and the ACK no longer matches anything. See the
-		// entry in TODO.md: this expectation should become 1 once that is
-		// fixed.
+		// The BYE never follows, because stopping the UA closed it before the
+		// ACK arrived and a closed UA drops incoming requests. The ACK does
+		// bring the BYE out while the UA is still running. See the entry in
+		// TODO.md: this expectation should become 1 once that is fixed.
 		expect(socket.requests('BYE')).toHaveLength(0);
+	});
+
+	test('an INVITE that replaces a call waiting for the ACK is declined', async () => {
+		const socket = new CallerSocket();
+		const { ua, session } = await receiveCall(socket);
+
+		const letAckThrough = socket.holdAckBack();
+
+		session.answer({ mediaConstraints: { audio: true, video: false } });
+
+		await once(session, 'accepted');
+
+		// The call ends while its dialog lives on, waiting for the ACK, which
+		// is the race RFC 3891 section 3 answers 603 for.
+		session.terminate();
+
+		await delay(50);
+
+		const ok = socket.responses('INVITE').find(r => status(r) === 200)!;
+
+		socket.receive(
+			buildRequest('INVITE', LOCAL_CONTACT, {
+				from: `<${REPLACING_URI}>;tag=${REPLACING_TAG}`,
+				to: `<${LOCAL_URI}>`,
+				callId: REPLACING_CALL_ID,
+				cseq: 1,
+				extraHeaders: [
+					`Contact: <${PEER_CONTACT}>`,
+					`Replaces: ${INCOMING_CALL_ID};from-tag=${PEER_TAG};to-tag=${tag(
+						header(ok, 'To')
+					)}`,
+				],
+				contentType: 'application/sdp',
+				body: sdp(2),
+			})
+		);
+
+		await delay(50);
+
+		const statuses = socket
+			.responses()
+			.filter(response => header(response, 'Call-ID') === REPLACING_CALL_ID)
+			.map(response => status(response));
+
+		const stopped = stopUA(ua);
+
+		letAckThrough();
+
+		await stopped;
+
+		expect(statuses).toEqual([100, 603]);
 	});
 
 	test('an incoming call the application rejects', async () => {
@@ -736,7 +790,12 @@ describe('call transfer', () => {
 			throw new Error('the session refused to transfer');
 		}
 
-		for (const name of ['requestSucceeded', 'trying', 'accepted', 'failed']) {
+		for (const name of [
+			'requestSucceeded',
+			'trying',
+			'accepted',
+			'failed',
+		] as const) {
 			subscriber.on(name, () => reported.push(name));
 		}
 
@@ -812,6 +871,43 @@ describe('call transfer', () => {
 		// it tried to take over carries on.
 		expect(socket.replacesStatuses()).toEqual([100, 486]);
 		expect(socket.requests('BYE')).toHaveLength(1);
+	});
+
+	test('an INVITE that replaces a call nobody has is turned down', async () => {
+		const socket = new PeerSocket();
+		const [ua, session] = await placeCall(socket);
+
+		ua.on('newRTCSession', () => {});
+
+		socket.replaces('no-such-call;from-tag=nobody;to-tag=nobody');
+
+		await delay(50);
+
+		expect(socket.replacesStatuses()).toEqual([100, 481]);
+
+		await hangUp(ua, session);
+	});
+
+	test('an INVITE that replaces a call that has ended is turned down', async () => {
+		const socket = new PeerSocket();
+		const [ua, session] = await placeCall(socket);
+
+		ua.on('newRTCSession', () => {});
+
+		// 'ended' is emitted from within terminate(), so listen before calling it.
+		const ended = once(session, 'ended');
+
+		session.terminate();
+
+		await ended;
+
+		socket.replaces();
+
+		await delay(50);
+
+		expect(socket.replacesStatuses()).toEqual([100, 481]);
+
+		await stopUA(ua);
 	});
 
 	test('accepting a transfer calls the target and reports its progress', async () => {

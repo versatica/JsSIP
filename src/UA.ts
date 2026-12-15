@@ -313,10 +313,9 @@ export type LoadedConfiguration = Omit<
 	registrar_server: URI;
 	instance_id: string;
 	/**
-	 * Random token identifying this UA instance, used to tell its own Via
-	 * header fields apart from anyone else's.
+	 * Random token every Call-ID the UA generates begins with.
 	 */
-	jssip_id: string;
+	call_id_prefix: string;
 	/**
 	 * {@link Configuration.uri} without its scheme and user part, so the
 	 * host, port and URI parameters.
@@ -331,7 +330,7 @@ export type LoadedConfiguration = Omit<
 // deriving a value of its own, which is what forces the two types and the
 // cast between them. See the TODO at the top of `Configuration.ts`.
 type WorkingConfiguration = Configuration & {
-	jssip_id?: string;
+	call_id_prefix?: string;
 	hostport_params?: string;
 };
 
@@ -652,12 +651,8 @@ export type UAEventMap = {
  * ```
  */
 export class UA extends EnhancedEventEmitter<UAEventMap> {
-	/**
-	 * The transaction tables, indexed by transaction id.
-	 *
-	 * @internal
-	 */
-	readonly transactions: Transactions.TransactionRegistry = {
+	// The transaction tables, indexed by transaction id.
+	readonly #transactions: Transactions.TransactionRegistry = {
 		nist: new Map(),
 		nict: new Map(),
 		ist: new Map(),
@@ -714,6 +709,22 @@ export class UA extends EnhancedEventEmitter<UAEventMap> {
 
 		// Initialize registrator.
 		this.#registrator = new Registrator(this);
+
+		this.#registrator.on('@registered', data => {
+			this.emit('registered', data);
+		});
+
+		this.#registrator.on('@registrationrefreshed', data => {
+			this.emit('registrationRefreshed', data);
+		});
+
+		this.#registrator.on('@unregistered', data => {
+			this.emit('unregistered', data);
+		});
+
+		this.#registrator.on('@registrationfailed', data => {
+			this.emit('registrationFailed', data);
+		});
 	}
 
 	/**
@@ -1146,23 +1157,28 @@ export class UA extends EnhancedEventEmitter<UAEventMap> {
 	newTransaction(transaction: Transactions.Transaction): void {
 		// Each transaction goes in the table its own `type` names, a pairing
 		// the union cannot express.
-		const table = this.transactions[transaction.type] as Map<
+		const table = this.#transactions[transaction.type] as Map<
 			string,
 			Transactions.Transaction
 		>;
 
 		table.set(transaction.id, transaction);
 
+		// Typed down to what the table needs, since the four transaction
+		// classes report `@closed` through event maps of their own.
+		const registrable: Transactions.RegistrableTransaction = transaction;
+
+		registrable.on('@closed', () => {
+			this.#destroyTransaction(transaction);
+		});
+
 		this.emit('newTransaction', {
 			transaction,
 		});
 	}
 
-	/**
-	 * @internal
-	 */
-	destroyTransaction(transaction: Transactions.Transaction): void {
-		const table = this.transactions[transaction.type] as Map<
+	#destroyTransaction(transaction: Transactions.Transaction): void {
+		const table = this.#transactions[transaction.type] as Map<
 			string,
 			Transactions.Transaction
 		>;
@@ -1181,13 +1197,10 @@ export class UA extends EnhancedEventEmitter<UAEventMap> {
 	 */
 	newDialog(dialog: Dialog): void {
 		this.#dialogs.set(dialog.id.toString(), dialog);
-	}
 
-	/**
-	 * @internal
-	 */
-	destroyDialog(dialog: Dialog): void {
-		this.#dialogs.delete(dialog.id.toString());
+		dialog.once('@closed', () => {
+			this.#dialogs.delete(dialog.id.toString());
+		});
 	}
 
 	/**
@@ -1202,6 +1215,11 @@ export class UA extends EnhancedEventEmitter<UAEventMap> {
 		}
 	): void {
 		this.applicants.add(message);
+
+		message.once('@closed', () => {
+			this.applicants.delete(message);
+		});
+
 		this.emit('newMessage', data as IncomingMessageEvent);
 	}
 
@@ -1217,21 +1235,12 @@ export class UA extends EnhancedEventEmitter<UAEventMap> {
 		}
 	): void {
 		this.applicants.add(message);
+
+		message.once('@closed', () => {
+			this.applicants.delete(message);
+		});
+
 		this.emit('newOptions', data as IncomingOptionsEvent);
-	}
-
-	/**
-	 * @internal
-	 */
-	destroyMessage(message: Message): void {
-		this.applicants.delete(message);
-	}
-
-	/**
-	 * @internal
-	 */
-	destroyOptions(options: Options): void {
-		this.applicants.delete(options);
 	}
 
 	/**
@@ -1239,13 +1248,10 @@ export class UA extends EnhancedEventEmitter<UAEventMap> {
 	 */
 	newSubscriber(subscriber: Subscriber): void {
 		this.#subscribers.add(subscriber);
-	}
 
-	/**
-	 * @internal
-	 */
-	destroySubscriber(subscriber: Subscriber): void {
-		this.#subscribers.delete(subscriber);
+		subscriber.once('@closed', () => {
+			this.#subscribers.delete(subscriber);
+		});
 	}
 
 	/**
@@ -1253,44 +1259,14 @@ export class UA extends EnhancedEventEmitter<UAEventMap> {
 	 */
 	newRTCSession(session: RTCSession, data: RTCSessionEvent): void {
 		this.#sessions.set(session.id!, session);
+
+		session.once('@closed', () => {
+			this.#sessions.delete(session.id!);
+
+			this.#mayClose();
+		});
+
 		this.emit('newRTCSession', data);
-	}
-
-	/**
-	 * @internal
-	 */
-	destroyRTCSession(session: RTCSession): void {
-		this.#sessions.delete(session.id!);
-
-		this.#mayClose();
-	}
-
-	/**
-	 * @internal
-	 */
-	registered(data: RegisteredEvent): void {
-		this.emit('registered', data);
-	}
-
-	/**
-	 * @internal
-	 */
-	registrationRefreshed(data: RegisteredEvent): void {
-		this.emit('registrationRefreshed', data);
-	}
-
-	/**
-	 * @internal
-	 */
-	unregistered(data: UnregisteredEvent): void {
-		this.emit('unregistered', data);
-	}
-
-	/**
-	 * @internal
-	 */
-	registrationFailed(data: UnregisteredEvent): void {
-		this.emit('registrationFailed', data);
 	}
 
 	// =========================
@@ -1324,25 +1300,25 @@ export class UA extends EnhancedEventEmitter<UAEventMap> {
 		}
 
 		// Check transaction.
-		if (Transactions.checkTransaction(this, request)) {
+		if (Transactions.checkTransaction(this.#transactions, request)) {
 			return;
 		}
 
-		// Create the server transaction.
-		// The constructor puts the new transaction on the request and in the
-		// transaction table of the UA, so there is nothing left to do with the
-		// value it returns.
-		/* eslint-disable no-new */
+		// Create the server transaction, which the constructor puts on the
+		// request.
 		if (method === Method.INVITE) {
-			new Transactions.InviteServerTransaction(this, this.#transport, request);
+			this.newTransaction(
+				new Transactions.InviteServerTransaction(this, this.#transport, request)
+			);
 		} else if (method !== Method.ACK && method !== Method.CANCEL) {
-			new Transactions.NonInviteServerTransaction(
-				this,
-				this.#transport,
-				request
+			this.newTransaction(
+				new Transactions.NonInviteServerTransaction(
+					this,
+					this.#transport,
+					request
+				)
 			);
 		}
-		/* eslint-enable no-new */
 
 		// RFC3261 12.2.2
 		// Requests that do not change in any way the state of a dialog may be
@@ -1391,7 +1367,6 @@ export class UA extends EnhancedEventEmitter<UAEventMap> {
 			switch (method) {
 				case Method.INVITE: {
 					if (window.RTCPeerConnection) {
-						// TODO
 						if (request.hasHeader('replaces')) {
 							const replaces = request.replaces!;
 
@@ -1401,17 +1376,10 @@ export class UA extends EnhancedEventEmitter<UAEventMap> {
 								replaces.to_tag
 							);
 
-							// Only a call can be replaced. A Replaces naming the
-							// dialog of a subscription is answered as the one it
-							// asks for not existing.
-							if (dialog?.owner instanceof RTCSession) {
-								session = dialog.owner;
-
-								if (!session.isEnded()) {
-									session.receiveRequest(request);
-								} else {
-									request.reply(603);
-								}
+							// The dialog the INVITE asks to replace is gone, or never
+							// was. RFC 3891 section 3.
+							if (dialog) {
+								dialog.receiveReplaces(request);
 							} else {
 								request.reply(481);
 							}
@@ -1540,7 +1508,7 @@ export class UA extends EnhancedEventEmitter<UAEventMap> {
 			return false;
 		}
 
-		for (const table of Object.values(this.transactions)) {
+		for (const table of Object.values(this.#transactions)) {
 			for (const transaction of table.values()) {
 				if (Transactions.isPending(transaction)) {
 					return false;
@@ -1626,20 +1594,10 @@ export class UA extends EnhancedEventEmitter<UAEventMap> {
 			return undefined;
 		}
 
-		const sessionA = from_tag
-			? this.#sessions.get(`${call_id}${from_tag}`)
-			: undefined;
-		const sessionB = to_tag
-			? this.#sessions.get(`${call_id}${to_tag}`)
-			: undefined;
+		const session = (tag: string | null | undefined): RTCSession | undefined =>
+			tag ? this.#sessions.get(`${call_id}${tag}`) : undefined;
 
-		if (sessionA) {
-			return sessionA;
-		} else if (sessionB) {
-			return sessionB;
-		} else {
-			return undefined;
-		}
+		return session(from_tag) ?? session(to_tag);
 	}
 
 	/**
@@ -1690,24 +1648,10 @@ export class UA extends EnhancedEventEmitter<UAEventMap> {
 
 		// The two orderings are the dialog seen from either side, since a
 		// request carries the tags the way its sender sees them.
-		const key = (local: string, remote: string): string =>
-			new DialogId(call_id, local, remote).toString();
+		const dialog = (local: string, remote: string): Dialog | undefined =>
+			this.#dialogs.get(new DialogId(call_id, local, remote).toString());
 
-		let id = key(from_tag, to_tag);
-		let dialog = this.#dialogs.get(id);
-
-		if (dialog) {
-			return dialog;
-		} else {
-			id = key(to_tag, from_tag);
-			dialog = this.#dialogs.get(id);
-
-			if (dialog) {
-				return dialog;
-			} else {
-				return undefined;
-			}
-		}
+		return dialog(from_tag, to_tag) ?? dialog(to_tag, from_tag);
 	}
 
 	#loadConfig(configuration: UAConfiguration): void {
@@ -1728,7 +1672,7 @@ export class UA extends EnhancedEventEmitter<UAEventMap> {
 		}
 
 		// Jssip_id instance parameter. Static random tag of length 5.
-		this.#configuration.jssip_id = Utils.createRandomToken(5);
+		this.#configuration.call_id_prefix = Utils.createRandomToken(5);
 
 		// String containing this.#configuration.uri without scheme and user.
 		const hostport_params = this.#configuration.uri!.clone();
@@ -1746,13 +1690,21 @@ export class UA extends EnhancedEventEmitter<UAEventMap> {
 				min_interval: this.#configuration.connection_recovery_min_interval,
 			});
 
-			// Transport event callbacks.
-			this.#transport.onconnecting = event =>
+			this.#transport.on('@connecting', event => {
 				this.#onTransportConnecting(event);
-			this.#transport.onconnect = event => this.#onTransportConnect(event);
-			this.#transport.ondisconnect = event =>
+			});
+
+			this.#transport.on('@connect', event => {
+				this.#onTransportConnect(event);
+			});
+
+			this.#transport.on('@disconnect', event => {
 				this.#onTransportDisconnect(event);
-			this.#transport.ondata = event => this.#onTransportData(event);
+			});
+
+			this.#transport.on('@data', event => {
+				this.#onTransportData(event);
+			});
 		} catch (error) {
 			logger.warn(error);
 
@@ -1913,7 +1865,7 @@ export class UA extends EnhancedEventEmitter<UAEventMap> {
 		// Run onTransportError() on every transaction using the transport.
 		for (const type of ['nict', 'ict', 'nist', 'ist'] as const) {
 			const table: ReadonlyMap<string, Transactions.Transaction> =
-				this.transactions[type];
+				this.#transactions[type];
 
 			for (const transaction of table.values()) {
 				transaction.onTransportError();
@@ -1947,7 +1899,12 @@ export class UA extends EnhancedEventEmitter<UAEventMap> {
 		}
 
 		// Do some sanity check.
-		if (!sanityCheck(message, this, transport)) {
+		if (
+			!sanityCheck(message, transport, {
+				callIdPrefix: this.#configuration.call_id_prefix!,
+				transactions: this.#transactions,
+			})
+		) {
 			return;
 		}
 
@@ -1961,7 +1918,7 @@ export class UA extends EnhancedEventEmitter<UAEventMap> {
 
 			switch (message.method) {
 				case Method.INVITE: {
-					const transaction = this.transactions.ict.get(message.via_branch!);
+					const transaction = this.#transactions.ict.get(message.via_branch!);
 
 					if (transaction) {
 						transaction.receiveResponse(message);
@@ -1976,7 +1933,7 @@ export class UA extends EnhancedEventEmitter<UAEventMap> {
 				}
 
 				default: {
-					const transaction = this.transactions.nict.get(message.via_branch!);
+					const transaction = this.#transactions.nict.get(message.via_branch!);
 
 					if (transaction) {
 						transaction.receiveResponse(message);

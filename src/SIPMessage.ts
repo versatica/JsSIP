@@ -306,7 +306,7 @@ export class OutgoingRequest {
 
 		// Call-ID.
 		const call_id =
-			params.call_id || ua.configuration.jssip_id + createRandomToken(15);
+			params.call_id || ua.configuration.call_id_prefix + createRandomToken(15);
 
 		this.call_id = call_id;
 		this.setHeader('call-id', call_id);

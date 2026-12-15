@@ -5,10 +5,8 @@
  */
 
 import { type Direction, Method, type Originator } from '../Constants';
-import type { DialogSendRequestOptions } from '../Dialog';
+import type { GetRequestSender } from '../Dialog/RequestSender';
 import { EnhancedEventEmitter } from '../enhancedEvents';
-import { InvalidStateError } from '../Exceptions';
-import { Status } from '../RTCSession';
 import type { IncomingRequest, IncomingResponse } from '../SIPMessage';
 import * as Utils from '../Utils';
 
@@ -33,11 +31,32 @@ export type InfoEventMap = {
 	/**
 	 * The INFO got a positive final response.
 	 */
-	succeeded: (event: InfoEvent) => void;
+	succeeded: [event: InfoEvent];
 	/**
 	 * The INFO got no positive final response.
 	 */
-	failed: (event: InfoEvent) => void;
+	failed: [event: InfoEvent];
+	// Private events.
+	/**
+	 * @internal
+	 */
+	'@newinfo': [originator: Originator, request: IncomingRequest | undefined];
+	/**
+	 * @internal
+	 */
+	'@getrequestsender': GetRequestSender;
+	/**
+	 * @internal
+	 */
+	'@transporterror': [];
+	/**
+	 * @internal
+	 */
+	'@requesttimeout': [];
+	/**
+	 * @internal
+	 */
+	'@dialogerror': [];
 };
 
 /**
@@ -49,28 +68,6 @@ export type SendInfoOptions = {
 	 */
 	extraHeaders?: string[] | null;
 };
-
-/**
- * The `RTCSession` surface an info depends on.
- *
- * TODO: Replace with `import type { RTCSession } from '../RTCSession'` once
- * `RTCSession` is ported to TypeScript.
- *
- * @internal
- */
-export interface InfoSession {
-	readonly status: Status;
-
-	sendRequest(method: string, options?: DialogSendRequestOptions): void;
-	newInfo(data: {
-		originator: Originator;
-		info: Info;
-		request: IncomingRequest | undefined;
-	}): void;
-	onTransportError(): void;
-	onRequestTimeout(): void;
-	onDialogError(): void;
-}
 
 /**
  * Sends and receives SIP INFO requests within a session, so application data
@@ -87,8 +84,7 @@ export interface InfoSession {
  * });
  * ```
  */
-export class Info extends EnhancedEventEmitter {
-	#session: InfoSession;
+export class Info extends EnhancedEventEmitter<InfoEventMap> {
 	#direction?: Direction;
 	#contentType?: string;
 	#body?: string;
@@ -96,17 +92,6 @@ export class Info extends EnhancedEventEmitter {
 	 * The received INFO request, only set on an incoming one.
 	 */
 	request?: IncomingRequest;
-
-	/**
-	 * @param session - The call the INFO belongs to.
-	 *
-	 * @internal
-	 */
-	constructor(session: InfoSession) {
-		super();
-
-		this.#session = session;
-	}
 
 	/**
 	 * Whether the INFO was sent or received.
@@ -134,8 +119,6 @@ export class Info extends EnhancedEventEmitter {
 	 *
 	 * @throws
 	 * - `TypeError` if `contentType` is not given.
-	 * - {@link InvalidStateError} if the session is neither confirmed nor
-	 *   waiting for the ACK.
 	 *
 	 * @remarks
 	 * - Called by the `RTCSession`. Applications send one through its
@@ -154,14 +137,6 @@ export class Info extends EnhancedEventEmitter {
 			throw new TypeError('Not enough arguments');
 		}
 
-		// Check RTCSession Status.
-		if (
-			this.#session.status !== Status.CONFIRMED &&
-			this.#session.status !== Status.WAITING_FOR_ACK
-		) {
-			throw new InvalidStateError(this.#session.status);
-		}
-
 		this.#contentType = contentType;
 		this.#body = body;
 
@@ -169,39 +144,45 @@ export class Info extends EnhancedEventEmitter {
 
 		extraHeaders.push(`Content-Type: ${contentType}`);
 
-		this.#session.newInfo({
-			originator: 'local',
-			info: this,
-			request: this.request,
-		});
+		this.emit('@newinfo', 'local', this.request);
 
-		this.#session.sendRequest(Method.INFO, {
-			extraHeaders,
-			eventHandlers: {
-				onSuccessResponse: response => {
+		this.emit(
+			'@getrequestsender',
+			Method.INFO,
+			{
+				extraHeaders,
+				body,
+			},
+			requestSender => {
+				requestSender.on('@successresponse', response => {
 					this.emit('succeeded', {
 						originator: 'remote',
 						response,
 					});
-				},
-				onErrorResponse: response => {
+				});
+
+				requestSender.on('@errorresponse', response => {
 					this.emit('failed', {
 						originator: 'remote',
 						response,
 					});
-				},
-				onTransportError: () => {
-					this.#session.onTransportError();
-				},
-				onRequestTimeout: () => {
-					this.#session.onRequestTimeout();
-				},
-				onDialogError: () => {
-					this.#session.onDialogError();
-				},
-			},
-			body,
-		});
+				});
+
+				requestSender.on('@transporterror', () => {
+					this.emit('@transporterror');
+				});
+
+				requestSender.on('@requesttimeout', () => {
+					this.emit('@requesttimeout');
+				});
+
+				requestSender.on('@dialogerror', () => {
+					this.emit('@dialogerror');
+				});
+
+				requestSender.send();
+			}
+		);
 	}
 
 	/**
@@ -220,10 +201,6 @@ export class Info extends EnhancedEventEmitter {
 			: undefined;
 		this.#body = request.body;
 
-		this.#session.newInfo({
-			originator: 'remote',
-			info: this,
-			request,
-		});
+		this.emit('@newinfo', 'remote', request);
 	}
 }

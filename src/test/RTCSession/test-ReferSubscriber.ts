@@ -1,9 +1,12 @@
 import { causes } from '../../Constants';
-import type { DialogRequestSenderEventHandlers } from '../../Dialog/RequestSender';
+import type {
+	DialogRequestSender,
+	DialogRequestSenderEvents,
+} from '../../Dialog/RequestSender';
+import { EnhancedEventEmitter } from '../../enhancedEvents';
 import {
 	type ReferNotifyEvent,
 	ReferSubscriber,
-	type ReferSubscriberSession,
 	type ReplacedSession,
 } from '../../RTCSession/ReferSubscriber';
 import type {
@@ -46,6 +49,16 @@ function createReplacedSession(
 	};
 }
 
+/**
+ * Stands in for the sender of the REFER, so that the test can report what
+ * becomes of the request.
+ */
+class FakeRequestSender extends EnhancedEventEmitter<DialogRequestSenderEvents> {
+	readonly request = { cseq: 1 } as OutgoingRequest;
+
+	send(): void {}
+}
+
 // Sends a REFER and returns the header fields it added to the request.
 function sendRefer(options: {
 	replaces?: ReplacedSession;
@@ -53,17 +66,15 @@ function sendRefer(options: {
 }): string[] {
 	let extraHeaders: string[] = [];
 
-	const session: ReferSubscriberSession = {
-		contact: CONTACT,
-		ua: { configuration: { uri: LOCAL_AOR } },
-		sendRequest(_method, sent = {}) {
-			extraHeaders = sent.extraHeaders ?? [];
+	const subscriber = new ReferSubscriber(LOCAL_AOR, CONTACT);
 
-			return { cseq: 1 } as OutgoingRequest;
-		},
-	};
+	subscriber.on('@getrequestsender', (_method, sent, callback) => {
+		extraHeaders = sent.extraHeaders ?? [];
 
-	new ReferSubscriber(session).sendRefer(TARGET, options);
+		callback(new FakeRequestSender() as unknown as DialogRequestSender);
+	});
+
+	subscriber.sendRefer(TARGET, options);
 
 	return extraHeaders;
 }
@@ -74,21 +85,15 @@ function sendRefer(options: {
  * subscriber reported.
  */
 function referOutcome(
-	respond: (handlers: Partial<DialogRequestSenderEventHandlers>) => void
+	respond: (sender: FakeRequestSender) => void
 ): [string, unknown][] {
-	let handlers: Partial<DialogRequestSenderEventHandlers> = {};
+	const sender = new FakeRequestSender();
+	const subscriber = new ReferSubscriber(LOCAL_AOR, CONTACT);
 
-	const session: ReferSubscriberSession = {
-		contact: CONTACT,
-		ua: { configuration: { uri: LOCAL_AOR } },
-		sendRequest(_method, sent = {}) {
-			handlers = sent.eventHandlers ?? {};
+	subscriber.on('@getrequestsender', (_method, _options, callback) => {
+		callback(sender as unknown as DialogRequestSender);
+	});
 
-			return { cseq: 1 } as OutgoingRequest;
-		},
-	};
-
-	const subscriber = new ReferSubscriber(session);
 	const reported: [string, unknown][] = [];
 
 	subscriber.sendRefer(TARGET, {
@@ -101,7 +106,7 @@ function referOutcome(
 		},
 	});
 
-	respond(handlers);
+	respond(sender);
 
 	return reported;
 }
@@ -170,16 +175,16 @@ describe('ReferSubscriber.sendRefer()', () => {
 describe('the outcome of the REFER', () => {
 	test('a final positive response reports "requestSucceeded"', () => {
 		expect(
-			referOutcome(handlers => handlers.onSuccessResponse!(RESPONSE))
+			referOutcome(sender => sender.emit('@successresponse', RESPONSE))
 		).toEqual([['requestSucceeded', { response: RESPONSE }]]);
 	});
 
 	test('each way the REFER can fail has its own cause', () => {
-		const reported = referOutcome(handlers => {
-			handlers.onErrorResponse!(RESPONSE);
-			handlers.onTransportError!();
-			handlers.onRequestTimeout!();
-			handlers.onDialogError!(RESPONSE);
+		const reported = referOutcome(sender => {
+			sender.emit('@errorresponse', RESPONSE);
+			sender.emit('@transporterror');
+			sender.emit('@requesttimeout');
+			sender.emit('@dialogerror', RESPONSE);
 		});
 
 		expect(reported).toEqual([
@@ -193,8 +198,8 @@ describe('the outcome of the REFER', () => {
 	});
 
 	test('a challenged REFER renews the id the session indexes it by', () => {
-		const reported = referOutcome(handlers =>
-			handlers.onAuthenticated!({ cseq: 2 } as OutgoingRequest)
+		const reported = referOutcome(sender =>
+			sender.emit('@authenticated', { cseq: 2 } as OutgoingRequest)
 		);
 
 		expect(reported).toEqual([['authenticated', 2]]);
@@ -211,11 +216,11 @@ function notify(body: string): IncomingRequest {
  * reported, as `[name, status code]` pairs.
  */
 function receiveNotify(...bodies: string[]): [string, number][] {
-	const subscriber = new ReferSubscriber({} as ReferSubscriberSession);
+	const subscriber = new ReferSubscriber(LOCAL_AOR, CONTACT);
 
 	const reported: [string, number][] = [];
 
-	for (const name of ['trying', 'progress', 'accepted', 'failed']) {
+	for (const name of ['trying', 'progress', 'accepted', 'failed'] as const) {
 		subscriber.on(name, ({ status_line }: ReferNotifyEvent) =>
 			reported.push([name, status_line.status_code])
 		);
