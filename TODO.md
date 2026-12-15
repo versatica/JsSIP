@@ -15,44 +15,31 @@ hour `setTimeout` outlives the UA and keeps the process alive.
 Found because it hung the new `src/test/test-Dialog.ts`, which now works around
 it by calling `notifier.terminate()` before stopping the UA.
 
-### Hanging up before the ACK never sends the BYE
+### `stop()` closes before a deferred BYE can be sent
 
 RFC 3261 Section 15 forbids a callee from sending a BYE on a confirmed
 dialog until the ACK to its 2xx has arrived, so `RTCSession.terminate()`
-defers it. Neither of the two routes it sets up can fire:
+defers it: it reassigns `receiveRequest` to send the BYE when the ACK
+arrives, hooks the server transaction to send it on timeout instead, and
+restores the dialog that `#ended()` has just terminated into both itself
+and the UA table.
 
-```ts
-// Save the dialog for later restoration.
-const dialog = this.#dialog;
+That much works. An ACK arriving while the UA is running reaches the
+reassigned `receiveRequest` through the restored dialog, and the BYE goes
+out.
 
-this.receiveRequest = ({ method }) => {
-  /* send the BYE on the ACK */
-};
-this.#incoming.server_transaction.on('stateChanged', () => {
-  /* or on timeout */
-});
+What defeats it is `stop()` in between, which is what an application does
+right after hanging up. `#ended()` has already taken the session out of the
+UA, so `UA.#isIdle()` sees nothing outstanding and the UA closes at once;
+`UA.receiveRequest()` then drops the ACK, since it ignores incoming
+requests once the status is `USER_CLOSED`. The timeout route is lost the
+same way, with the transport gone before Timer H.
 
-this.#ended('local', null, cause);
-```
-
-`#ended()` calls `#close()`, which terminates that dialog and sets
-`#dialog` to `null`. `Dialog.terminate()` takes it out of the UA table too,
-so the ACK no longer matches a dialog and is absorbed by
-`UA.receiveRequest()`; the reassigned `receiveRequest` is never reached.
-The transaction timeout route fails the same way one step later, since
-`sendRequest()` finds no dialog and only logs `no valid early dialog
-found`.
-
-The comment names an intent that nothing carries out: the dialog is saved
-but never restored. Either hold the dialog open until the ACK, or send the
-BYE without one.
-
-Whichever way it is fixed, the session has to stay registered with the UA
-until the BYE is sent, or `stop()` will close the transport out from under
-it. `UA.#isIdle()` already treats a live session as something to wait for,
-and deliberately does not wait on the INVITE server transaction: that one
-holds 'accepted' for Timer L whether or not the ACK ever arrives, so it
-says nothing about whether anything is outstanding.
+The session has to stay registered with the UA until the BYE is sent.
+`UA.#isIdle()` already treats a live session as something to wait for, and
+deliberately does not wait on the INVITE server transaction: that one holds
+'accepted' for Timer L whether or not the ACK ever arrives, so it says
+nothing about whether anything is outstanding.
 
 `src/test/test-RTCSession.ts` pins the current behaviour, with the
 expectation to flip once this is fixed.
@@ -128,19 +115,6 @@ notifier the application is told to configure before calling `start()`. They
 should throw `InvalidStateError` like the other methods do, which is what the
 non-null assertions in `Notifier.ts` currently stand in for.
 
-### `Info.send()` refuses a state that `RTCSession.sendInfo()` admits
-
-`RTCSession.sendInfo()` lets the call through in `Status.CONFIRMED`,
-`Status.WAITING_FOR_ACK` or `Status.PROVISIONAL_RESPONSE_RECEIVED`, then hands
-over to `Info.send()`, which checks the first two only. Sending an INFO on an early
-dialog therefore throws `InvalidStateError` out of a call the session had just
-accepted.
-
-`DTMF` has the same pair of checks and lists all three states, so the INFO
-carrying a tone does go out in the early dialog while the one carrying
-application data does not. Whichever way it is settled, the two checks should
-agree.
-
 ### `'failed'` is unobservable on an early dialog creation error
 
 `RTCSession.init_incoming()` calls `_createDialog()` around line 420, but the
@@ -202,6 +176,25 @@ reachable as `JsSIP.C.causes`, and as `RTCSession.causes` and
 `session.causes`, whose getter is typed with it on purpose so that the
 declarations match the documentation. An application comparing a reported
 cause against any of those would break, hence the wait.
+
+### Two namings for the type of a class's events
+
+The event maps the applications see are named `<Thing>EventMap`:
+
+- `UAEventMap`, `RTCSessionEventMap`, `MessageEventMap`, `OptionsEventMap`,
+  `SubscriberEventMap`, `NotifierEventMap`, `DTMFEventMap`, `InfoEventMap`
+  and `ReferSubscriberEventMap`.
+
+The ones that came with the move to events are named the way
+mediasoup-client and rtp.js name theirs, `<Thing>Events`:
+
+- `ClientTransactionEvents`, `ServerTransactionEvents`,
+  `RequestSenderEvents` and `DialogRequestSenderEvents`.
+
+`<Thing>Events` is the one to keep, since it is what the two sibling
+projects use and `Map` says nothing a reader needs. The first group was left
+alone because every one of its names is exported and documented, so renaming
+them is a breaking change. Do it whenever one is acceptable.
 
 ### `failed` on `Info` and `DTMF` carries neither a cause nor `'system'`
 
@@ -301,48 +294,91 @@ left is reachable, and falls into four groups:
 
 ### Stop passing parent classes down to their children
 
-Almost every class is handed the object that owns it: `UA` goes into
-`Transactions`, `RequestSender`, `SIPMessage` and `sanityCheck`, and `Dialog`
-is handed both the `UA` and its owner (`RTCSession`, `Subscriber` or
-`Notifier`), which `Dialog/RequestSender` then reads back out of it.
+No child calls into its owner any more. `Transactions`, `RequestSender`,
+`Dialog/RequestSender`, `Dialog`, `DTMF`, `Info`, `Registrator`,
+`Transport`, `RTCSession`, `Message`, `Options` and `Subscriber` all report
+what happens through private `@` events, and whoever built them subscribes.
+`Dialog` no longer knows its owner at all, and `ua` is private on
+`RTCSession`, `Subscriber` and `Notifier`.
 
-That coupling is what forced the structural shims the TypeScript port had to
-invent. Most are gone now that every module is TypeScript and can name the
-real type, but two are left in `SIPMessage`, where a message holds the
-transaction carrying it:
+What is left is the other half: the UA is still handed down as a bundle of
+unrelated capabilities, and the children need it for three different kinds
+of thing.
+
+**Configuration reads**, which is most of it:
+
+- `SIPMessage` reads `extra_headers`, `use_preloaded_route`, `uri`,
+  `display_name`, `jssip_id`, `session_timers` and `user_agent`, plus
+  `ua.contact`. It is the heaviest reader by far.
+- `RequestSender` reads `authorization_jwt` and the credentials.
+- `Transactions` reads `via_host`, in the constructor only.
+- `sanityCheck` reads `jssip_id`.
+
+**Registries**, which only `Dialog` still reaches for directly
+(`ua.newDialog()`), plus `UA.transactions` in the entry below.
+
+**Collaborators**: `transport`, and the UA the two client transactions hand
+to `new OutgoingRequest()` for the ACK and the CANCEL.
+
+Events cannot fix any of those, since a child emitting cannot be told what
+`via_host` is. They need the UA split into the things it bundles, and the
+configuration half of that is the entry below on configuration rework.
+
+The structural shims in `RTCSession/` are gone: `DTMF`, `Info`,
+`ReferSubscriber` and `ReferNotifier` ask for the sender of a request through
+`'@getrequestsender'` and are handed the few values they read, so none of
+them holds a session at all. The ones in `SIPMessage`:
 
 - `SIPMessage.ClientTransactionLike`
 - `SIPMessage.ServerTransactionLike`
 
-Naming the real types there would close the circle, since `Transactions`
-imports `SIPMessage` for the messages it carries.
-
-Replacing a shim with a real import is only half the point, though: the
-child still holds its parent in order to call back into it. The fix is to
-invert that, so a child emits an event and lets the parent react.
-
-Use the `EnhancedEventEmitter` of mediasoup-client for it, so the events are
-typed and the children stop depending on their parents at all. The two shims
-above then go away rather than being replaced by real imports, the
-`@internal` members in the entry below lose their reason to be public, and
-the `intentionallyNotExported` list in `typedoc.config.mjs` empties out.
+exist because `Transactions` imports `SIPMessage`, so naming the real types
+would close a runtime require cycle, not because of any parent coupling.
+`ReferSubscriber.ReplacedSession` is the one left, and it describes the
+session a transfer replaces rather than the owner of anything.
 
 ### Members that exist only to be reached across modules
 
-The structural shims are gone: every module that is handed the UA now says
-`import type { UA } from './UA'`, and `Dialog.DialogOwner` is the
-`RTCSession | Subscriber | Notifier` union it always described.
+Two members of `UA` cannot be private because something outside reaches for
+them. Both are marked `@internal`:
 
-What the coupling still costs is three members that cannot be private
-because something outside reaches for them. All are marked `@internal`:
+- `UA.transactions`, which `sanityCheck()` reads at four places to match an
+  incoming message against the server transactions, and which
+  `Transactions.checkTransaction()` destructures.
+- `UA.applicants`, which only `src/test/test-Options.ts` reads, to watch the
+  UA let go of a `Message` or an `Options`.
 
-- `ua` on `RTCSession`, `Subscriber` and `Notifier`, which `Dialog` reads
-  out of its owner.
-- `UA.transactions`, which `Transactions.checkTransaction()` destructures
-  and `sanityCheck()` reads.
-- `UA.applicants`, which only `src/test/test-Options.ts` reads.
+The first wants the transaction tables to be an object of their own, which
+the UA owns and hands to `sanityCheck()`. The second is only a test reaching
+in, and the comment there says so.
 
-The event based rework above is what removes the need for them.
+### Callback bags instead of events
+
+The internal ones are gone: `Transactions`, `RequestSender`,
+`Dialog/RequestSender`, `DTMF` and `Info` emit instead of calling back, and
+`Dialog.sendRequest()` no longer takes handlers at all.
+
+What is left is the bags an application fills in, which are API:
+
+- `UA.CallOptions.eventHandlers`, for the `RTCSession` of an outgoing call.
+- `SendMessageOptions.eventHandlers` and the `Options` one.
+- `RTCSession.ReferOptions.eventHandlers`, handed to
+  `ReferSubscriber.sendRefer()`.
+
+Each is the same handful of listeners the class already emits, so replacing
+them means letting the application register on the object itself. The catch
+is timing rather than naming: `ua.sendMessage()` builds the `Message` and
+sends it before returning, so a listener registered on the result would miss
+everything the send reported. That is what the bags are for.
+
+The way out is the one `Dialog.createRequestSender()` now takes: hand the
+object over unsent and let the caller send it. `ua.call()` is already free of
+this, since it defers the work by a tick on purpose so that the application
+can register on the session it gets back.
+
+`RTCSession.ReofferOptions.eventHandlers` is not one of these. Both sides of
+it are `RTCSession` itself, so there is no child to emit: it is a
+continuation between private methods, and it stays.
 
 ### Configuration and configuration loading need rework
 
@@ -396,6 +432,23 @@ it, and `password`, `display_name` and `extra_headers` can be written but not
 read back. There should be one list, with `get()`, `set()` and the sealing
 all derived from it.
 
+**The credentials a challenge teaches are written back through `set()`.**
+`RequestSender` answers a 401 or a 407 and then stores what it learned into
+the configuration of the UA it was given:
+
+```ts
+this.#ua.set('realm', this.#auth.get('realm'));
+this.#ua.set('ha1', this.#auth.get('ha1'));
+```
+
+It is the one place left where a child writes into its owner, and an event
+does not fix it: the UA does not build a `RequestSender`, the applicants do,
+so the report would have to be forwarded through all six of them. Note that
+the `ha1` case of `set()` also drops the plain password, so this is where
+the credentials of a running UA are decided. Whatever owns the credentials
+after this rework is what `RequestSender` should be handed, instead of the
+whole UA and a stringly typed setter.
+
 **The sealing is a runtime restatement of the type.** The loop at the end of
 `#loadConfig()` walks every parameter and calls `Object.defineProperty()` to
 make it writable or not. A `Readonly<>` on everything but the mutable list
@@ -448,6 +501,27 @@ The shapes are identical, so a type alias per module keeps every current name
 working. Worth doing before the modules reach the API reference.
 
 ## Style
+
+### Two tenses in the names of the private events
+
+The events a class reports to its owner are named either way:
+
+- Past tense: `@closed`, `@failed`, `@statechanged`, `@authenticated`,
+  `@registered`, `@unregistered`, `@registrationrefreshed`,
+  `@registrationfailed`.
+- Bare: `@connect`, `@connecting`, `@disconnect`, `@data`, `@request`,
+  `@newdtmf`, `@newinfo`.
+- Noun phrase: `@requesttimeout`, `@transporterror`, `@receiveresponse`,
+  `@successresponse`, `@errorresponse`, `@dialogerror`.
+
+Past tense is the one to settle on, even though mediasoup-client names its
+own the bare way (`close`, `connect`, `transportclose`, and `trackended`
+only because the DOM calls it that). The events an application sees here are
+`connected`, `disconnected`, `registered`, `ended` and `failed`, so a
+private `@registered` forwarded as a public `registered` reads as the same
+thing, where `@register` would not.
+
+They are all private, so renaming them breaks nothing.
 
 ### Comment lines over the print width
 

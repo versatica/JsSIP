@@ -2,6 +2,7 @@ import {
 	CONNECTION_RECOVERY_MAX_INTERVAL_SEC,
 	CONNECTION_RECOVERY_MIN_INTERVAL_SEC,
 } from './Constants';
+import { EnhancedEventEmitter } from './enhancedEvents';
 import { Logger } from './Logger';
 import { isSocket, type Socket, type WeightedSocket } from './Socket';
 import { noop } from './Utils';
@@ -69,11 +70,22 @@ export type TransportDataEvent = {
 };
 
 /**
+ * What a transport reports to the UA that owns it.
+ */
+export type TransportEvents = {
+	// Private events.
+	'@connecting': [event: TransportConnectingEvent];
+	'@connect': [event: TransportConnectedEvent];
+	'@disconnect': [event: TransportDisconnectedEvent];
+	'@data': [event: TransportDataEvent];
+};
+
+/**
  * Manages the {@link Socket} instances the UA is configured with and recovers
  * the transport when the one in use goes down, falling back to the others by
  * weight.
  */
-export class Transport {
+export class Transport extends EnhancedEventEmitter<TransportEvents> {
 	#status: number;
 	// Current socket.
 	#socket: Socket;
@@ -84,16 +96,13 @@ export class Transport {
 	#recoveryTimer?: ReturnType<typeof setTimeout>;
 	#closeRequested = false;
 	#textDecoder?: TextDecoder;
-	// NOTE: These are assigned by `UA` once the transport is in use.
-	declare onconnecting: (event: TransportConnectingEvent) => void;
-	declare onconnect: (event: TransportConnectedEvent) => void;
-	declare ondisconnect: (event: TransportDisconnectedEvent) => void;
-	declare ondata: (event: TransportDataEvent) => void;
 
 	constructor(
 		sockets: WeightedSocket | WeightedSocket[],
 		recovery_options: RecoveryOptions = C.recovery_options
 	) {
+		super();
+
 		logger.debug('new()');
 
 		this.#status = C.STATUS_DISCONNECTED;
@@ -178,7 +187,7 @@ export class Transport {
 
 		this.#closeRequested = false;
 		this.#status = C.STATUS_CONNECTING;
-		this.onconnecting({
+		this.emit('@connecting', {
 			socket: this.#socket,
 			attempts: this.#recoverAttempts,
 		});
@@ -214,7 +223,7 @@ export class Transport {
 		this.#socket.ondata = noop;
 
 		this.#socket.disconnect();
-		this.ondisconnect({
+		this.emit('@disconnect', {
 			socket: this.#socket,
 			error: false,
 		});
@@ -324,12 +333,12 @@ export class Transport {
 			this.#recoveryTimer = undefined;
 		}
 
-		this.onconnect({ socket: this });
+		this.emit('@connect', { socket: this });
 	}
 
 	#onDisconnect(error: boolean, code?: number, reason?: string): void {
 		this.#status = C.STATUS_DISCONNECTED;
-		this.ondisconnect({
+		this.emit('@disconnect', {
 			socket: this.#socket,
 			error,
 			code,
@@ -405,6 +414,6 @@ export class Transport {
 			logger.debug(`received text message:\n\n${message}\n`);
 		}
 
-		this.ondata({ transport: this, message });
+		this.emit('@data', { transport: this, message });
 	}
 }

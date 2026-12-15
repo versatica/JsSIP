@@ -223,12 +223,7 @@ export class Notifier extends EnhancedEventEmitter<NotifierEventMap> {
 		}
 	}
 
-	/**
-	 * The UA the notifier belongs to.
-	 *
-	 * @internal
-	 */
-	readonly ua: UA;
+	#ua: UA;
 	#initialSubscribe: IncomingRequest;
 	#dialog?: Dialog;
 	#expires: number = 0;
@@ -277,7 +272,7 @@ export class Notifier extends EnhancedEventEmitter<NotifierEventMap> {
 
 		const eventName = subscribe.getHeader('event');
 
-		this.ua = ua;
+		this.#ua = ua;
 		this.#initialSubscribe = subscribe;
 		this.#defaultExpires = defaultExpires || DEFAULT_EXPIRES_SEC;
 
@@ -294,7 +289,7 @@ export class Notifier extends EnhancedEventEmitter<NotifierEventMap> {
 		if (contact) {
 			this.#contact = contact;
 		} else {
-			this.#contact = `Contact: ${this.ua.contact.toString()}`;
+			this.#contact = `Contact: ${this.#ua.contact.toString()}`;
 
 			this.#headers.push(this.#contact);
 		}
@@ -360,13 +355,17 @@ export class Notifier extends EnhancedEventEmitter<NotifierEventMap> {
 		// Create dialog for normal and fetch-subscribe.
 		if (!this.#dialog) {
 			try {
-				this.#dialog = Dialog.Create(this, request, 'UAS');
+				this.#dialog = Dialog.Create(this.#ua, request, 'UAS');
 			} catch {
 				// The SUBSCRIBE cannot establish a dialog.
 				request.reply(400);
 
 				return;
 			}
+
+			this.#dialog.on('@request', received => {
+				this.receiveRequest(received);
+			});
 		}
 
 		request.reply(200, null, [`Expires: ${this.#expires}`, `${this.#contact}`]);
@@ -576,28 +575,32 @@ export class Notifier extends EnhancedEventEmitter<NotifierEventMap> {
 			headers.push(`Content-Type: ${this.#contentType}`);
 		}
 
-		this.#dialog!.sendRequest(Method.NOTIFY, {
+		const requestSender = this.#dialog!.createRequestSender(Method.NOTIFY, {
 			body,
 			extraHeaders: headers,
-			eventHandlers: {
-				onRequestTimeout: () => {
-					this.#terminateDialog(TerminationCode.NOTIFY_RESPONSE_TIMEOUT);
-				},
-				onTransportError: () => {
-					this.#terminateDialog(TerminationCode.NOTIFY_TRANSPORT_ERROR);
-				},
-				onErrorResponse: response => {
-					if (response.status_code === 401 || response.status_code === 407) {
-						this.#terminateDialog(TerminationCode.NOTIFY_AUTHENTICATION_FAILED);
-					} else {
-						this.#terminateDialog(TerminationCode.NOTIFY_NON_OK_RESPONSE);
-					}
-				},
-				onDialogError: () => {
-					this.#terminateDialog(TerminationCode.NOTIFY_NON_OK_RESPONSE);
-				},
-			},
 		});
+
+		requestSender.on('@requesttimeout', () => {
+			this.#terminateDialog(TerminationCode.NOTIFY_RESPONSE_TIMEOUT);
+		});
+
+		requestSender.on('@transporterror', () => {
+			this.#terminateDialog(TerminationCode.NOTIFY_TRANSPORT_ERROR);
+		});
+
+		requestSender.on('@errorresponse', response => {
+			if (response.status_code === 401 || response.status_code === 407) {
+				this.#terminateDialog(TerminationCode.NOTIFY_AUTHENTICATION_FAILED);
+			} else {
+				this.#terminateDialog(TerminationCode.NOTIFY_NON_OK_RESPONSE);
+			}
+		});
+
+		requestSender.on('@dialogerror', () => {
+			this.#terminateDialog(TerminationCode.NOTIFY_NON_OK_RESPONSE);
+		});
+
+		requestSender.send();
 	}
 
 	#setExpiresTimer(): void {

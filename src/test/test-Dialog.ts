@@ -1,10 +1,5 @@
 import { setTimeout as delay } from 'timers/promises';
-import {
-	Dialog,
-	DialogError,
-	DialogErrorReason,
-	type DialogOwner,
-} from '../Dialog';
+import { Dialog, DialogError, DialogErrorReason } from '../Dialog';
 import { UA, WebSocketInterface } from '../JsSIP';
 import type { Notifier } from '../Notifier';
 import * as Parser from '../Parser';
@@ -28,19 +23,13 @@ const REMOTE = '<sip:bob@example.com>';
 const CONTACT = 'Contact: <sip:bob@abcdefabcdef.invalid;transport=ws>';
 
 describe('Dialog.Create()', () => {
-	// The dialogs below are never used, so the owner only has to carry the `ua`
-	// that `Create()` registers them with.
+	// The dialogs below are never used, so the UA they are registered with
+	// only has to take them in.
 	const dialogs: Dialog[] = [];
 
-	// `DialogOwner` is the union of the three real usages, so a stand-in has
-	// to be cast. It carries only what `Create()` reads of its owner, which
-	// is the UA to register the new dialog with. That the usages really do
-	// provide it is checked where each of them calls `Create()`.
-	const owner = {
-		ua: {
-			newDialog: (dialog: Dialog) => dialogs.push(dialog),
-		},
-	} as unknown as DialogOwner;
+	const registry = {
+		newDialog: (dialog: Dialog) => dialogs.push(dialog),
+	} as unknown as UA;
 
 	let ua: UA;
 
@@ -76,7 +65,7 @@ describe('Dialog.Create()', () => {
 
 	test('rejects a message with no Contact', () => {
 		const message = subscribe([`From: ${REMOTE};tag=remotetag`]);
-		const create = (): Dialog => Dialog.Create(owner, message, 'UAS');
+		const create = (): Dialog => Dialog.Create(registry, message, 'UAS');
 
 		expect(create).toThrow(DialogError);
 		expect(create).toThrow(DialogErrorReason.NO_CONTACT);
@@ -85,7 +74,7 @@ describe('Dialog.Create()', () => {
 	test('rejects a message that cannot identify a dialog', () => {
 		// No From tag, so there is no remote tag to build the dialog id with.
 		const message = subscribe([`From: ${REMOTE}`, CONTACT]);
-		const create = (): Dialog => Dialog.Create(owner, message, 'UAS');
+		const create = (): Dialog => Dialog.Create(registry, message, 'UAS');
 
 		expect(create).toThrow(DialogError);
 		expect(create).toThrow(DialogErrorReason.NO_ID);
@@ -93,7 +82,7 @@ describe('Dialog.Create()', () => {
 
 	test('builds the dialog id out of the Call-ID and both tags', () => {
 		const message = subscribe([`From: ${REMOTE};tag=remotetag`, CONTACT]);
-		const dialog = Dialog.Create(owner, message, 'UAS');
+		const dialog = Dialog.Create(registry, message, 'UAS');
 
 		// RFC 3261 12.1.1: the local tag of a UAS dialog is the To tag.
 		expect(dialog.id).toMatchObject({

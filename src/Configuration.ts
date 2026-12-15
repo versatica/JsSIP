@@ -17,7 +17,7 @@ import { URI } from './URI';
 import { createRandomToken, isDecimal, isEmpty } from './Utils';
 
 // TODO: `UA` mutates this object in ways this type cannot express: it deletes
-// `sockets`, adds `jssip_id` and `hostport_params`, and rewrites
+// `sockets`, adds `call_id_prefix` and `hostport_params`, and rewrites
 // `no_answer_timeout` from seconds into milliseconds. It should derive its own
 // value from this one instead of mutating it.
 

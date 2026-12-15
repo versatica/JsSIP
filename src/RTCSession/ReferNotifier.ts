@@ -1,6 +1,7 @@
 import * as JsSIP_C from '../Constants';
 import { Method } from '../Constants';
-import type { DialogSendRequestOptions } from '../Dialog';
+import type { GetRequestSender } from '../Dialog/RequestSender';
+import { EnhancedEventEmitter } from '../enhancedEvents';
 import { Logger } from '../Logger';
 
 const logger = new Logger('RTCSession:ReferNotifier');
@@ -12,39 +13,37 @@ const C = {
 };
 
 /**
- * The `RTCSession` surface a refer notifier depends on.
- *
- * TODO: Replace with `import type { RTCSession } from '../RTCSession'` once
- * `RTCSession` is ported to TypeScript.
+ * What a refer notifier asks of the session the transfer was asked on.
  */
-export interface ReferNotifierSession {
-	sendRequest(method: string, options?: DialogSendRequestOptions): void;
-}
+export type ReferNotifierEvents = {
+	// Private events.
+	'@getrequestsender': GetRequestSender;
+};
 
 /**
  * Reports the progress of a transfer to the peer that asked for it, by
  * sending a NOTIFY per
  * [RFC 3515](https://datatracker.ietf.org/doc/html/rfc3515).
  */
-export class ReferNotifier {
-	#session: ReferNotifierSession;
+export class ReferNotifier extends EnhancedEventEmitter<ReferNotifierEvents> {
 	#id: number;
 	#expires: number;
 	#active = true;
 
 	/**
-	 * @param session - The session the transfer was asked on.
 	 * @param id - Value of the `id` parameter of the Event header field, which
 	 *   ties the notifications to the REFER.
 	 * @param expires - How long (in seconds) the subscription lasts.
+	 *
+	 * @remarks
+	 * - The first NOTIFY is the `100` the session reports once it is
+	 *   listening, not one the constructor sends.
 	 */
-	constructor(session: ReferNotifierSession, id: number, expires?: number) {
-		this.#session = session;
+	constructor(id: number, expires?: number) {
+		super();
+
 		this.#id = id;
 		this.#expires = expires || C.expires;
-
-		// The creation of a Notifier results in an immediate NOTIFY.
-		this.notify(100);
 	}
 
 	/**
@@ -72,20 +71,25 @@ export class ReferNotifier {
 			state = `active;expires=${this.#expires}`;
 		}
 
-		// Put this in a try/catch block.
-		this.#session.sendRequest(Method.NOTIFY, {
-			extraHeaders: [
-				`Event: ${C.event_type};id=${this.#id}`,
-				`Subscription-State: ${state}`,
-				`Content-Type: ${C.body_type}`,
-			],
-			body: `SIP/2.0 ${code} ${reason}`,
-			eventHandlers: {
-				// If a negative response is received, subscription is canceled.
-				onErrorResponse: () => {
-					this.#active = false;
-				},
+		this.emit(
+			'@getrequestsender',
+			Method.NOTIFY,
+			{
+				extraHeaders: [
+					`Event: ${C.event_type};id=${this.#id}`,
+					`Subscription-State: ${state}`,
+					`Content-Type: ${C.body_type}`,
+				],
+				body: `SIP/2.0 ${code} ${reason}`,
 			},
-		});
+			requestSender => {
+				// If a negative response is received, subscription is canceled.
+				requestSender.on('@errorresponse', () => {
+					this.#active = false;
+				});
+
+				requestSender.send();
+			}
+		);
 	}
 }

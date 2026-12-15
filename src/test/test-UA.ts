@@ -4,7 +4,7 @@ import type { UAContactOptions } from '../UA';
 import * as consts from './include/consts';
 import { expectDefined } from './include/expect';
 import RegistrarSocket from './include/RegistrarSocket';
-import { buildRequest, status } from './include/sipMessage';
+import { buildRequest, buildResponse, status } from './include/sipMessage';
 import TestSocket from './include/TestSocket';
 import { startUA, stopUA, untilRegistered } from './include/ua';
 
@@ -274,6 +274,48 @@ describe('a message naming a property of Object.prototype', () => {
 		// A response belongs to a transaction or to nothing, and is never
 		// answered either way.
 		await expect(feed(crafted)).resolves.toEqual({ statuses: [], thrown: [] });
+	});
+});
+
+describe('the transaction table', () => {
+	// Answers every request the UA sends with a 200, which closes a non-INVITE
+	// client transaction on the next tick, since Timer K is zero over a
+	// reliable transport.
+	class AnsweringSocket extends TestSocket {
+		protected override onRequest(request: string): void {
+			this.receive(buildResponse(request, 200, { toTag: 'remotetag' }));
+		}
+	}
+
+	test('a transaction is held while it runs and given up once it closes', async () => {
+		const socket = new AnsweringSocket();
+		const ua = new UA({ sockets: socket, uri: AOR, register: false });
+
+		await startUA(ua);
+
+		// What the UA reports of the transaction it is holding. The table
+		// itself is private, and `transactionDestroyed` is emitted by the very
+		// code that gives the transaction up.
+		const held: string[] = [];
+
+		ua.on('newTransaction', ({ transaction }) =>
+			held.push(`took ${transaction.type}`)
+		);
+		ua.on('transactionDestroyed', ({ transaction }) =>
+			held.push(`gave up ${transaction.type}`)
+		);
+
+		const closed: Promise<void> = new Promise(resolve => {
+			ua.on('transactionDestroyed', () => resolve());
+		});
+
+		ua.sendMessage('sip:bob@example.com', 'Hello there');
+
+		await closed;
+
+		expect(held).toEqual(['took nict', 'gave up nict']);
+
+		await stopUA(ua);
 	});
 });
 

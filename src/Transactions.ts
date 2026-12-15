@@ -41,12 +41,35 @@ export enum Type {
 }
 
 /**
- * The callbacks a client transaction reports to whoever sent the request.
+ * What a client transaction reports to whoever sent the request.
  */
-export interface ClientTransactionEventHandlers {
-	onRequestTimeout(): void;
-	onTransportError(): void;
-	onReceiveResponse(response: IncomingResponse): void;
+export type ClientTransactionEvents = {
+	// Private events.
+	'@statechanged': [];
+	'@closed': [];
+	'@requesttimeout': [];
+	'@transporterror': [];
+	'@receiveresponse': [response: IncomingResponse];
+};
+
+/**
+ * What a server transaction reports to whoever is answering the request.
+ */
+export type ServerTransactionEvents = {
+	// Private events.
+	'@statechanged': [];
+	'@closed': [];
+};
+
+/**
+ * What the UA transaction tables need of a transaction, which is the one
+ * thing every transaction class has in common.
+ */
+export interface RegistrableTransaction {
+	readonly type: Type;
+	readonly id: string;
+
+	on(eventName: '@closed', listener: () => void): unknown;
 }
 
 /**
@@ -68,13 +91,11 @@ export interface TransactionRegistry {
 	ist: Map<string, InviteServerTransaction>;
 }
 
-export class NonInviteClientTransaction extends EnhancedEventEmitter {
+export class NonInviteClientTransaction extends EnhancedEventEmitter<ClientTransactionEvents> {
 	type: Type;
 	id: string;
-	ua: UA;
 	transport: Transport;
 	request: OutgoingRequest;
-	eventHandlers: ClientTransactionEventHandlers;
 	/**
 	 * Not set by the constructor. `state` is set by `stateChanged()` and
 	 * the timer handles when their timers are armed.
@@ -83,33 +104,28 @@ export class NonInviteClientTransaction extends EnhancedEventEmitter {
 	F?: ReturnType<typeof setTimeout>;
 	K?: ReturnType<typeof setTimeout>;
 
-	constructor(
-		ua: UA,
-		transport: Transport,
-		request: OutgoingRequest,
-		eventHandlers: ClientTransactionEventHandlers
-	) {
+	constructor(ua: UA, transport: Transport, request: OutgoingRequest) {
 		super();
 
 		this.type = Type.NON_INVITE_CLIENT;
 		this.id = `z9hG4bK${Math.floor(Math.random() * 10000000)}`;
-		this.ua = ua;
 		this.transport = transport;
 		this.request = request;
-		this.eventHandlers = eventHandlers;
 
 		let via = `SIP/2.0/${transport.via_transport}`;
 
 		via += ` ${ua.configuration.via_host};branch=${this.id}`;
 
 		this.request.setHeader('via', via);
-
-		this.ua.newTransaction(this);
 	}
 
 	stateChanged(state: Status): void {
 		this.state = state;
-		this.emit('stateChanged');
+		this.emit('@statechanged');
+
+		if (state === Status.TERMINATED) {
+			this.emit('@closed');
+		}
 	}
 
 	send(): void {
@@ -130,20 +146,17 @@ export class NonInviteClientTransaction extends EnhancedEventEmitter {
 		clearTimeout(this.F);
 		clearTimeout(this.K);
 		this.stateChanged(Status.TERMINATED);
-		this.ua.destroyTransaction(this);
-		this.eventHandlers.onTransportError();
+		this.emit('@transporterror');
 	}
 
 	timer_F(): void {
 		loggernict.debug(`Timer F expired for transaction ${this.id}`);
 		this.stateChanged(Status.TERMINATED);
-		this.ua.destroyTransaction(this);
-		this.eventHandlers.onRequestTimeout();
+		this.emit('@requesttimeout');
 	}
 
 	timer_K(): void {
 		this.stateChanged(Status.TERMINATED);
-		this.ua.destroyTransaction(this);
 	}
 
 	receiveResponse(response: IncomingResponse): void {
@@ -154,7 +167,7 @@ export class NonInviteClientTransaction extends EnhancedEventEmitter {
 				case Status.TRYING:
 				case Status.PROCEEDING: {
 					this.stateChanged(Status.PROCEEDING);
-					this.eventHandlers.onReceiveResponse(response);
+					this.emit('@receiveresponse', response);
 
 					break;
 				}
@@ -167,9 +180,9 @@ export class NonInviteClientTransaction extends EnhancedEventEmitter {
 					clearTimeout(this.F);
 
 					if (status_code === 408) {
-						this.eventHandlers.onRequestTimeout();
+						this.emit('@requesttimeout');
 					} else {
-						this.eventHandlers.onReceiveResponse(response);
+						this.emit('@receiveresponse', response);
 					}
 
 					this.K = setTimeout(() => {
@@ -187,13 +200,12 @@ export class NonInviteClientTransaction extends EnhancedEventEmitter {
 	}
 }
 
-export class InviteClientTransaction extends EnhancedEventEmitter {
+export class InviteClientTransaction extends EnhancedEventEmitter<ClientTransactionEvents> {
 	type: Type;
 	id: string;
 	ua: UA;
 	transport: Transport;
 	request: OutgoingRequest;
-	eventHandlers: ClientTransactionEventHandlers;
 	/**
 	 * Not set by the constructor. `state` is set by `stateChanged()` and
 	 * the timer handles when their timers are armed.
@@ -203,12 +215,7 @@ export class InviteClientTransaction extends EnhancedEventEmitter {
 	D?: ReturnType<typeof setTimeout>;
 	M?: ReturnType<typeof setTimeout>;
 
-	constructor(
-		ua: UA,
-		transport: Transport,
-		request: OutgoingRequest,
-		eventHandlers: ClientTransactionEventHandlers
-	) {
+	constructor(ua: UA, transport: Transport, request: OutgoingRequest) {
 		super();
 
 		this.type = Type.INVITE_CLIENT;
@@ -216,7 +223,6 @@ export class InviteClientTransaction extends EnhancedEventEmitter {
 		this.ua = ua;
 		this.transport = transport;
 		this.request = request;
-		this.eventHandlers = eventHandlers;
 		request.transaction = this;
 
 		let via = `SIP/2.0/${transport.via_transport}`;
@@ -224,13 +230,15 @@ export class InviteClientTransaction extends EnhancedEventEmitter {
 		via += ` ${ua.configuration.via_host};branch=${this.id}`;
 
 		this.request.setHeader('via', via);
-
-		this.ua.newTransaction(this);
 	}
 
 	stateChanged(state: Status): void {
 		this.state = state;
-		this.emit('stateChanged');
+		this.emit('@statechanged');
+
+		if (state === Status.TERMINATED) {
+			this.emit('@closed');
+		}
 	}
 
 	send(): void {
@@ -253,11 +261,10 @@ export class InviteClientTransaction extends EnhancedEventEmitter {
 			loggerict.debug(
 				`transport error occurred, deleting transaction ${this.id}`
 			);
-			this.eventHandlers.onTransportError();
+			this.emit('@transporterror');
 		}
 
 		this.stateChanged(Status.TERMINATED);
-		this.ua.destroyTransaction(this);
 	}
 
 	// RFC 6026 7.2.
@@ -267,7 +274,6 @@ export class InviteClientTransaction extends EnhancedEventEmitter {
 		if (this.state === Status.ACCEPTED) {
 			clearTimeout(this.B);
 			this.stateChanged(Status.TERMINATED);
-			this.ua.destroyTransaction(this);
 		}
 	}
 
@@ -277,8 +283,7 @@ export class InviteClientTransaction extends EnhancedEventEmitter {
 
 		if (this.state === Status.CALLING) {
 			this.stateChanged(Status.TERMINATED);
-			this.ua.destroyTransaction(this);
-			this.eventHandlers.onRequestTimeout();
+			this.emit('@requesttimeout');
 		}
 	}
 
@@ -286,7 +291,6 @@ export class InviteClientTransaction extends EnhancedEventEmitter {
 		loggerict.debug(`Timer D expired for transaction ${this.id}`);
 		clearTimeout(this.B);
 		this.stateChanged(Status.TERMINATED);
-		this.ua.destroyTransaction(this);
 	}
 
 	sendACK(response: IncomingResponse): void {
@@ -344,13 +348,13 @@ export class InviteClientTransaction extends EnhancedEventEmitter {
 			switch (this.state) {
 				case Status.CALLING: {
 					this.stateChanged(Status.PROCEEDING);
-					this.eventHandlers.onReceiveResponse(response);
+					this.emit('@receiveresponse', response);
 
 					break;
 				}
 
 				case Status.PROCEEDING: {
-					this.eventHandlers.onReceiveResponse(response);
+					this.emit('@receiveresponse', response);
 
 					break;
 				}
@@ -363,13 +367,13 @@ export class InviteClientTransaction extends EnhancedEventEmitter {
 					this.M = setTimeout(() => {
 						this.timer_M();
 					}, Timers.TIMER_M);
-					this.eventHandlers.onReceiveResponse(response);
+					this.emit('@receiveresponse', response);
 
 					break;
 				}
 
 				case Status.ACCEPTED: {
-					this.eventHandlers.onReceiveResponse(response);
+					this.emit('@receiveresponse', response);
 
 					break;
 				}
@@ -380,7 +384,7 @@ export class InviteClientTransaction extends EnhancedEventEmitter {
 				case Status.PROCEEDING: {
 					this.stateChanged(Status.COMPLETED);
 					this.sendACK(response);
-					this.eventHandlers.onReceiveResponse(response);
+					this.emit('@receiveresponse', response);
 
 					break;
 				}
@@ -395,24 +399,17 @@ export class InviteClientTransaction extends EnhancedEventEmitter {
 	}
 }
 
-export class AckClientTransaction extends EnhancedEventEmitter {
+export class AckClientTransaction extends EnhancedEventEmitter<ClientTransactionEvents> {
 	id: string;
 	transport: Transport;
 	request: OutgoingRequest;
-	eventHandlers: ClientTransactionEventHandlers;
 
-	constructor(
-		ua: UA,
-		transport: Transport,
-		request: OutgoingRequest,
-		eventHandlers: ClientTransactionEventHandlers
-	) {
+	constructor(ua: UA, transport: Transport, request: OutgoingRequest) {
 		super();
 
 		this.id = `z9hG4bK${Math.floor(Math.random() * 10000000)}`;
 		this.transport = transport;
 		this.request = request;
-		this.eventHandlers = eventHandlers;
 
 		let via = `SIP/2.0/${transport.via_transport}`;
 
@@ -429,14 +426,13 @@ export class AckClientTransaction extends EnhancedEventEmitter {
 
 	onTransportError(): void {
 		loggeract.debug(`transport error occurred for transaction ${this.id}`);
-		this.eventHandlers.onTransportError();
+		this.emit('@transporterror');
 	}
 }
 
-export class NonInviteServerTransaction extends EnhancedEventEmitter {
+export class NonInviteServerTransaction extends EnhancedEventEmitter<ServerTransactionEvents> {
 	type: Type;
 	id: string;
-	ua: UA;
 	transport: Transport;
 	request: IncomingRequest;
 	last_response: string;
@@ -453,26 +449,26 @@ export class NonInviteServerTransaction extends EnhancedEventEmitter {
 
 		this.type = Type.NON_INVITE_SERVER;
 		this.id = request.via_branch!;
-		this.ua = ua;
 		this.transport = transport;
 		this.request = request;
 		this.last_response = '';
 		request.server_transaction = this;
 
 		this.state = Status.TRYING;
-
-		ua.newTransaction(this);
 	}
 
 	stateChanged(state: Status): void {
 		this.state = state;
-		this.emit('stateChanged');
+		this.emit('@statechanged');
+
+		if (state === Status.TERMINATED) {
+			this.emit('@closed');
+		}
 	}
 
 	timer_J(): void {
 		loggernist.debug(`Timer J expired for transaction ${this.id}`);
 		this.stateChanged(Status.TERMINATED);
-		this.ua.destroyTransaction(this);
 	}
 
 	onTransportError(): void {
@@ -485,7 +481,6 @@ export class NonInviteServerTransaction extends EnhancedEventEmitter {
 
 			clearTimeout(this.J);
 			this.stateChanged(Status.TERMINATED);
-			this.ua.destroyTransaction(this);
 		}
 	}
 
@@ -556,10 +551,9 @@ export class NonInviteServerTransaction extends EnhancedEventEmitter {
 	}
 }
 
-export class InviteServerTransaction extends EnhancedEventEmitter {
+export class InviteServerTransaction extends EnhancedEventEmitter<ServerTransactionEvents> {
 	type: Type;
 	id: string;
-	ua: UA;
 	transport: Transport;
 	request: IncomingRequest;
 	last_response: string;
@@ -579,15 +573,12 @@ export class InviteServerTransaction extends EnhancedEventEmitter {
 
 		this.type = Type.INVITE_SERVER;
 		this.id = request.via_branch!;
-		this.ua = ua;
 		this.transport = transport;
 		this.request = request;
 		this.last_response = '';
 		request.server_transaction = this;
 
 		this.state = Status.PROCEEDING;
-
-		ua.newTransaction(this);
 
 		this.resendProvisionalTimer = undefined;
 
@@ -596,7 +587,11 @@ export class InviteServerTransaction extends EnhancedEventEmitter {
 
 	stateChanged(state: Status): void {
 		this.state = state;
-		this.emit('stateChanged');
+		this.emit('@statechanged');
+
+		if (state === Status.TERMINATED) {
+			this.emit('@closed');
+		}
 	}
 
 	timer_H(): void {
@@ -607,12 +602,10 @@ export class InviteServerTransaction extends EnhancedEventEmitter {
 		}
 
 		this.stateChanged(Status.TERMINATED);
-		this.ua.destroyTransaction(this);
 	}
 
 	timer_I(): void {
 		this.stateChanged(Status.TERMINATED);
-		this.ua.destroyTransaction(this);
 	}
 
 	// RFC 6026 7.1.
@@ -621,7 +614,6 @@ export class InviteServerTransaction extends EnhancedEventEmitter {
 
 		if (this.state === Status.ACCEPTED) {
 			this.stateChanged(Status.TERMINATED);
-			this.ua.destroyTransaction(this);
 		}
 	}
 
@@ -643,7 +635,6 @@ export class InviteServerTransaction extends EnhancedEventEmitter {
 			clearTimeout(this.I);
 
 			this.stateChanged(Status.TERMINATED);
-			this.ua.destroyTransaction(this);
 		}
 	}
 
@@ -805,7 +796,7 @@ export function isPending(transaction: Transaction): boolean {
 }
 
 export function checkTransaction(
-	{ transactions }: { transactions: TransactionRegistry },
+	transactions: TransactionRegistry,
 	request: IncomingRequest
 ): boolean | undefined {
 	// NOTE: `tr` is declared per case so that each one gets the matching

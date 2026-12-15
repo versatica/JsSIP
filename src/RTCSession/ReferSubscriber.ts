@@ -5,15 +5,12 @@
  */
 
 import { Cause, Method } from '../Constants';
-import type { DialogId, DialogSendRequestOptions } from '../Dialog';
+import type { DialogId } from '../Dialog';
+import type { GetRequestSender } from '../Dialog/RequestSender';
 import { EnhancedEventEmitter } from '../enhancedEvents';
 import * as Grammar from '../Grammar';
 import { Logger } from '../Logger';
-import type {
-	IncomingRequest,
-	IncomingResponse,
-	OutgoingRequest,
-} from '../SIPMessage';
+import type { IncomingRequest, IncomingResponse } from '../SIPMessage';
 import { URI } from '../URI';
 import * as Utils from '../Utils';
 
@@ -77,6 +74,11 @@ export type ReferSubscriberEventMap = {
 	 * has changed.
 	 */
 	authenticated: [];
+	// Private events.
+	/**
+	 * @internal
+	 */
+	'@getrequestsender': GetRequestSender;
 	/**
 	 * A NOTIFY reported a 100, so the transferred call is being placed.
 	 */
@@ -108,10 +110,8 @@ export type ReferSubscriberEventHandlers = {
 };
 
 /**
- * The `RTCSession` surface the session to be replaced is read through.
- *
- * TODO: Replace with `import type { RTCSession } from '../RTCSession'` once
- * `RTCSession` is ported to TypeScript.
+ * What is read of the session a transfer asks to replace, which is what
+ * names its dialog in the Replaces header field.
  *
  * @internal
  */
@@ -144,26 +144,6 @@ export type SendReferOptions = {
 };
 
 /**
- * The `RTCSession` surface a refer subscriber depends on.
- *
- * TODO: Replace with `import type { RTCSession } from '../RTCSession'` once
- * `RTCSession` is ported to TypeScript.
- *
- * @internal
- */
-export interface ReferSubscriberSession {
-	readonly contact: string | null;
-	readonly ua: {
-		readonly configuration: { uri: URI };
-	};
-
-	sendRequest(
-		method: string,
-		options?: DialogSendRequestOptions
-	): OutgoingRequest | undefined;
-}
-
-/**
  * Asks the peer to transfer the call, by sending a REFER and following the
  * NOTIFY requests that report how it goes, per
  * [RFC 3515](https://datatracker.ietf.org/doc/html/rfc3515).
@@ -181,19 +161,22 @@ export interface ReferSubscriberSession {
  * });
  * ```
  */
-export class ReferSubscriber extends EnhancedEventEmitter {
-	#session: ReferSubscriberSession;
+export class ReferSubscriber extends EnhancedEventEmitter<ReferSubscriberEventMap> {
+	#localUri: URI;
+	#contact: string | null;
 	#id?: number;
 
 	/**
-	 * @param session - The call to be transferred.
+	 * @param localUri - Our own address, which the REFER is referred by.
+	 * @param contact - The address the call puts in its Contact header field.
 	 *
 	 * @internal
 	 */
-	constructor(session: ReferSubscriberSession) {
+	constructor(localUri: URI, contact: string | null) {
 		super();
 
-		this.#session = session;
+		this.#localUri = localUri;
+		this.#contact = contact;
 	}
 
 	/**
@@ -286,43 +269,50 @@ export class ReferSubscriber extends EnhancedEventEmitter {
 				header.toLowerCase().startsWith('referred-by:')
 			)
 		) {
-			const uri = this.#session.ua.configuration.uri;
+			const uri = this.#localUri;
 
 			const referredBy = `Referred-By: <${uri.scheme}:${uri.user}@${uri.host}>`;
 
 			extraHeaders.push(referredBy);
 		}
 
-		extraHeaders.push(`Contact: ${this.#session.contact}`);
+		extraHeaders.push(`Contact: ${this.#contact}`);
 
-		const request = this.#session.sendRequest(Method.REFER, {
-			extraHeaders,
-			eventHandlers: {
-				onSuccessResponse: response => {
+		this.emit(
+			'@getrequestsender',
+			Method.REFER,
+			{ extraHeaders },
+			requestSender => {
+				requestSender.on('@successresponse', response => {
 					this.#requestSucceeded(response);
-				},
-				onErrorResponse: response => {
+				});
+
+				requestSender.on('@errorresponse', response => {
 					this.#requestFailed(response, Cause.REJECTED);
-				},
-				onTransportError: () => {
+				});
+
+				requestSender.on('@transporterror', () => {
 					this.#requestFailed(null, Cause.CONNECTION_ERROR);
-				},
-				onRequestTimeout: () => {
+				});
+
+				requestSender.on('@requesttimeout', () => {
 					this.#requestFailed(null, Cause.REQUEST_TIMEOUT);
-				},
-				onDialogError: () => {
+				});
+
+				requestSender.on('@dialogerror', () => {
 					this.#requestFailed(null, Cause.DIALOG_ERROR);
-				},
-				onAuthenticated: authenticated_request => {
+				});
+
+				requestSender.on('@authenticated', authenticated_request => {
 					this.#id = authenticated_request.cseq;
 					this.emit('authenticated');
-				},
-			},
-		});
+				});
 
-		// The session only builds a refer subscriber once it holds a dialog, so
-		// the REFER was certainly sent.
-		this.#id = request!.cseq;
+				requestSender.send();
+
+				this.#id = requestSender.request.cseq;
+			}
+		);
 	}
 
 	/**

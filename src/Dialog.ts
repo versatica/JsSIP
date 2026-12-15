@@ -1,19 +1,14 @@
 import { Method } from './Constants';
-import {
-	DialogRequestSender,
-	type DialogRequestSenderEventHandlers,
-} from './Dialog/RequestSender';
+import { DialogRequestSender } from './Dialog/RequestSender';
+import { EnhancedEventEmitter } from './enhancedEvents';
 import { Logger } from './Logger';
 import { NameAddrHeader } from './NameAddrHeader';
-import type { Notifier } from './Notifier';
-import type { RTCSession } from './RTCSession';
 import {
 	type IncomingMessage,
 	type IncomingRequest,
 	IncomingResponse,
 	OutgoingRequest,
 } from './SIPMessage';
-import type { Subscriber } from './Subscriber';
 import * as Transactions from './Transactions';
 import type { UA } from './UA';
 import { URI } from './URI';
@@ -95,33 +90,32 @@ export class DialogId {
 }
 
 /**
- * The dialog usage that owns the dialog and gets its in-dialog requests.
- *
- * @remarks
- * - The three of them expose `ua` publicly only so that the dialog can read
- *   it back out of its owner, which the event based rework removes the need
- *   for. See TODO.md.
+ * Options accepted by `sendRequest()` and `createRequestSender()`.
  */
-export type DialogOwner = RTCSession | Subscriber | Notifier;
-
-/**
- * Options accepted by `sendRequest()`.
- */
-export type DialogSendRequestOptions = {
+export type DialogRequestOptions = {
 	extraHeaders?: string[] | null;
-	eventHandlers?: Partial<DialogRequestSenderEventHandlers> | null;
 	body?: string | null;
 };
 
+/**
+ * What a dialog reports to the UA that holds it.
+ */
+export type DialogEvents = {
+	// Private events.
+	'@closed': [];
+	'@request': [request: IncomingRequest];
+	'@replaces': [request: IncomingRequest];
+};
+
 // RFC 3261 12.1.
-export class Dialog {
+export class Dialog extends EnhancedEventEmitter<DialogEvents> {
 	/**
 	 * Create a dialog out of the given message.
 	 *
 	 * -throws {DialogError} if the message cannot establish a dialog.
 	 */
 	static Create(
-		owner: DialogOwner,
+		ua: UA,
 		message: IncomingMessage,
 		type: DialogType,
 		state: Status = Status.CONFIRMED
@@ -156,7 +150,7 @@ export class Dialog {
 		}
 
 		return new Dialog(
-			owner,
+			ua,
 			message,
 			type,
 			state,
@@ -164,7 +158,6 @@ export class Dialog {
 		);
 	}
 
-	#owner: DialogOwner;
 	#ua: UA;
 	#uacPendingReply = false;
 	#uasPendingReply = false;
@@ -188,14 +181,15 @@ export class Dialog {
 	 * lets every field above be definitely assigned.
 	 */
 	private constructor(
-		owner: DialogOwner,
+		ua: UA,
 		message: IncomingMessage,
 		type: DialogType,
 		state: Status,
 		id: DialogId
 	) {
-		this.#owner = owner;
-		this.#ua = owner.ua;
+		super();
+
+		this.#ua = ua;
 		this.#id = id;
 
 		if (message instanceof IncomingResponse) {
@@ -254,10 +248,6 @@ export class Dialog {
 		this.#localSeqnum = num;
 	}
 
-	get owner(): DialogOwner {
-		return this.#owner;
-	}
-
 	get uac_pending_reply(): boolean {
 		return this.#uacPendingReply;
 	}
@@ -288,24 +278,30 @@ export class Dialog {
 	terminate(): void {
 		logger.debug(`dialog ${this.#id.toString()} deleted`);
 
-		this.#ua.destroyDialog(this);
 		this.#state = Status.TERMINATED;
+		this.emit('@closed');
 	}
 
-	sendRequest(
+	/**
+	 * Build the sender of a request within the dialog, so that its events can
+	 * be listened for before anything is sent.
+	 *
+	 * @internal
+	 */
+	createRequestSender(
 		method: string,
-		options: DialogSendRequestOptions = {}
-	): OutgoingRequest {
+		options: DialogRequestOptions = {}
+	): DialogRequestSender {
 		const extraHeaders = Utils.cloneArray(options.extraHeaders);
-		const eventHandlers = Utils.cloneObject(options.eventHandlers);
 		const body = options.body || undefined;
 		const request = this.#createRequest(method, extraHeaders, body);
-
-		// Some usages may need to know about authentication.
-		const onAuthenticated = eventHandlers.onAuthenticated ?? Utils.noop;
+		const requestSender = new DialogRequestSender(this, request);
 
 		// Increase the local CSeq on authentication.
-		eventHandlers.onAuthenticated = authenticated_request => {
+		//
+		// NOTE: Listened for here, so that it is done before the applicant is
+		// told.
+		requestSender.on('@authenticated', () => {
 			// NOTE: `#createRequest()` above made sure there is a local sequence
 			// number.
 			this.#localSeqnum = (this.#localSeqnum ?? 0) + 1;
@@ -314,16 +310,40 @@ export class Dialog {
 			if (request.method === Method.INVITE) {
 				this.#outgoingAckSeqnum = this.#localSeqnum;
 			}
+		});
 
-			onAuthenticated(authenticated_request);
-		};
+		return requestSender;
+	}
 
-		const requestSender = new DialogRequestSender(this, request, eventHandlers);
+	sendRequest(
+		method: string,
+		options: DialogRequestOptions = {}
+	): OutgoingRequest {
+		const requestSender = this.createRequestSender(method, options);
 
 		requestSender.send();
 
 		// Return the instance of OutgoingRequest.
-		return request;
+		return requestSender.request;
+	}
+
+	/**
+	 * Take over an out of dialog INVITE that names this dialog in its
+	 * Replaces header field.
+	 *
+	 * @remarks
+	 * - The owner answers it. A dialog with no listener was not created by an
+	 *   INVITE, so none can replace it, and it gets the 481 of
+	 *   [RFC 3891 section 3](https://datatracker.ietf.org/doc/html/rfc3891#section-3).
+	 */
+	receiveReplaces(request: IncomingRequest): void {
+		if (this.listenerCount('@replaces') === 0) {
+			request.reply(481);
+
+			return;
+		}
+
+		this.emit('@replaces', request);
 	}
 
 	receiveRequest(request: IncomingRequest): void {
@@ -344,7 +364,7 @@ export class Dialog {
 			this.#incomingAckSeqnum = request.cseq;
 		}
 
-		this.#owner.receiveRequest(request);
+		this.emit('@request', request);
 	}
 
 	// RFC 3261 12.2.1.1.
@@ -443,17 +463,17 @@ export class Dialog {
 						server_transaction.state === Transactions.Status.COMPLETED ||
 						server_transaction.state === Transactions.Status.TERMINATED
 					) {
-						server_transaction.removeListener('stateChanged', stateChanged);
+						server_transaction.removeListener('@statechanged', stateChanged);
 						this.#uasPendingReply = false;
 					}
 				};
 
-				server_transaction.on('stateChanged', stateChanged);
+				server_transaction.on('@statechanged', stateChanged);
 			}
 
 			// RFC3261 12.2.2 Replace the dialog`s remote target URI if the request is accepted.
 			if (request.hasHeader('contact')) {
-				server_transaction.on('stateChanged', () => {
+				server_transaction.on('@statechanged', () => {
 					if (server_transaction.state === Transactions.Status.ACCEPTED) {
 						this.#remoteTarget =
 							request.parseHeader<NameAddrHeader>('contact')!.uri;
@@ -463,7 +483,7 @@ export class Dialog {
 		} else if (request.method === Method.NOTIFY) {
 			// RFC6665 3.2 Replace the dialog`s remote target URI if the request is accepted.
 			if (request.hasHeader('contact')) {
-				server_transaction.on('stateChanged', () => {
+				server_transaction.on('@statechanged', () => {
 					if (server_transaction.state === Transactions.Status.COMPLETED) {
 						this.#remoteTarget =
 							request.parseHeader<NameAddrHeader>('contact')!.uri;

@@ -26,7 +26,7 @@ class OptionsSocket extends TestSocket {
 
 /**
  * The applicants the UA is holding on to. They are the `Message` and
- * `Options` instances that have not been destroyed yet.
+ * `Options` instances that have not closed yet.
  *
  * NOTE: Reaches into the UA because there is no public way to observe them.
  */
@@ -34,8 +34,8 @@ function applicants(ua: UA): unknown[] {
 	return [...ua.applicants];
 }
 
-describe('UA.destroyOptions()', () => {
-	test('an answered outgoing OPTIONS is destroyed', async () => {
+describe('the applicants the UA holds', () => {
+	test('an answered outgoing OPTIONS is let go of', async () => {
 		const socket = new OptionsSocket();
 		const ua = new UA({ sockets: socket, uri: AOR, register: false });
 
@@ -58,7 +58,7 @@ describe('UA.destroyOptions()', () => {
 		await stopUA(ua);
 	});
 
-	test('a rejected outgoing OPTIONS is destroyed too', async () => {
+	test('a rejected outgoing OPTIONS is let go of too', async () => {
 		const socket = new OptionsSocket(486);
 		const ua = new UA({ sockets: socket, uri: AOR, register: false });
 
@@ -78,7 +78,7 @@ describe('UA.destroyOptions()', () => {
 		await stopUA(ua);
 	});
 
-	test('an accepted incoming OPTIONS is destroyed', async () => {
+	test('an accepted incoming OPTIONS is let go of', async () => {
 		const socket = new OptionsSocket();
 		const ua = new UA({ sockets: socket, uri: AOR, register: false });
 
@@ -113,7 +113,7 @@ describe('UA.destroyOptions()', () => {
 		await stopUA(ua);
 	});
 
-	test('an incoming OPTIONS the application ignores is destroyed too', async () => {
+	test('an incoming OPTIONS the application ignores is let go of too', async () => {
 		const socket = new OptionsSocket();
 		const ua = new UA({ sockets: socket, uri: AOR, register: false });
 

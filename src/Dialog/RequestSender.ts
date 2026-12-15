@@ -1,51 +1,52 @@
 import { Method } from '../Constants';
-import type { Dialog } from '../Dialog';
+import type { Dialog, DialogRequestOptions } from '../Dialog';
+import { EnhancedEventEmitter } from '../enhancedEvents';
 import { RequestSender } from '../RequestSender';
 import type { IncomingResponse, OutgoingRequest } from '../SIPMessage';
 import * as Transactions from '../Transactions';
 import type { UA } from '../UA';
-import { noop } from '../Utils';
 
 /**
- * The callbacks a dialog request sender reports to the applicant. Every one of
- * them is optional; the ones left out do nothing.
+ * What a child asks its owner for when it has a request to send. The sender
+ * comes back through the callback, which is undefined when there is no
+ * dialog to send the request within.
+ *
+ * @internal
  */
-export interface DialogRequestSenderEventHandlers {
-	onRequestTimeout(): void;
-	onTransportError(): void;
-	onSuccessResponse(response: IncomingResponse): void;
-	onErrorResponse(response: IncomingResponse): void;
-	onAuthenticated(request: OutgoingRequest): void;
-	onDialogError(response: IncomingResponse): void;
-}
+export type GetRequestSender = [
+	method: Method,
+	options: DialogRequestOptions,
+	callback: (requestSender: DialogRequestSender) => void,
+];
 
-export class DialogRequestSender {
+/**
+ * What a dialog request sender reports to the applicant.
+ */
+export type DialogRequestSenderEvents = {
+	// Private events.
+	'@requesttimeout': [];
+	'@transporterror': [];
+	'@successresponse': [response: IncomingResponse];
+	'@errorresponse': [response: IncomingResponse];
+	'@authenticated': [request: OutgoingRequest];
+	'@dialogerror': [response: IncomingResponse];
+};
+
+export class DialogRequestSender extends EnhancedEventEmitter<DialogRequestSenderEvents> {
 	#dialog: Dialog;
 	#ua: UA;
 	#request: OutgoingRequest;
-	#eventHandlers: DialogRequestSenderEventHandlers;
 	/**
 	 * RFC3261 14.1 Modifying an Existing Session. UAC Behavior.
 	 */
 	#reattempt = false;
 
-	constructor(
-		dialog: Dialog,
-		request: OutgoingRequest,
-		eventHandlers: Partial<DialogRequestSenderEventHandlers>
-	) {
+	constructor(dialog: Dialog, request: OutgoingRequest) {
+		super();
+
 		this.#dialog = dialog;
 		this.#ua = dialog.ua;
 		this.#request = request;
-
-		this.#eventHandlers = {
-			onRequestTimeout: eventHandlers.onRequestTimeout ?? noop,
-			onTransportError: eventHandlers.onTransportError ?? noop,
-			onSuccessResponse: eventHandlers.onSuccessResponse ?? noop,
-			onErrorResponse: eventHandlers.onErrorResponse ?? noop,
-			onAuthenticated: eventHandlers.onAuthenticated ?? noop,
-			onDialogError: eventHandlers.onDialogError ?? noop,
-		};
 	}
 
 	get request(): OutgoingRequest {
@@ -53,19 +54,22 @@ export class DialogRequestSender {
 	}
 
 	send(): void {
-		const requestSender = new RequestSender(this.#ua, this.#request, {
-			onRequestTimeout: () => {
-				this.#eventHandlers.onRequestTimeout();
-			},
-			onTransportError: () => {
-				this.#eventHandlers.onTransportError();
-			},
-			onAuthenticated: request => {
-				this.#eventHandlers.onAuthenticated(request);
-			},
-			onReceiveResponse: response => {
-				this.#receiveResponse(response);
-			},
+		const requestSender = new RequestSender(this.#ua, this.#request);
+
+		requestSender.on('@requesttimeout', () => {
+			this.emit('@requesttimeout');
+		});
+
+		requestSender.on('@transporterror', () => {
+			this.emit('@transporterror');
+		});
+
+		requestSender.on('@authenticated', request => {
+			this.emit('@authenticated', request);
+		});
+
+		requestSender.on('@receiveresponse', response => {
+			this.#receiveResponse(response);
 		});
 
 		requestSender.send();
@@ -92,25 +96,25 @@ export class DialogRequestSender {
 					clientTransaction.state === Transactions.Status.COMPLETED ||
 					clientTransaction.state === Transactions.Status.TERMINATED
 				) {
-					clientTransaction.removeListener('stateChanged', stateChanged);
+					clientTransaction.removeListener('@statechanged', stateChanged);
 					this.#dialog.uac_pending_reply = false;
 				}
 			};
 
-			clientTransaction.on('stateChanged', stateChanged);
+			clientTransaction.on('@statechanged', stateChanged);
 		}
 	}
 
 	#receiveResponse(response: IncomingResponse): void {
 		// RFC3261 12.2.1.2 408 or 481 is received for a request within a dialog.
 		if (response.status_code === 408 || response.status_code === 481) {
-			this.#eventHandlers.onDialogError(response);
+			this.emit('@dialogerror', response);
 		} else if (
 			response.method === Method.INVITE &&
 			response.status_code === 491
 		) {
 			if (this.#reattempt) {
-				this.#eventHandlers.onErrorResponse(response);
+				this.emit('@errorresponse', response);
 			} else {
 				// NOTE: The dialog always has a local sequence number here, since
 				// `Dialog.sendRequest()` created the request being retried.
@@ -127,9 +131,9 @@ export class DialogRequestSender {
 				}, 1000);
 			}
 		} else if (response.status_code >= 200 && response.status_code < 300) {
-			this.#eventHandlers.onSuccessResponse(response);
+			this.emit('@successresponse', response);
 		} else if (response.status_code >= 300) {
-			this.#eventHandlers.onErrorResponse(response);
+			this.emit('@errorresponse', response);
 		}
 	}
 }

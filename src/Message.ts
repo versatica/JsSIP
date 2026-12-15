@@ -67,6 +67,11 @@ export type MessageEventMap = {
 	 * The MESSAGE got no final positive response.
 	 */
 	failed: [event: MessageFailedEvent];
+	// Private events.
+	/**
+	 * @internal
+	 */
+	'@closed': [];
 };
 
 /**
@@ -314,16 +319,18 @@ export class Message extends EnhancedEventEmitter<MessageEventMap> {
 			request.body = body;
 		}
 
-		const requestSender = new RequestSender(this.#ua, request, {
-			onRequestTimeout: () => {
-				this.#onRequestTimeout();
-			},
-			onTransportError: () => {
-				this.#onTransportError();
-			},
-			onReceiveResponse: response => {
-				this.#receiveResponse(response);
-			},
+		const requestSender = new RequestSender(this.#ua, request);
+
+		requestSender.on('@requesttimeout', () => {
+			this.#onRequestTimeout();
+		});
+
+		requestSender.on('@transporterror', () => {
+			this.#onTransportError();
+		});
+
+		requestSender.on('@receiveresponse', response => {
+			this.#receiveResponse(response);
 		});
 
 		this.#newMessage('local', request);
@@ -474,7 +481,7 @@ export class Message extends EnhancedEventEmitter<MessageEventMap> {
 
 	#close(): void {
 		this.#closed = true;
-		this.#ua.destroyMessage(this);
+		this.emit('@closed');
 	}
 
 	// Internal callbacks.
