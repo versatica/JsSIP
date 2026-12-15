@@ -17,7 +17,8 @@ import {
 	OutgoingRequest,
 	type OutgoingRequestParams,
 } from './SIPMessage';
-import { Status as UAStatus, type UA } from './UA';
+import { Status as UAStatus } from './UA';
+import type { UACore } from './UACore';
 import { URI } from './URI';
 import * as Utils from './Utils';
 
@@ -152,6 +153,10 @@ export type SubscriberEventMap = {
 	/**
 	 * @internal
 	 */
+	'@new': [];
+	/**
+	 * @internal
+	 */
 	'@closed': [];
 };
 
@@ -217,7 +222,7 @@ type QueuedSubscribe = {
  * ```
  */
 export class Subscriber extends EnhancedEventEmitter<SubscriberEventMap> {
-	#ua: UA;
+	#ua: UACore;
 	#target: URI;
 	#expires: number;
 	#contentType?: string;
@@ -261,7 +266,7 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEventMap> {
 	 * @internal
 	 */
 	constructor(
-		ua: UA,
+		ua: UACore,
 		target: string | URI,
 		eventName: string,
 		accept: string,
@@ -298,7 +303,7 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEventMap> {
 
 		this.#ua = ua;
 
-		const normalized = this.#ua.normalizeTarget(target);
+		const normalized = Utils.normalizeTarget(target, this.#ua.hostPortParams);
 
 		if (!normalized) {
 			throw new TypeError(`Invalid target: ${target.toString()}`);
@@ -442,7 +447,7 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEventMap> {
 		let dialog;
 
 		try {
-			dialog = Dialog.Create(this.#ua, request, 'UAS');
+			dialog = this.#ua.createDialog(request, 'UAS');
 		} catch {
 			// NOTIFY without Contact.
 			request.reply(400);
@@ -695,7 +700,7 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEventMap> {
 
 		this.#state = State.WAITING_NOTIFY;
 
-		this.#ua.newSubscriber(this);
+		this.emit('@new');
 
 		const request = new OutgoingRequest(
 			Method.SUBSCRIBE,
@@ -797,7 +802,7 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEventMap> {
 				let dialog;
 
 				try {
-					dialog = Dialog.Create(this.#ua, response, 'UAC');
+					dialog = this.#ua.createDialog(response, 'UAC');
 				} catch {
 					// OK response without Contact.
 					this.#terminateDialog(

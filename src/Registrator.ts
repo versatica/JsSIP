@@ -10,7 +10,7 @@ import { Logger } from './Logger';
 import { NameAddrHeader } from './NameAddrHeader';
 import { RequestSender } from './RequestSender';
 import { type IncomingResponse, OutgoingRequest } from './SIPMessage';
-import type { UA } from './UA';
+import type { UACore } from './UACore';
 import { URI } from './URI';
 import * as Utils from './Utils';
 
@@ -91,6 +91,10 @@ export type RegistratorEvents = {
 	 * @internal
 	 */
 	'@registrationfailed': [event: UnregisteredEvent];
+	/**
+	 * @internal
+	 */
+	'@registrationexpiring': [];
 };
 
 /**
@@ -109,7 +113,7 @@ export type RegistratorEvents = {
  * ```
  */
 export class Registrator extends EnhancedEventEmitter<RegistratorEvents> {
-	#ua: UA;
+	#ua: UACore;
 	#registrar: URI;
 	#expires: number;
 	#callId: string;
@@ -133,13 +137,13 @@ export class Registrator extends EnhancedEventEmitter<RegistratorEvents> {
 	 *
 	 * @internal
 	 */
-	constructor(ua: UA) {
+	constructor(ua: UACore) {
 		super();
 
 		this.#ua = ua;
 
-		this.#registrar = ua.configuration.registrar_server;
-		this.#expires = ua.configuration.register_expires;
+		this.#registrar = ua.configuration.registrarServer;
+		this.#expires = ua.configuration.registerExpires;
 
 		// Call-ID and CSeq values RFC3261 10.2.
 		this.#callId = Utils.createRandomToken(22);
@@ -154,7 +158,7 @@ export class Registrator extends EnhancedEventEmitter<RegistratorEvents> {
 		this.#contact += ';+sip.ice';
 
 		// Contents of the sip.instance Contact header parameter.
-		this.#sipInstance = `"<urn:uuid:${this.#ua.configuration.instance_id}>"`;
+		this.#sipInstance = `"<urn:uuid:${this.#ua.configuration.instanceId}>"`;
 
 		this.#contact += `;reg-id=${this.#regId}`;
 		this.#contact += `;+sip.instance=${this.#sipInstance}`;
@@ -252,13 +256,11 @@ export class Registrator extends EnhancedEventEmitter<RegistratorEvents> {
 
 		let fromTag = Utils.newTag();
 
-		if (this.#ua.configuration.register_from_tag_trail) {
-			if (
-				typeof this.#ua.configuration.register_from_tag_trail === 'function'
-			) {
-				fromTag += this.#ua.configuration.register_from_tag_trail();
+		if (this.#ua.configuration.registerFromTagTrail) {
+			if (typeof this.#ua.configuration.registerFromTagTrail === 'function') {
+				fromTag += this.#ua.configuration.registerFromTagTrail();
 			} else {
-				fromTag += this.#ua.configuration.register_from_tag_trail;
+				fromTag += this.#ua.configuration.registerFromTagTrail;
 			}
 		}
 
@@ -377,13 +379,7 @@ export class Registrator extends EnhancedEventEmitter<RegistratorEvents> {
 					this.#registrationTimer = setTimeout(() => {
 						this.#registrationTimer = undefined;
 
-						// If there are no listeners for registrationExpiring, renew registration.
-						// If there are listeners, let the function listening do the register call.
-						if (this.#ua.listeners('registrationExpiring').length === 0) {
-							this.register();
-						} else {
-							this.#ua.emit('registrationExpiring');
-						}
+						this.emit('@registrationexpiring');
 					}, timeout);
 
 					// Save gruu values.

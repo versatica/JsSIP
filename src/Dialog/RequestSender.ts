@@ -4,7 +4,7 @@ import { EnhancedEventEmitter } from '../enhancedEvents';
 import { RequestSender } from '../RequestSender';
 import type { IncomingResponse, OutgoingRequest } from '../SIPMessage';
 import * as Transactions from '../Transactions';
-import type { UA } from '../UA';
+import type { UACore } from '../UACore';
 
 /**
  * What a child asks its owner for when it has a request to send. The sender
@@ -34,7 +34,7 @@ export type DialogRequestSenderEvents = {
 
 export class DialogRequestSender extends EnhancedEventEmitter<DialogRequestSenderEvents> {
 	#dialog: Dialog;
-	#ua: UA;
+	#ua: UACore;
 	#request: OutgoingRequest;
 	/**
 	 * RFC3261 14.1 Modifying an Existing Session. UAC Behavior.

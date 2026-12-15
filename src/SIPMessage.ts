@@ -17,7 +17,7 @@ import { Logger } from './Logger';
 import { NameAddrHeader } from './NameAddrHeader';
 import type { Status as TransactionStatus } from './Transactions';
 import type { Transport } from './Transport';
-import type { UA } from './UA';
+import type { UAContext } from './UACore';
 import { URI } from './URI';
 import {
 	cloneArray,
@@ -60,7 +60,7 @@ export type IncomingHeader = {
 };
 
 /**
- * Parameters that take priority over the `ua.configuration` ones.
+ * Parameters that take priority over the configured ones.
  */
 export type OutgoingRequestParams = {
 	/**
@@ -148,11 +148,11 @@ export interface ServerTransactionLike extends EnhancedEventEmitter {
  */
 export class OutgoingRequest {
 	/**
-	 * The UA that sends the request.
+	 * What the request is built in.
 	 *
 	 * @internal
 	 */
-	ua: UA;
+	context: UAContext;
 	/**
 	 * Header fields we set, indexed by their capitalized name. A
 	 * header field may appear several times, hence the array.
@@ -215,7 +215,7 @@ export class OutgoingRequest {
 	/**
 	 * @param method - Request method, such as `INVITE` or `BYE`.
 	 * @param ruri - Request-URI, so the address the request is sent to.
-	 * @param ua - The UA that sends the request.
+	 * @param context - What the request is built in.
 	 * @param params - Values that take priority over the ones the UA is
 	 *   configured with.
 	 * @param extraHeaders - Whole `Name: value` header field lines to add to
@@ -223,35 +223,35 @@ export class OutgoingRequest {
 	 * @param body - Body of the request, if any.
 	 *
 	 * @throws
-	 * - `TypeError` if `method`, `ruri` or `ua` is not given.
+	 * - `TypeError` if `method`, `ruri` or `context` is not given.
 	 */
 	constructor(
 		method: string,
 		ruri: URI,
-		ua: UA,
+		context: UAContext,
 		params?: OutgoingRequestParams | null,
 		extraHeaders?: string[] | null,
 		body?: string
 	) {
 		// Mandatory parameters check.
-		if (!method || !ruri || !ua) {
+		if (!method || !ruri || !context) {
 			throw new TypeError(
-				'missing or invalid "method", "ruri" or "ua" parameter'
+				'missing or invalid "method", "ruri" or "context" parameter'
 			);
 		}
 
 		params = params || {};
 
-		this.ua = ua;
+		this.context = context;
 		this.headers = {};
 		this.method = method;
 		this.ruri = ruri;
 		this.body = body;
 		this.extraHeaders = cloneArray(extraHeaders);
 
-		if (this.ua.configuration.extra_headers) {
+		if (this.context.configuration.extraHeaders) {
 			this.extraHeaders = this.extraHeaders.concat(
-				this.ua.configuration.extra_headers
+				this.context.configuration.extraHeaders
 			);
 		}
 
@@ -260,8 +260,8 @@ export class OutgoingRequest {
 		// Route.
 		if (params.route_set) {
 			this.setHeader('route', params.route_set);
-		} else if (ua.configuration.use_preloaded_route) {
-			this.setHeader('route', `<${ua.transport.sip_uri};lr>`);
+		} else if (context.configuration.usePreloadedRoute) {
+			this.setHeader('route', `<${context.transport.sip_uri};lr>`);
 		}
 
 		// Via. Empty header, will be filled by the client transaction.
@@ -285,14 +285,14 @@ export class OutgoingRequest {
 		this.setHeader('to', this.to.toString());
 
 		// From.
-		const from_uri = params.from_uri || ua.configuration.uri;
+		const from_uri = params.from_uri || context.configuration.uri;
 		const fromParams = { tag: params.from_tag || newTag() };
 		let display_name: string | null;
 
 		if (typeof params.from_display_name !== 'undefined') {
 			display_name = params.from_display_name;
-		} else if (ua.configuration.display_name) {
-			display_name = ua.configuration.display_name;
+		} else if (context.configuration.displayName) {
+			display_name = context.configuration.displayName;
 		} else {
 			display_name = null;
 		}
@@ -306,7 +306,7 @@ export class OutgoingRequest {
 
 		// Call-ID.
 		const call_id =
-			params.call_id || ua.configuration.call_id_prefix + createRandomToken(15);
+			params.call_id || context.callIdPrefix + createRandomToken(15);
 
 		this.call_id = call_id;
 		this.setHeader('call-id', call_id);
@@ -469,11 +469,11 @@ export class OutgoingRequest {
 			}
 
 			case Method.INVITE: {
-				if (this.ua.configuration.session_timers) {
+				if (this.context.configuration.sessionTimers) {
 					supported.push('timer');
 				}
 
-				if (this.ua.contact.pub_gruu || this.ua.contact.temp_gruu) {
+				if (this.context.contact.pub_gruu || this.context.contact.temp_gruu) {
 					supported.push('gruu');
 				}
 
@@ -483,7 +483,7 @@ export class OutgoingRequest {
 			}
 
 			case Method.UPDATE: {
-				if (this.ua.configuration.session_timers) {
+				if (this.context.configuration.sessionTimers) {
 					supported.push('timer');
 				}
 
@@ -495,7 +495,8 @@ export class OutgoingRequest {
 
 		supported.push('outbound');
 
-		const userAgent = this.ua.configuration.user_agent || JsSIP_C.USER_AGENT;
+		const userAgent =
+			this.context.configuration.userAgent || JsSIP_C.USER_AGENT;
 
 		// Allow.
 		msg += `Allow: ${JsSIP_C.ALLOWED_METHODS}\r\n`;
@@ -521,7 +522,7 @@ export class OutgoingRequest {
 	 * @internal
 	 */
 	clone(): OutgoingRequest {
-		const request = new OutgoingRequest(this.method, this.ruri, this.ua);
+		const request = new OutgoingRequest(this.method, this.ruri, this.context);
 
 		Object.keys(this.headers).forEach(name => {
 			request.headers[name] = this.headers[name]!.slice();
@@ -553,12 +554,12 @@ export class InitialOutgoingInviteRequest extends OutgoingRequest {
 
 	constructor(
 		ruri: URI,
-		ua: UA,
+		context: UAContext,
 		params?: OutgoingRequestParams | null,
 		extraHeaders?: string[] | null,
 		body?: string
 	) {
-		super(Method.INVITE, ruri, ua, params, extraHeaders, body);
+		super(Method.INVITE, ruri, context, params, extraHeaders, body);
 	}
 
 	/**
@@ -577,7 +578,7 @@ export class InitialOutgoingInviteRequest extends OutgoingRequest {
 	 * A copy of the request that is bound to the same client transaction.
 	 */
 	override clone(): InitialOutgoingInviteRequest {
-		const request = new InitialOutgoingInviteRequest(this.ruri, this.ua);
+		const request = new InitialOutgoingInviteRequest(this.ruri, this.context);
 
 		Object.keys(this.headers).forEach(name => {
 			request.headers[name] = this.headers[name]!.slice();
@@ -690,9 +691,9 @@ export type IncomingMessageParams = {
  */
 export type IncomingRequestParams = IncomingMessageParams & {
 	/**
-	 * The UA that received the request.
+	 * What the request was received in.
 	 */
-	ua: UA;
+	context: UAContext;
 	/**
 	 * Request-URI, so the address the request was sent to.
 	 */
@@ -1077,11 +1078,11 @@ export class IncomingMessage {
  */
 export class IncomingRequest extends IncomingMessage {
 	/**
-	 * The UA that received the request.
+	 * What the request was received in.
 	 *
 	 * @internal
 	 */
-	ua: UA;
+	context: UAContext;
 	/**
 	 * Request URI of the SIP message.
 	 */
@@ -1100,10 +1101,10 @@ export class IncomingRequest extends IncomingMessage {
 	 */
 	server_transaction: ServerTransactionLike | null;
 
-	constructor({ ua, ruri, ...params }: IncomingRequestParams) {
+	constructor({ context, ruri, ...params }: IncomingRequestParams) {
 		super(params);
 
-		this.ua = ua;
+		this.context = context;
 		this.ruri = ruri;
 		this.transport = null;
 		this.server_transaction = null;
@@ -1170,8 +1171,10 @@ export class IncomingRequest extends IncomingMessage {
 		reason = reason || JsSIP_C.REASON_PHRASE[status_code] || '';
 		extraHeaders = cloneArray(extraHeaders);
 
-		if (this.ua.configuration.extra_headers) {
-			extraHeaders = extraHeaders.concat(this.ua.configuration.extra_headers);
+		if (this.context.configuration.extraHeaders) {
+			extraHeaders = extraHeaders.concat(
+				this.context.configuration.extraHeaders
+			);
 		}
 
 		let response = `SIP/2.0 ${status_code} ${reason}\r\n`;
@@ -1212,11 +1215,11 @@ export class IncomingRequest extends IncomingMessage {
 		// Supported.
 		switch (this.method) {
 			case Method.INVITE: {
-				if (this.ua.configuration.session_timers) {
+				if (this.context.configuration.sessionTimers) {
 					supported.push('timer');
 				}
 
-				if (this.ua.contact.pub_gruu || this.ua.contact.temp_gruu) {
+				if (this.context.contact.pub_gruu || this.context.contact.temp_gruu) {
 					supported.push('gruu');
 				}
 
@@ -1226,7 +1229,7 @@ export class IncomingRequest extends IncomingMessage {
 			}
 
 			case Method.UPDATE: {
-				if (this.ua.configuration.session_timers) {
+				if (this.context.configuration.sessionTimers) {
 					supported.push('timer');
 				}
 
@@ -1334,8 +1337,8 @@ export class IncomingRequest extends IncomingMessage {
 		response += `Call-ID: ${this.call_id}\r\n`;
 		response += `CSeq: ${this.cseq} ${this.method}\r\n`;
 
-		if (this.ua.configuration.extra_headers) {
-			for (const header of this.ua.configuration.extra_headers) {
+		if (this.context.configuration.extraHeaders) {
+			for (const header of this.context.configuration.extraHeaders) {
 				response += `${header.trim()}\r\n`;
 			}
 		}

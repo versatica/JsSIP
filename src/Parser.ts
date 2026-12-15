@@ -2,7 +2,7 @@ import * as Grammar from './Grammar';
 import { IncomingMessageBuilder } from './IncomingMessageBuilder';
 import { Logger } from './Logger';
 import type { IncomingRequest, IncomingResponse } from './SIPMessage';
-import type { UA } from './UA';
+import type { UAContext } from './UACore';
 
 const logger = new Logger('Parser');
 
@@ -11,7 +11,7 @@ const logger = new Logger('Parser');
  */
 export const parseMessage = (
 	data: string,
-	ua: UA
+	context: UAContext
 ): IncomingRequest | IncomingResponse | undefined => {
 	let bodyStart: number;
 	let headerEnd = data.indexOf('\r\n');
@@ -102,7 +102,7 @@ export const parseMessage = (
 		return undefined;
 	}
 
-	return builder.buildRequest(ua, data, parsed.method, parsed.uri, body);
+	return builder.buildRequest(context, data, parsed.method, parsed.uri, body);
 };
 
 /**

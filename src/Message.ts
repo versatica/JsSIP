@@ -16,7 +16,7 @@ import {
 	OutgoingRequest,
 	type OutgoingRequestParams,
 } from './SIPMessage';
-import type { UA } from './UA';
+import type { UACore } from './UACore';
 import { URI } from './URI';
 import * as Utils from './Utils';
 
@@ -71,7 +71,23 @@ export type MessageEventMap = {
 	/**
 	 * @internal
 	 */
+	'@new': [data: NewMessageData];
+	/**
+	 * @internal
+	 */
 	'@closed': [];
+};
+
+/**
+ * What a message reports about itself as soon as it has a direction, so that
+ * the UA can hold it and report it in turn.
+ *
+ * @internal
+ */
+export type NewMessageData = {
+	originator: Originator;
+	message: Message;
+	request: OutgoingRequest | IncomingRequest;
 };
 
 /**
@@ -175,7 +191,7 @@ export type RejectOptions = {
  * ```
  */
 export class Message extends EnhancedEventEmitter<MessageEventMap> {
-	#ua: UA;
+	#ua: UACore;
 	#request?: OutgoingRequest | IncomingRequest;
 	#closed = false;
 	#direction?: Direction;
@@ -196,7 +212,7 @@ export class Message extends EnhancedEventEmitter<MessageEventMap> {
 	 *
 	 * @internal
 	 */
-	constructor(ua: UA) {
+	constructor(ua: UACore) {
 		super();
 
 		this.#ua = ua;
@@ -263,7 +279,7 @@ export class Message extends EnhancedEventEmitter<MessageEventMap> {
 		}
 
 		// Check target validity.
-		const uri = this.#ua.normalizeTarget(target);
+		const uri = Utils.normalizeTarget(target, this.#ua.hostPortParams);
 
 		if (!uri) {
 			throw new TypeError(`Invalid target: ${originalTarget.toString()}`);
@@ -500,7 +516,7 @@ export class Message extends EnhancedEventEmitter<MessageEventMap> {
 			this.#remoteIdentity = request.to;
 		}
 
-		this.#ua.newMessage(this, {
+		this.emit('@new', {
 			originator,
 			message: this,
 			request,

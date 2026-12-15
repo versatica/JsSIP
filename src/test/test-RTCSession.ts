@@ -694,6 +694,37 @@ describe('RTCSession', () => {
 		expect(socket.requests('BYE')).toHaveLength(0);
 	});
 
+	test('the BYE held back goes out once the ACK arrives', async () => {
+		const socket = new CallerSocket();
+		const { ua, session } = await receiveCall(socket);
+
+		const letAckThrough = socket.holdAckBack();
+
+		session.answer({ mediaConstraints: { audio: true, video: false } });
+
+		await once(session, 'accepted');
+
+		session.terminate();
+
+		await delay(50);
+
+		expect(socket.requests('BYE')).toHaveLength(0);
+
+		letAckThrough();
+
+		await delay(50);
+
+		// The dialog the ACK is routed through outlived the session, so the
+		// BYE goes out, and only once.
+		const bye = socket.requests('BYE');
+
+		expect(bye).toHaveLength(1);
+
+		socket.receive(buildResponse(bye[0]!, 200));
+
+		await stopUA(ua);
+	});
+
 	test('an INVITE that replaces a call waiting for the ACK is declined', async () => {
 		const socket = new CallerSocket();
 		const { ua, session } = await receiveCall(socket);

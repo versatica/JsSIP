@@ -1,8 +1,14 @@
 import type { Configuration } from './Configuration';
 import * as config from './Configuration';
 import * as JsSIP_C from './Constants';
-import { Method, type Originator } from './Constants';
-import { type Dialog, DialogId } from './Dialog';
+import { Method } from './Constants';
+import type { Credentials } from './Credentials';
+import {
+	Dialog,
+	DialogId,
+	type DialogType,
+	Status as DialogStatus,
+} from './Dialog';
 import { EnhancedEventEmitter } from './enhancedEvents';
 import { ConfigurationError } from './Exceptions';
 import { Logger } from './Logger';
@@ -24,6 +30,7 @@ import {
 } from './RTCSession';
 import { sanityCheck } from './sanityCheck';
 import {
+	type IncomingMessage,
 	IncomingRequest,
 	IncomingResponse,
 	type OutgoingRequest,
@@ -38,6 +45,7 @@ import {
 	type TransportDataEvent,
 	type TransportDisconnectedEvent,
 } from './Transport';
+import type { UACore } from './UACore';
 import { URI } from './URI';
 import * as Utils from './Utils';
 
@@ -287,51 +295,6 @@ export type UAConfiguration = {
 	 * @defaultValue `null`
 	 */
 	extra_headers?: string[];
-};
-
-/**
- * The configuration of a running UA, which {@link UA.configuration} hands
- * out.
- *
- * @remarks
- * - The parameters a UA computes for itself are set, and `sockets` is gone:
- *   it is consumed by the `Transport` and removed.
- *
- * @internal
- */
-export type LoadedConfiguration = Omit<
-	Configuration,
-	'sockets' | 'display_name'
-> & {
-	/**
-	 * A `0` given as a number is turned into the string `'0'`, so a loaded
-	 * display name is always text.
-	 */
-	display_name: string | null;
-	uri: URI;
-	contact_uri: URI;
-	registrar_server: URI;
-	instance_id: string;
-	/**
-	 * Random token every Call-ID the UA generates begins with.
-	 */
-	call_id_prefix: string;
-	/**
-	 * {@link Configuration.uri} without its scheme and user part, so the
-	 * host, port and URI parameters.
-	 */
-	hostport_params: string;
-};
-
-// The configuration while `#loadConfig()` is filling it in: the validated
-// parameters, plus the computed ones it is about to add.
-//
-// TODO: `#loadConfig()` mutates the object it starts from rather than
-// deriving a value of its own, which is what forces the two types and the
-// cast between them. See the TODO at the top of `Configuration.ts`.
-type WorkingConfiguration = Configuration & {
-	call_id_prefix?: string;
-	hostport_params?: string;
 };
 
 /**
@@ -650,7 +613,7 @@ export type UAEventMap = {
  * ua.start();
  * ```
  */
-export class UA extends EnhancedEventEmitter<UAEventMap> {
+export class UA extends EnhancedEventEmitter<UAEventMap> implements UACore {
 	// The transaction tables, indexed by transaction id.
 	readonly #transactions: Transactions.TransactionRegistry = {
 		nist: new Map(),
@@ -665,14 +628,21 @@ export class UA extends EnhancedEventEmitter<UAEventMap> {
 	 * @internal
 	 */
 	readonly applicants: Set<Message | Options> = new Set();
-	#configuration: WorkingConfiguration;
-	#dynConfiguration: { register?: boolean } = {};
+	#configuration: Configuration;
+	#credentials: Credentials;
+	// Values the UA derives from its configuration and keeps for itself.
+	#callIdPrefix = Utils.createRandomToken(5);
+	#hostPortParams: string;
+	// Whether to register as soon as the transport is up, which starts as the
+	// configured `register` and is what `register()` and `unregister()`
+	// really change. Unset until `start()` decides.
+	#autoRegister?: boolean;
 	#dialogs: Map<string, Dialog> = new Map();
 	#sessions: Map<string, RTCSession> = new Map();
 	// Subscriber instances with a subscription sent or established.
 	#subscribers: Set<Subscriber> = new Set();
-	#transport!: Transport;
-	#contact!: UAContact;
+	#transport: Transport;
+	#contact: UAContact;
 	#status: Status = Status.INIT;
 	#registrator: Registrator;
 	#closeTimer?: ReturnType<typeof setTimeout>;
@@ -696,35 +666,29 @@ export class UA extends EnhancedEventEmitter<UAEventMap> {
 
 		super();
 
-		this.#configuration = Object.assign({}, config.DEFAULT_CONFIGURATION);
-
 		// Load configuration.
 		try {
-			this.#loadConfig(configuration);
+			const loaded = this.#loadConfig(configuration);
+
+			this.#configuration = loaded.configuration;
+			this.#credentials = loaded.credentials;
+			this.#transport = this.#createTransport(loaded.sockets);
 		} catch (error) {
 			this.#status = Status.NOT_READY;
 
 			throw error;
 		}
 
+		this.#handleTransport();
+
+		this.#hostPortParams =
+			this.#configuration.uri.toHostPort() + this.#configuration.uri.toParams();
+		this.#contact = createContact(this.#configuration.contactUri);
+
 		// Initialize registrator.
 		this.#registrator = new Registrator(this);
 
-		this.#registrator.on('@registered', data => {
-			this.emit('registered', data);
-		});
-
-		this.#registrator.on('@registrationrefreshed', data => {
-			this.emit('registrationRefreshed', data);
-		});
-
-		this.#registrator.on('@unregistered', data => {
-			this.emit('unregistered', data);
-		});
-
-		this.#registrator.on('@registrationfailed', data => {
-			this.emit('registrationFailed', data);
-		});
+		this.#handleRegistrator();
 	}
 
 	/**
@@ -746,8 +710,49 @@ export class UA extends EnhancedEventEmitter<UAEventMap> {
 	 *
 	 * @internal
 	 */
-	get configuration(): LoadedConfiguration {
-		return this.#configuration as LoadedConfiguration;
+	get configuration(): Configuration {
+		return this.#configuration;
+	}
+
+	/**
+	 * What the UA authenticates with, which a request sender reads to answer
+	 * a challenge and updates with what it taught.
+	 *
+	 * @internal
+	 */
+	get credentials(): Credentials {
+		return this.#credentials;
+	}
+
+	/**
+	 * Random token every Call-ID the UA generates begins with, so that a
+	 * request it sent can be told apart from anyone else's when it comes
+	 * back.
+	 *
+	 * @internal
+	 */
+	get callIdPrefix(): string {
+		return this.#callIdPrefix;
+	}
+
+	/**
+	 * Host the UA announces in the `sent-by` of the Via header field, which is
+	 * the host of its Contact.
+	 *
+	 * @internal
+	 */
+	get viaHost(): string {
+		return this.#configuration.contactUri.host;
+	}
+
+	/**
+	 * Domain filled in for a target given without one, so the address of
+	 * record of the UA without its scheme and user part.
+	 *
+	 * @internal
+	 */
+	get hostPortParams(): string {
+		return this.#hostPortParams;
 	}
 
 	/**
@@ -771,6 +776,110 @@ export class UA extends EnhancedEventEmitter<UAEventMap> {
 	 */
 	set data(data: unknown) {
 		this.#data = data;
+	}
+
+	// =====================================
+	//  Configuration parameters the UA
+	//  accepts changes to while it runs.
+	// =====================================
+
+	/**
+	 * Username used to authenticate.
+	 */
+	get authorizationUser(): string | undefined {
+		return this.#credentials.authorizationUser;
+	}
+
+	/**
+	 * Change the username used to authenticate.
+	 */
+	set authorizationUser(authorizationUser: string | undefined) {
+		this.#credentials.authorizationUser = authorizationUser;
+	}
+
+	/**
+	 * The plain SIP authentication password.
+	 */
+	get password(): string | undefined {
+		return this.#credentials.password;
+	}
+
+	/**
+	 * Replace the plain SIP authentication password.
+	 */
+	set password(password: string | undefined) {
+		this.#credentials.password = password;
+	}
+
+	/**
+	 * SIP authentication realm.
+	 */
+	get realm(): string | undefined {
+		return this.#credentials.realm;
+	}
+
+	/**
+	 * Change the SIP authentication realm.
+	 */
+	set realm(realm: string | undefined) {
+		this.#credentials.realm = realm;
+	}
+
+	/**
+	 * `HA1` hash of the credentials, for Digest authentication.
+	 */
+	get ha1(): string | undefined {
+		return this.#credentials.ha1;
+	}
+
+	/**
+	 * Set the `HA1` hash, which drops the plain {@link UA.password}.
+	 */
+	set ha1(ha1: string | undefined) {
+		this.#credentials.ha1 = ha1;
+	}
+
+	/**
+	 * Token used as authentication credential, carried in the Authorization
+	 * header field of every outgoing request with the Bearer scheme.
+	 */
+	get authorizationJwt(): string | undefined {
+		return this.#credentials.authorizationJwt;
+	}
+
+	/**
+	 * Replace the token used as authentication credential.
+	 */
+	set authorizationJwt(authorizationJwt: string | undefined) {
+		this.#credentials.authorizationJwt = authorizationJwt;
+	}
+
+	/**
+	 * Descriptive name shown to the called party.
+	 */
+	get displayName(): string | undefined {
+		return this.#configuration.displayName;
+	}
+
+	/**
+	 * Change the name shown to the called party.
+	 */
+	set displayName(displayName: string | undefined) {
+		this.#configuration.displayName = displayName;
+	}
+
+	/**
+	 * Custom SIP header fields added to every request and response.
+	 */
+	get extraHeaders(): string[] | undefined {
+		return this.#configuration.extraHeaders;
+	}
+
+	/**
+	 * Replace the header fields added to every request and response.
+	 */
+	set extraHeaders(extraHeaders: string[] | undefined) {
+		this.#configuration.extraHeaders = extraHeaders;
 	}
 
 	// =================
@@ -806,8 +915,7 @@ export class UA extends EnhancedEventEmitter<UAEventMap> {
 			);
 		}
 
-		// Set dynamic configuration.
-		this.#dynConfiguration.register = this.#configuration.register;
+		this.#autoRegister = this.#configuration.register;
 	}
 
 	/**
@@ -816,7 +924,7 @@ export class UA extends EnhancedEventEmitter<UAEventMap> {
 	register(): void {
 		logger.debug('register()');
 
-		this.#dynConfiguration.register = true;
+		this.#autoRegister = true;
 		this.#registrator.register();
 	}
 
@@ -826,7 +934,7 @@ export class UA extends EnhancedEventEmitter<UAEventMap> {
 	unregister(options?: UnregisterOptions): void {
 		logger.debug('unregister()');
 
-		this.#dynConfiguration.register = false;
+		this.#autoRegister = false;
 		this.#registrator.unregister(options);
 	}
 
@@ -862,6 +970,7 @@ export class UA extends EnhancedEventEmitter<UAEventMap> {
 
 		const session = new RTCSession(this);
 
+		this.#handleRTCSession(session);
 		session.connect(target, options);
 
 		return session;
@@ -882,6 +991,7 @@ export class UA extends EnhancedEventEmitter<UAEventMap> {
 
 		const message = new Message(this);
 
+		this.#handleMessage(message);
 		message.send(target, body, options);
 
 		return message;
@@ -911,7 +1021,11 @@ export class UA extends EnhancedEventEmitter<UAEventMap> {
 	): Subscriber {
 		logger.debug('subscribe()');
 
-		return new Subscriber(this, target, eventName, accept, options);
+		const subscriber = new Subscriber(this, target, eventName, accept, options);
+
+		this.#handleSubscriber(subscriber);
+
+		return subscriber;
 	}
 
 	/**
@@ -955,6 +1069,7 @@ export class UA extends EnhancedEventEmitter<UAEventMap> {
 
 		const message = new Options(this);
 
+		this.#handleOptions(message);
 		message.send(target, body, options);
 
 		return message;
@@ -981,7 +1096,7 @@ export class UA extends EnhancedEventEmitter<UAEventMap> {
 		logger.debug('stop()');
 
 		// Remove dynamic settings.
-		this.#dynConfiguration = {};
+		this.#autoRegister = undefined;
 
 		if (this.#status === Status.USER_CLOSED) {
 			logger.debug('UA already closed');
@@ -1034,42 +1149,32 @@ export class UA extends EnhancedEventEmitter<UAEventMap> {
 	}
 
 	/**
-	 * Turn a string into the SIP URI a request can be sent to, filling in the
-	 * host of the UA when the string carries none.
-	 *
-	 * @remarks
-	 * - What every class that takes a target calls on the UA.
-	 *
-	 * @internal
-	 */
-	normalizeTarget(target: string | URI): URI | undefined {
-		return Utils.normalizeTarget(target, this.configuration.hostport_params);
-	}
-
-	/**
 	 * Read back a configuration parameter.
 	 *
+	 * @deprecated Each parameter has an accessor of its own:
+	 *   {@link UA.authorizationUser}, {@link UA.realm}, {@link UA.ha1} and
+	 *   {@link UA.authorizationJwt}.
+	 *
 	 * @remarks
-	 * - Only the credentials can be read: `authorization_user`, `realm`,
-	 *   `ha1` and `authorization_jwt`. Anything else logs a warning and
-	 *   gives `undefined`.
+	 * - Only those four can be read. Anything else logs a warning and gives
+	 *   `undefined`.
 	 */
-	get(parameter: string): string | null | undefined {
+	get(parameter: string): string | undefined {
 		switch (parameter) {
 			case 'authorization_user': {
-				return this.configuration.authorization_user;
+				return this.authorizationUser;
 			}
 
 			case 'realm': {
-				return this.configuration.realm;
+				return this.realm;
 			}
 
 			case 'ha1': {
-				return this.configuration.ha1;
+				return this.ha1;
 			}
 
 			case 'authorization_jwt': {
-				return this.configuration.authorization_jwt;
+				return this.authorizationJwt;
 			}
 
 			default: {
@@ -1085,54 +1190,55 @@ export class UA extends EnhancedEventEmitter<UAEventMap> {
 	 *
 	 * @returns Whether the parameter is one that can be set.
 	 *
+	 * @deprecated Each parameter has an accessor of its own:
+	 *   {@link UA.authorizationUser}, {@link UA.password}, {@link UA.realm},
+	 *   {@link UA.ha1}, {@link UA.authorizationJwt}, {@link UA.displayName}
+	 *   and {@link UA.extraHeaders}.
+	 *
 	 * @remarks
-	 * - Only `authorization_user`, `password`, `realm`, `ha1`,
-	 *   `authorization_jwt`, `display_name` and `extra_headers` can be set.
-	 *   Anything else logs a warning and gives `false`.
-	 * - Setting `ha1` deletes the plain password.
+	 * - Only those seven can be set. Anything else logs a warning and gives
+	 *   `false`.
 	 */
 	set(parameter: string, value: unknown): boolean {
 		switch (parameter) {
 			case 'authorization_user': {
-				this.#configuration.authorization_user = String(value);
+				this.authorizationUser = String(value);
 
 				break;
 			}
 
 			case 'password': {
-				this.#configuration.password = String(value);
+				this.password = String(value);
 
 				break;
 			}
 
 			case 'realm': {
-				this.#configuration.realm = String(value);
+				this.realm = String(value);
 
 				break;
 			}
 
 			case 'ha1': {
-				this.#configuration.ha1 = String(value);
-				// Delete the plain SIP password.
-				this.#configuration.password = null;
+				this.ha1 = String(value);
 
 				break;
 			}
 
 			case 'authorization_jwt': {
-				this.#configuration.authorization_jwt = String(value);
+				this.authorizationJwt = String(value);
 
 				break;
 			}
 
 			case 'display_name': {
-				this.#configuration.display_name = value as string;
+				this.displayName = value as string;
 
 				break;
 			}
 
 			case 'extra_headers': {
-				this.#configuration.extra_headers = value as string[];
+				this.extraHeaders = value as string[];
 
 				break;
 			}
@@ -1152,9 +1258,79 @@ export class UA extends EnhancedEventEmitter<UAEventMap> {
 	// ==========================
 
 	/**
+	 * Build the transaction an outgoing request is sent over, and hold it
+	 * until it closes.
+	 *
+	 * @remarks
+	 * - What a request sender asks for. An ACK gets a transaction that is not
+	 *   a real one, which the UA does not hold.
+	 *
 	 * @internal
 	 */
-	newTransaction(transaction: Transactions.Transaction): void {
+	createClientTransaction(
+		request: OutgoingRequest
+	): Transactions.ClientTransaction {
+		switch (request.method) {
+			case Method.INVITE: {
+				const transaction = new Transactions.InviteClientTransaction(
+					this,
+					this.#transport,
+					request
+				);
+
+				this.#addTransaction(transaction);
+
+				return transaction;
+			}
+
+			case Method.ACK: {
+				return new Transactions.AckClientTransaction(
+					this,
+					this.#transport,
+					request
+				);
+			}
+
+			default: {
+				const transaction = new Transactions.NonInviteClientTransaction(
+					this,
+					this.#transport,
+					request
+				);
+
+				this.#addTransaction(transaction);
+
+				return transaction;
+			}
+		}
+	}
+
+	/**
+	 * Build the dialog the message creates, and hold it until it closes.
+	 *
+	 * @throws
+	 * - `DialogError` if the message cannot establish a dialog.
+	 *
+	 * @internal
+	 */
+	createDialog(
+		message: IncomingMessage,
+		type: DialogType,
+		state?: DialogStatus
+	): Dialog {
+		const dialog = Dialog.Create(this, message, type, state);
+		const id = dialog.id.toString();
+
+		this.#dialogs.set(id, dialog);
+
+		dialog.once('@closed', () => {
+			this.#dialogs.delete(id);
+		});
+
+		return dialog;
+	}
+
+	#addTransaction(transaction: Transactions.Transaction): void {
 		// Each transaction goes in the table its own `type` names, a pairing
 		// the union cannot express.
 		const table = this.#transactions[transaction.type] as Map<
@@ -1192,81 +1368,56 @@ export class UA extends EnhancedEventEmitter<UAEventMap> {
 		this.#mayClose();
 	}
 
-	/**
-	 * @internal
-	 */
-	newDialog(dialog: Dialog): void {
-		this.#dialogs.set(dialog.id.toString(), dialog);
+	#handleMessage(message: Message): void {
+		message.once('@new', data => {
+			this.applicants.add(message);
 
-		dialog.once('@closed', () => {
-			this.#dialogs.delete(dialog.id.toString());
+			message.once('@closed', () => {
+				this.applicants.delete(message);
+			});
+
+			this.emit('newMessage', data as IncomingMessageEvent);
 		});
 	}
 
-	/**
-	 * @internal
-	 */
-	newMessage(
-		message: Message,
-		data: {
-			originator: Originator;
-			message: Message;
-			request: OutgoingRequest | IncomingRequest;
-		}
-	): void {
-		this.applicants.add(message);
+	#handleOptions(message: Options): void {
+		message.once('@new', data => {
+			this.applicants.add(message);
 
-		message.once('@closed', () => {
-			this.applicants.delete(message);
-		});
+			message.once('@closed', () => {
+				this.applicants.delete(message);
+			});
 
-		this.emit('newMessage', data as IncomingMessageEvent);
-	}
-
-	/**
-	 * @internal
-	 */
-	newOptions(
-		message: Options,
-		data: {
-			originator: Originator;
-			message: Options;
-			request: OutgoingRequest | IncomingRequest;
-		}
-	): void {
-		this.applicants.add(message);
-
-		message.once('@closed', () => {
-			this.applicants.delete(message);
-		});
-
-		this.emit('newOptions', data as IncomingOptionsEvent);
-	}
-
-	/**
-	 * @internal
-	 */
-	newSubscriber(subscriber: Subscriber): void {
-		this.#subscribers.add(subscriber);
-
-		subscriber.once('@closed', () => {
-			this.#subscribers.delete(subscriber);
+			this.emit('newOptions', data as IncomingOptionsEvent);
 		});
 	}
 
-	/**
-	 * @internal
-	 */
-	newRTCSession(session: RTCSession, data: RTCSessionEvent): void {
-		this.#sessions.set(session.id!, session);
+	#handleSubscriber(subscriber: Subscriber): void {
+		subscriber.once('@new', () => {
+			this.#subscribers.add(subscriber);
 
-		session.once('@closed', () => {
-			this.#sessions.delete(session.id!);
+			subscriber.once('@closed', () => {
+				this.#subscribers.delete(subscriber);
+			});
+		});
+	}
 
-			this.#mayClose();
+	#handleRTCSession(session: RTCSession): void {
+		session.on('@newsession', spawned => {
+			this.#handleRTCSession(spawned);
 		});
 
-		this.emit('newRTCSession', data);
+		session.once('@new', data => {
+			this.#sessions.set(session.id!, session);
+
+			session.once('@closed', () => {
+				this.#sessions.delete(session.id!);
+
+				this.#mayClose();
+			});
+
+			this.emit('newRTCSession', data);
+		});
 	}
 
 	// =========================
@@ -1307,16 +1458,12 @@ export class UA extends EnhancedEventEmitter<UAEventMap> {
 		// Create the server transaction, which the constructor puts on the
 		// request.
 		if (method === Method.INVITE) {
-			this.newTransaction(
-				new Transactions.InviteServerTransaction(this, this.#transport, request)
+			this.#addTransaction(
+				new Transactions.InviteServerTransaction(this.#transport, request)
 			);
 		} else if (method !== Method.ACK && method !== Method.CANCEL) {
-			this.newTransaction(
-				new Transactions.NonInviteServerTransaction(
-					this,
-					this.#transport,
-					request
-				)
+			this.#addTransaction(
+				new Transactions.NonInviteServerTransaction(this.#transport, request)
 			);
 		}
 
@@ -1333,6 +1480,7 @@ export class UA extends EnhancedEventEmitter<UAEventMap> {
 
 			const message = new Options(this);
 
+			this.#handleOptions(message);
 			message.init_incoming(request);
 		} else if (method === Method.MESSAGE) {
 			if (this.listeners('newMessage').length === 0) {
@@ -1343,6 +1491,7 @@ export class UA extends EnhancedEventEmitter<UAEventMap> {
 
 			const message = new Message(this);
 
+			this.#handleMessage(message);
 			message.init_incoming(request);
 		} else if (method === Method.SUBSCRIBE) {
 			if (this.listeners('newSubscribe').length === 0) {
@@ -1385,6 +1534,8 @@ export class UA extends EnhancedEventEmitter<UAEventMap> {
 							}
 						} else {
 							session = new RTCSession(this);
+
+							this.#handleRTCSession(session);
 							session.init_incoming(request);
 						}
 					} else {
@@ -1654,188 +1805,58 @@ export class UA extends EnhancedEventEmitter<UAEventMap> {
 		return dialog(from_tag, to_tag) ?? dialog(to_tag, from_tag);
 	}
 
-	#loadConfig(configuration: UAConfiguration): void {
-		// Check and load the given configuration.
-		// This can throw.
-		config.load(this.#configuration, configuration);
+	#loadConfig(given: UAConfiguration): {
+		configuration: Configuration;
+		credentials: Credentials;
+		sockets: WeightedSocket[];
+	} {
+		// These can throw. The sockets are checked first, so a configuration
+		// missing everything is turned down for them.
+		const sockets = config.loadSockets(given);
+		const configuration = config.load(given);
+		const credentials = config.loadCredentials(given, configuration.uri);
 
-		// Post Configuration Process.
+		logger.debug('configuration parameters after validation:');
 
-		// Allow passing 0 number as display_name.
-		if (this.#configuration.display_name === 0) {
-			this.#configuration.display_name = '0';
+		const shown = configuration as unknown as Record<string, unknown>;
+
+		// Named rather than left as plain text, so that a parameter that is
+		// renamed is reported here too.
+		const parameters = Object.keys(configuration) as (keyof Configuration)[];
+
+		for (const parameter of parameters) {
+			switch (parameter) {
+				case 'uri':
+				case 'contactUri':
+				case 'registrarServer': {
+					logger.debug(`- ${parameter}: ${shown[parameter]}`);
+
+					break;
+				}
+
+				default: {
+					logger.debug(`- ${parameter}: ${JSON.stringify(shown[parameter])}`);
+				}
+			}
 		}
 
-		// Instance-id for GRUU.
-		if (!this.#configuration.instance_id) {
-			this.#configuration.instance_id = Utils.newUUID();
-		}
+		logger.debug(`- authorizationUser: ${credentials.authorizationUser}`);
+		logger.debug('- password, ha1 and authorizationJwt: NOT SHOWN');
 
-		// Jssip_id instance parameter. Static random tag of length 5.
-		this.#configuration.call_id_prefix = Utils.createRandomToken(5);
+		return { configuration, credentials, sockets };
+	}
 
-		// String containing this.#configuration.uri without scheme and user.
-		const hostport_params = this.#configuration.uri!.clone();
-
-		hostport_params.user = undefined;
-		this.#configuration.hostport_params = hostport_params
-			.toString()
-			.replace(/^sip:/i, '');
-
-		// Transport.
+	#createTransport(sockets: WeightedSocket[]): Transport {
 		try {
-			this.#transport = new Transport(this.#configuration.sockets!, {
+			return new Transport(sockets, {
 				// Recovery options.
-				max_interval: this.#configuration.connection_recovery_max_interval,
-				min_interval: this.#configuration.connection_recovery_min_interval,
-			});
-
-			this.#transport.on('@connecting', event => {
-				this.#onTransportConnecting(event);
-			});
-
-			this.#transport.on('@connect', event => {
-				this.#onTransportConnect(event);
-			});
-
-			this.#transport.on('@disconnect', event => {
-				this.#onTransportDisconnect(event);
-			});
-
-			this.#transport.on('@data', event => {
-				this.#onTransportData(event);
+				max_interval: this.#configuration.connectionRecoveryMaxInterval,
+				min_interval: this.#configuration.connectionRecoveryMinInterval,
 			});
 		} catch (error) {
 			logger.warn(error);
 
-			throw new ConfigurationError('sockets', this.#configuration.sockets);
-		}
-
-		// Remove sockets instance from configuration object.
-		delete (this.#configuration as Partial<Configuration>).sockets;
-
-		// Check whether authorization_user is explicitly defined.
-		// Take 'this.#configuration.uri.user' value if not.
-		if (!this.#configuration.authorization_user) {
-			this.#configuration.authorization_user =
-				this.#configuration.uri!.user ?? null;
-		}
-
-		// If no 'registrar_server' is set use the 'uri' value without user
-		// portion and without URI params/headers.
-		if (!this.#configuration.registrar_server) {
-			const registrar_server = this.#configuration.uri!.clone();
-
-			registrar_server.user = undefined;
-			registrar_server.clearParams();
-			registrar_server.clearHeaders();
-			this.#configuration.registrar_server = registrar_server;
-		}
-
-		// User no_answer_timeout.
-		this.#configuration.no_answer_timeout *= 1000;
-
-		// Via Host.
-		if (this.#configuration.contact_uri) {
-			this.#configuration.via_host = this.#configuration.contact_uri.host;
-		}
-
-		// Contact URI.
-		else {
-			this.#configuration.contact_uri = new URI(
-				'sip',
-				Utils.createRandomToken(8),
-				this.#configuration.via_host,
-				undefined,
-				{ transport: 'ws' }
-			);
-		}
-
-		this.#contact = {
-			pub_gruu: null,
-			temp_gruu: null,
-			uri: this.#configuration.contact_uri,
-			toString(options: UAContactOptions = {}) {
-				const anonymous = options.anonymous || null;
-				const outbound = options.outbound || null;
-				let contact = '<';
-
-				if (anonymous) {
-					contact +=
-						this.temp_gruu || 'sip:anonymous@anonymous.invalid;transport=ws';
-				} else {
-					contact += this.pub_gruu || this.uri.toString();
-				}
-
-				if (outbound && (anonymous ? !this.temp_gruu : !this.pub_gruu)) {
-					contact += ';ob';
-				}
-
-				contact += '>';
-
-				return contact;
-			},
-		};
-
-		// Seal the configuration.
-		const writableParameters = [
-			'authorization_user',
-			'password',
-			'realm',
-			'ha1',
-			'authorization_jwt',
-			'display_name',
-			'register',
-			'extra_headers',
-		];
-
-		for (const parameter of Object.keys(this.#configuration)) {
-			if (writableParameters.includes(parameter)) {
-				Object.defineProperty(this.#configuration, parameter, {
-					writable: true,
-					configurable: false,
-				});
-			} else {
-				Object.defineProperty(this.#configuration, parameter, {
-					writable: false,
-					configurable: false,
-				});
-			}
-		}
-
-		logger.debug('configuration parameters after validation:');
-
-		const shown = this.#configuration as unknown as Record<string, unknown>;
-
-		for (const parameter of Object.keys(this.#configuration)) {
-			// Only show the user user configurable parameters.
-			if (
-				Object.prototype.hasOwnProperty.call(
-					config.DEFAULT_CONFIGURATION,
-					parameter
-				)
-			) {
-				switch (parameter) {
-					case 'uri':
-					case 'registrar_server': {
-						logger.debug(`- ${parameter}: ${shown[parameter]}`);
-
-						break;
-					}
-
-					case 'password':
-					case 'ha1':
-					case 'authorization_jwt': {
-						logger.debug(`- ${parameter}: NOT SHOWN`);
-
-						break;
-					}
-
-					default: {
-						logger.debug(`- ${parameter}: ${JSON.stringify(shown[parameter])}`);
-					}
-				}
-			}
+			throw new ConfigurationError('sockets', sockets);
 		}
 	}
 
@@ -1843,46 +1864,55 @@ export class UA extends EnhancedEventEmitter<UAEventMap> {
 	// Transport event handlers.
 	// ==========================
 
-	#onTransportConnecting(data: TransportConnectingEvent): void {
-		this.emit('connecting', data);
-	}
+	#handleTransport(): void {
+		this.#transport.on('@connecting', data => {
+			this.emit('connecting', data);
+		});
 
-	#onTransportConnect(data: TransportConnectedEvent): void {
-		if (this.#status === Status.USER_CLOSED) {
-			return;
-		}
-
-		this.#status = Status.READY;
-
-		this.emit('connected', data);
-
-		if (this.#dynConfiguration.register) {
-			this.#registrator.register();
-		}
-	}
-
-	#onTransportDisconnect(data: TransportDisconnectedEvent): void {
-		// Run onTransportError() on every transaction using the transport.
-		for (const type of ['nict', 'ict', 'nist', 'ist'] as const) {
-			const table: ReadonlyMap<string, Transactions.Transaction> =
-				this.#transactions[type];
-
-			for (const transaction of table.values()) {
-				transaction.onTransportError();
+		this.#transport.on('@connect', data => {
+			if (this.#status === Status.USER_CLOSED) {
+				return;
 			}
-		}
 
-		this.emit('disconnected', data);
+			this.#status = Status.READY;
 
-		// Call registrator onTransportClosed().
-		this.#registrator.onTransportClosed();
+			this.emit('connected', data);
 
-		if (this.#status !== Status.USER_CLOSED) {
-			this.#status = Status.NOT_READY;
-		}
+			if (this.#autoRegister) {
+				this.#registrator.register();
+			}
+		});
+
+		this.#transport.on('@disconnect', data => {
+			// Every transaction that was using the transport is told.
+			for (const type of ['nict', 'ict', 'nist', 'ist'] as const) {
+				const table: ReadonlyMap<string, Transactions.Transaction> =
+					this.#transactions[type];
+
+				for (const transaction of table.values()) {
+					transaction.onTransportError();
+				}
+			}
+
+			this.emit('disconnected', data);
+
+			this.#registrator.onTransportClosed();
+
+			if (this.#status !== Status.USER_CLOSED) {
+				this.#status = Status.NOT_READY;
+			}
+		});
+
+		this.#transport.on('@data', data => {
+			this.#receiveMessage(data);
+		});
 	}
 
-	#onTransportData(data: TransportDataEvent): void {
+	/**
+	 * Route a message the transport received, once it has been parsed and
+	 * found sane.
+	 */
+	#receiveMessage(data: TransportDataEvent): void {
 		const transport = data.transport;
 
 		const message = Parser.parseMessage(data.message, this);
@@ -1901,7 +1931,7 @@ export class UA extends EnhancedEventEmitter<UAEventMap> {
 		// Do some sanity check.
 		if (
 			!sanityCheck(message, transport, {
-				callIdPrefix: this.#configuration.call_id_prefix!,
+				callIdPrefix: this.#callIdPrefix,
 				transactions: this.#transactions,
 			})
 		) {
@@ -1944,4 +1974,68 @@ export class UA extends EnhancedEventEmitter<UAEventMap> {
 			}
 		}
 	}
+
+	// ============================
+	// Registrator event handlers.
+	// ============================
+
+	#handleRegistrator(): void {
+		this.#registrator.on('@registered', data => {
+			this.emit('registered', data);
+		});
+
+		this.#registrator.on('@registrationrefreshed', data => {
+			this.emit('registrationRefreshed', data);
+		});
+
+		this.#registrator.on('@unregistered', data => {
+			this.emit('unregistered', data);
+		});
+
+		this.#registrator.on('@registrationfailed', data => {
+			this.emit('registrationFailed', data);
+		});
+
+		this.#registrator.on('@registrationexpiring', () => {
+			// With nobody listening the registration is renewed here. With a
+			// listener, whoever listens is the one to call register().
+			if (this.listeners('registrationExpiring').length === 0) {
+				this.#registrator.register();
+			} else {
+				this.emit('registrationExpiring');
+			}
+		});
+	}
+}
+
+/**
+ * The address the UA puts in the Contact header field of its requests, which
+ * is the configured one until the registrar grants a GRUU.
+ */
+function createContact(uri: URI): UAContact {
+	return {
+		pub_gruu: null,
+		temp_gruu: null,
+		uri,
+		toString(options: UAContactOptions = {}) {
+			const anonymous = options.anonymous || null;
+			const outbound = options.outbound || null;
+			let contact = '<';
+
+			if (anonymous) {
+				contact +=
+					this.temp_gruu || 'sip:anonymous@anonymous.invalid;transport=ws';
+			} else {
+				contact += this.pub_gruu || this.uri.toString();
+			}
+
+			if (outbound && (anonymous ? !this.temp_gruu : !this.pub_gruu)) {
+				contact += ';ob';
+			}
+
+			contact += '>';
+
+			return contact;
+		},
+	};
 }

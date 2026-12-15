@@ -362,21 +362,7 @@ export class URI {
 			uri += `${escapeUser(this.#user)}@`;
 		}
 
-		uri += this.#host;
-
-		if (this.#port || this.#port === 0) {
-			uri += `:${this.#port}`;
-		}
-
-		for (const parameter in this.#parameters) {
-			if (Object.prototype.hasOwnProperty.call(this.#parameters, parameter)) {
-				uri += `;${parameter}`;
-
-				if (this.#parameters[parameter] !== null) {
-					uri += `=${this.#parameters[parameter]}`;
-				}
-			}
-		}
+		uri += this.toHostPort() + this.toParams();
 
 		for (const header in this.#headers) {
 			if (Object.prototype.hasOwnProperty.call(this.#headers, header)) {
@@ -391,6 +377,48 @@ export class URI {
 		}
 
 		return uri;
+	}
+
+	/**
+	 * The host of the URI and its port, when it has one.
+	 *
+	 * @example
+	 * ```ts
+	 * uri.toHostPort(); // 'example.com:5060'
+	 * ```
+	 */
+	toHostPort(): string {
+		if (this.#port || this.#port === 0) {
+			return `${this.#host}:${this.#port}`;
+		}
+
+		return this.#host;
+	}
+
+	/**
+	 * The parameters of the URI as they are written in a SIP message, each one
+	 * with the semicolon that introduces it, and an empty string when the URI
+	 * has none.
+	 *
+	 * @example
+	 * ```ts
+	 * uri.toParams(); // ';transport=ws;lr'
+	 * ```
+	 */
+	toParams(): string {
+		let params = '';
+
+		for (const parameter in this.#parameters) {
+			if (Object.prototype.hasOwnProperty.call(this.#parameters, parameter)) {
+				params += `;${parameter}`;
+
+				if (this.#parameters[parameter] !== null) {
+					params += `=${this.#parameters[parameter]}`;
+				}
+			}
+		}
+
+		return params;
 	}
 
 	/**

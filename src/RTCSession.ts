@@ -47,7 +47,8 @@ import {
 } from './SIPMessage';
 import * as Timers from './Timers';
 import * as Transactions from './Transactions';
-import type { CallOptions, RTCSessionEvent, UA } from './UA';
+import type { CallOptions, RTCSessionEvent } from './UA';
+import type { UACore } from './UACore';
 import { URI } from './URI';
 import * as Utils from './Utils';
 
@@ -670,6 +671,17 @@ export type RTCSessionEventMap = {
 	/**
 	 * @internal
 	 */
+	'@new': [event: RTCSessionEvent];
+	/**
+	 * A session this one spawned: the call a REFER asked for, or the call a
+	 * replacing INVITE brings. Reported so that the UA takes it over too.
+	 *
+	 * @internal
+	 */
+	'@newsession': [session: RTCSession];
+	/**
+	 * @internal
+	 */
 	'@closed': [];
 	/**
 	 * Emitted just before `failed`, so that the transfer machinery can
@@ -706,10 +718,14 @@ export type RTCSessionEventHandlers = {
  * ```
  */
 export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
-	#ua: UA;
+	#ua: UACore;
 	#id?: string;
 	#status = Status.INIT;
 	#dialog?: Dialog;
+	// Whether `terminate()` is holding the BYE back until the ACK of a 2xx
+	// arrives, which is the only time the dialog outlives the session.
+	// RFC 3261 section 15.
+	#byeDeferred = false;
 	#earlyDialogs: Record<string, Dialog> = {};
 	#contact?: string;
 	#fromTag?: string;
@@ -782,7 +798,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 	 *
 	 * @internal
 	 */
-	constructor(ua: UA) {
+	constructor(ua: UACore) {
 		logger.debug('new');
 
 		super();
@@ -790,8 +806,8 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		this.#ua = ua;
 
 		this.#sessionTimers = {
-			enabled: this.#ua.configuration.session_timers,
-			refreshMethod: this.#ua.configuration.session_timers_refresh_method,
+			enabled: this.#ua.configuration.sessionTimers,
+			refreshMethod: this.#ua.configuration.sessionTimersRefreshMethod,
 			defaultExpires: JsSIP_C.SESSION_EXPIRES_SEC,
 			currentExpires: null,
 			running: false,
@@ -1014,7 +1030,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		}
 
 		// Check target validity.
-		const target_uri = this.#ua.normalizeTarget(target);
+		const target_uri = Utils.normalizeTarget(target, this.#ua.hostPortParams);
 
 		if (!target_uri) {
 			throw new TypeError(`Invalid target: ${originalTarget}`);
@@ -1083,7 +1099,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 
 		if (this.#sessionTimers.enabled) {
 			extraHeaders.push(
-				`Session-Expires: ${this.#sessionTimers.defaultExpires}${this.#ua.configuration.session_timers_force_refresher ? ';refresher=uac' : ''}`
+				`Session-Expires: ${this.#sessionTimers.defaultExpires}${this.#ua.configuration.sessionTimersForceRefresher ? ';refresher=uac' : ''}`
 			);
 		}
 
@@ -1188,7 +1204,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		this.#timers.userNoAnswerTimer = setTimeout(() => {
 			request.reply(408);
 			this.#failed('local', null, Cause.NO_ANSWER);
-		}, this.#ua.configuration.no_answer_timeout);
+		}, this.#ua.configuration.noAnswerTimeout * 1000);
 
 		// Set expiresTimer
 		// RFC3261 13.3.1
@@ -1612,17 +1628,31 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 					this.#incoming.server_transaction!.state !==
 						Transactions.Status.TERMINATED
 				) {
-					// Save the dialog for later restoration.
-					const dialog = this.#dialog!;
+					// The teardown below leaves the dialog alive: the ACK comes in
+					// through it, and the BYE goes out within it.
+					this.#byeDeferred = true;
+
+					const sendBye = (): void => {
+						// Whichever of the two happens first sends it.
+						if (!this.#byeDeferred) {
+							return;
+						}
+
+						this.#byeDeferred = false;
+
+						this.sendRequest(Method.BYE, {
+							extraHeaders,
+							body,
+						});
+
+						this.#dialog?.terminate();
+						this.#dialog = undefined;
+					};
 
 					// Send the BYE as soon as the ACK is received...
 					this.receiveRequest = ({ method }) => {
 						if (method === Method.ACK) {
-							this.sendRequest(Method.BYE, {
-								extraHeaders,
-								body,
-							});
-							dialog.terminate();
+							sendBye();
 						}
 					};
 
@@ -1632,21 +1662,11 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 							this.#incoming.server_transaction!.state ===
 							Transactions.Status.TERMINATED
 						) {
-							this.sendRequest(Method.BYE, {
-								extraHeaders,
-								body,
-							});
-							dialog.terminate();
+							sendBye();
 						}
 					});
 
 					this.#ended('local', null, cause);
-
-					// Restore the dialog into 'this' in order to be able to send the in-dialog BYE :-).
-					this.#dialog = dialog;
-
-					// Restore the dialog into 'ua' so the ACK can reach 'this' session.
-					this.#ua.newDialog(dialog);
 				} else {
 					this.sendRequest(Method.BYE, {
 						extraHeaders,
@@ -2194,7 +2214,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		}
 
 		// Check target validity.
-		const target_uri = this.#ua.normalizeTarget(target);
+		const target_uri = Utils.normalizeTarget(target, this.#ua.hostPortParams);
 
 		if (!target_uri) {
 			throw new TypeError(`Invalid target: ${originalTarget}`);
@@ -2628,8 +2648,10 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		// Clear Session Timers.
 		clearTimeout(this.#sessionTimers.timer);
 
-		// Terminate confirmed dialog.
-		if (this.#dialog) {
+		// Terminate confirmed dialog, unless the BYE is being held back:
+		// `terminate()` sends it once the ACK arrives, and gives the dialog up
+		// then.
+		if (this.#dialog && !this.#byeDeferred) {
 			this.#dialog.terminate();
 			this.#dialog = undefined;
 		}
@@ -2920,8 +2942,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 				return true;
 			} else {
 				try {
-					earlyDialog = Dialog.Create(
-						this.#ua,
+					earlyDialog = this.#ua.createDialog(
 						message,
 						type,
 						DialogStatus.EARLY
@@ -2969,7 +2990,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 			let dialog;
 
 			try {
-				dialog = Dialog.Create(this.#ua, message, type);
+				dialog = this.#ua.createDialog(message, type);
 			} catch {
 				this.#failed(
 					'remote',
@@ -3353,6 +3374,8 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 
 			const session = new RTCSession(this.#ua);
 
+			this.emit('@newsession', session);
+
 			// This is an outgoing call, originator of 'progress' is always 'remote'.
 			session.on('progress', event => {
 				if (event.originator === 'remote') {
@@ -3484,6 +3507,8 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 			}
 
 			const session = new RTCSession(this.#ua);
+
+			this.emit('@newsession', session);
 
 			// Terminate the current session when the new one is confirmed.
 			session.on('confirmed', () => {
@@ -3655,7 +3680,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 				// The dialog of the fork, which the ACK and the BYE below travel
 				// within.
 				try {
-					const forked = Dialog.Create(this.#ua, response, 'UAC');
+					const forked = this.#ua.createDialog(response, 'UAC');
 
 					forked.on('@request', request => {
 						this.receiveRequest(request);
@@ -4374,7 +4399,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 	): void {
 		logger.debug('newRTCSession()');
 
-		this.#ua.newRTCSession(this, {
+		this.emit('@new', {
 			originator,
 			session: this,
 			request,

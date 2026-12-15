@@ -10,7 +10,7 @@ import {
 	OutgoingRequest,
 } from './SIPMessage';
 import * as Transactions from './Transactions';
-import type { UA } from './UA';
+import type { UACore } from './UACore';
 import { URI } from './URI';
 import * as Utils from './Utils';
 
@@ -115,7 +115,7 @@ export class Dialog extends EnhancedEventEmitter<DialogEvents> {
 	 * -throws {DialogError} if the message cannot establish a dialog.
 	 */
 	static Create(
-		ua: UA,
+		ua: UACore,
 		message: IncomingMessage,
 		type: DialogType,
 		state: Status = Status.CONFIRMED
@@ -158,7 +158,7 @@ export class Dialog extends EnhancedEventEmitter<DialogEvents> {
 		);
 	}
 
-	#ua: UA;
+	#ua: UACore;
 	#uacPendingReply = false;
 	#uasPendingReply = false;
 	// CSeq carried by the ACK of the INVITE of each direction.
@@ -181,7 +181,7 @@ export class Dialog extends EnhancedEventEmitter<DialogEvents> {
 	 * lets every field above be definitely assigned.
 	 */
 	private constructor(
-		ua: UA,
+		ua: UACore,
 		message: IncomingMessage,
 		type: DialogType,
 		state: Status,
@@ -223,7 +223,6 @@ export class Dialog extends EnhancedEventEmitter<DialogEvents> {
 			this.#outgoingAckSeqnum = this.#localSeqnum;
 		}
 
-		this.#ua.newDialog(this);
 		logger.debug(
 			`new ${type} dialog created with status ${this.#state === Status.EARLY ? 'EARLY' : 'CONFIRMED'}`
 		);
@@ -236,7 +235,7 @@ export class Dialog extends EnhancedEventEmitter<DialogEvents> {
 	/**
 	 * `Dialog/RequestSender` reads it.
 	 */
-	get ua(): UA {
+	get ua(): UACore {
 		return this.#ua;
 	}
 

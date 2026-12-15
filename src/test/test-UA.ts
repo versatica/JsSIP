@@ -2,7 +2,6 @@ import { setTimeout as delay } from 'timers/promises';
 import { C, Exceptions, UA, WebSocketInterface } from '../JsSIP';
 import type { UAContactOptions } from '../UA';
 import * as consts from './include/consts';
-import { expectDefined } from './include/expect';
 import RegistrarSocket from './include/RegistrarSocket';
 import { buildRequest, buildResponse, status } from './include/sipMessage';
 import TestSocket from './include/TestSocket';
@@ -30,7 +29,7 @@ describe('UA', () => {
 
 		const { configuration, transport } = ua;
 
-		const contact = `sip:${ua.contact.uri.user}@${configuration.via_host};transport=ws`;
+		const contact = `sip:${ua.contact.uri.user}@${ua.viaHost};transport=ws`;
 
 		expect(ua.contact.toString()).toBe(`<${contact}>`);
 		expect(
@@ -49,21 +48,18 @@ describe('UA', () => {
 			'<sip:anonymous@anonymous.invalid;transport=ws;ob>'
 		);
 
-		expectDefined(configuration.uri);
-		expectDefined(configuration.registrar_server);
-
 		expect({
 			uri: configuration.uri.toString(),
-			password: configuration.password,
-			display_name: configuration.display_name,
-			authorization_user: configuration.authorization_user,
-			instance_id: configuration.instance_id,
-			registrar_server: configuration.registrar_server.toString(),
-			register_expires: configuration.register_expires,
+			password: ua.password,
+			displayName: configuration.displayName,
+			authorizationUser: ua.authorizationUser,
+			instanceId: configuration.instanceId,
+			registrarServer: configuration.registrarServer.toString(),
+			registerExpires: configuration.registerExpires,
 			register: configuration.register,
-			use_preloaded_route: configuration.use_preloaded_route,
-			no_answer_timeout: configuration.no_answer_timeout,
-			session_timers: configuration.session_timers,
+			usePreloadedRoute: configuration.usePreloadedRoute,
+			noAnswerTimeout: configuration.noAnswerTimeout,
+			sessionTimers: configuration.sessionTimers,
 		}).toEqual(consts.UA_CONFIGURATION_AFTER_START);
 
 		expect({
@@ -181,6 +177,67 @@ describe('UA Request-URI check', () => {
 
 // A socket that only records what the UA writes.
 class PlainSocket extends TestSocket {}
+
+describe('configuration parameters', () => {
+	const build = (): UA => new UA({ sockets: new PlainSocket(), uri: AOR });
+
+	test('the mutable ones are read back from their accessors', () => {
+		const ua = build();
+
+		ua.authorizationUser = 'alice';
+		ua.password = 'secret';
+		ua.realm = 'example.com';
+		ua.authorizationJwt = 'token';
+		ua.displayName = 'Alice';
+		ua.extraHeaders = ['X-Foo: bar'];
+
+		expect({
+			authorizationUser: ua.authorizationUser,
+			password: ua.password,
+			realm: ua.realm,
+			authorizationJwt: ua.authorizationJwt,
+			displayName: ua.displayName,
+			extraHeaders: ua.extraHeaders,
+		}).toEqual({
+			authorizationUser: 'alice',
+			password: 'secret',
+			realm: 'example.com',
+			authorizationJwt: 'token',
+			displayName: 'Alice',
+			extraHeaders: ['X-Foo: bar'],
+		});
+	});
+
+	test('the ha1 accessor drops the plain password', () => {
+		const ua = build();
+
+		ua.password = 'secret';
+		ua.ha1 = 'hash';
+
+		expect(ua.ha1).toBe('hash');
+		expect(ua.password).toBeUndefined();
+	});
+
+	test('the deprecated get() and set() reach the same ones', () => {
+		const ua = build();
+
+		expect(ua.set('realm', 'example.com')).toBe(true);
+		expect(ua.realm).toBe('example.com');
+		expect(ua.get('realm')).toBe('example.com');
+
+		// A parameter that cannot be changed while the UA runs.
+		expect(ua.set('register', false)).toBe(false);
+		expect(ua.get('register')).toBeUndefined();
+	});
+
+	test('the rest are sealed', () => {
+		const ua = build();
+
+		expect(() => {
+			(ua.configuration as { register: boolean }).register = false;
+		}).toThrow(TypeError);
+	});
+});
 
 /**
  * Feeds the UA the given messages and reports how it answered them, along

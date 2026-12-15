@@ -10,436 +10,322 @@ import {
 	Method,
 	SIP,
 } from './Constants';
+import { Credentials } from './Credentials';
 import { ConfigurationError } from './Exceptions';
 import * as Grammar from './Grammar';
 import { isSocket, type WeightedSocket } from './Socket';
 import { URI } from './URI';
-import { createRandomToken, isDecimal, isEmpty } from './Utils';
-
-// TODO: `UA` mutates this object in ways this type cannot express: it deletes
-// `sockets`, adds `call_id_prefix` and `hostport_params`, and rewrites
-// `no_answer_timeout` from seconds into milliseconds. It should derive its own
-// value from this one instead of mutating it.
+import { createRandomToken, isDecimal, isEmpty, newUUID } from './Utils';
 
 /**
- * What a UA is configured with, once every parameter has been validated and
- * the ones written as text turned into their SIP types.
+ * What a UA is configured with, once every parameter has been validated, the
+ * ones written as text turned into their SIP types, and the ones the UA works
+ * out for itself filled in.
  *
  * @remarks
+ * - Only the parameters an application can give. The sockets are not one of
+ *   them: they are what the transport is built from, and {@link loadSockets}
+ *   is what validates them.
  * - Each parameter is described on `UAConfiguration`, which is what the
  *   application gives the UA.
  *
  * @internal
  */
-export type Configuration = {
-	authorization_user: string | null;
-	password: string | null;
-	realm: string | null;
-	ha1: string | null;
-	authorization_jwt: string | null;
+export type Configuration = MutableConfiguration & ReadOnlyConfiguration;
 
-	display_name: string | number | null;
-	uri: URI | null;
-	contact_uri: URI | null;
+/**
+ * Parameters a running UA can be told to change, each one through its own
+ * accessor on `UA`.
+ */
+type MutableConfiguration = {
+	displayName?: string;
+	extraHeaders?: string[];
+};
 
-	instance_id: string | null;
-
-	use_preloaded_route: boolean;
-
-	session_timers: boolean;
-	session_timers_refresh_method: string;
-	session_timers_force_refresher: boolean;
-	no_answer_timeout: number;
-
+/**
+ * Parameters settled once the UA is configured, which {@link load} also seals
+ * at runtime for applications that are not using TypeScript.
+ */
+type ReadOnlyConfiguration = Readonly<{
+	uri: URI;
+	contactUri: URI;
+	instanceId: string;
+	usePreloadedRoute: boolean;
+	sessionTimers: boolean;
+	sessionTimersRefreshMethod: string;
+	sessionTimersForceRefresher: boolean;
+	// In seconds.
+	noAnswerTimeout: number;
 	register: boolean;
-	register_expires: number;
-	register_from_tag_trail: string | (() => string);
-	registrar_server: URI | null;
+	registerExpires: number;
+	registerFromTagTrail: string | (() => string);
+	registrarServer: URI;
+	connectionRecoveryMaxInterval: number;
+	connectionRecoveryMinInterval: number;
+	userAgent?: string;
+}>;
 
-	sockets: WeightedSocket[] | null;
-	connection_recovery_max_interval: number;
-	connection_recovery_min_interval: number;
-
-	extra_headers: string[] | null;
-
-	/**
-	 * Host announced in the `sent-by` of the Via header field and in the host
-	 * part of the Contact.
-	 *
-	 * @defaultValue A random `.invalid` host name
-	 *
-	 * @remarks
-	 * - Overwritten by the host of {@link Configuration.contact_uri} when that
-	 *   one is given.
-	 */
-	via_host: string;
-
-	user_agent?: string;
+/**
+ * The mutable parameters again, as a value, so that {@link load} can leave
+ * exactly those writable. The compiler checks that the two lists match.
+ */
+const MUTABLE_PARAMETERS: Record<keyof MutableConfiguration, true> = {
+	displayName: true,
+	extraHeaders: true,
 };
 
 /**
- * The value every {@link Configuration} parameter takes when the application
- * does not give one.
- *
- * @remarks
- * - The defaults are documented on each parameter of {@link Configuration}.
- *   This object is the one `UA` starts from.
- *
- * @internal
- */
-export const DEFAULT_CONFIGURATION: Configuration = {
-	// SIP authentication.
-	authorization_user: null,
-	password: null,
-	realm: null,
-	ha1: null,
-	authorization_jwt: null,
-
-	// SIP account.
-	display_name: null,
-	uri: null,
-	contact_uri: null,
-
-	// SIP instance id (GRUU).
-	instance_id: null,
-
-	// Preloaded SIP Route header field.
-	use_preloaded_route: false,
-
-	// Session parameters.
-	session_timers: true,
-	session_timers_refresh_method: Method.UPDATE,
-	session_timers_force_refresher: false,
-	no_answer_timeout: 60,
-
-	// Registration parameters.
-	register: true,
-	register_expires: 600,
-	register_from_tag_trail: '',
-	registrar_server: null,
-
-	// Connection options.
-	sockets: null,
-	connection_recovery_max_interval: CONNECTION_RECOVERY_MAX_INTERVAL_SEC,
-	connection_recovery_min_interval: CONNECTION_RECOVERY_MIN_INTERVAL_SEC,
-
-	// Global extra headers, to be added to every request and response
-	extra_headers: null,
-
-	// Host address. Value to be set in Via sent_by and host part of
-	// Contact FQDN.
-	via_host: `${createRandomToken(12)}.invalid`,
-};
-
-/**
- * Parameters the application must provide.
- */
-type MandatoryParam = 'uri' | 'sockets';
-
-/**
- * Parameters the application may provide. Every configuration parameter that
- * is neither mandatory nor computed by `UA` has a check, which the mapped type
- * below enforces in both directions.
- */
-type OptionalParam = Exclude<keyof Configuration, MandatoryParam | 'via_host'>;
-
-/**
- * A check receives whatever the application passed, hence `unknown`.
- * Its return type is tied to the configuration parameter it populates, so a
- * check can neither skip validating its input nor produce a value that
+ * Turn whatever the application gave into the value a parameter takes, or
+ * give `undefined` when it cannot be used. Each one validates a single
+ * parameter, so a parse is never skipped and never produces something its
  * parameter would not accept.
  */
-type ConfigCheck<K extends keyof Configuration> = (
-	value: unknown
-) => Configuration[K] | undefined;
+type Parse<T> = (value: unknown) => T | undefined;
 
-// Configuration checks.
-const checks: {
-	mandatory: { [K in MandatoryParam]: ConfigCheck<K> };
-	optional: { [K in OptionalParam]: ConfigCheck<K> };
-} = {
-	mandatory: {
-		sockets(sockets) {
-			// Allow defining sockets parameter as:
-			// - Socket: socket
-			// - Array of Socket: [socket1, socket2]
-			// - Array of Objects:
-			//   [{socket: socket1, weight:1}, {socket: Socket2, weight:0}]
-			// - Array of Objects and Socket: [{socket: socket1}, socket2]
-			const _sockets: WeightedSocket[] = [];
+// Anything, as text. What SIP cannot carry is turned down by the grammar
+// later on.
+const toAnyText: Parse<string> = value => String(value);
 
-			if (isSocket(sockets)) {
-				_sockets.push({ socket: sockets });
-			} else if (Array.isArray(sockets) && sockets.length) {
-				for (const socket of sockets) {
-					if (
-						Object.prototype.hasOwnProperty.call(socket, 'socket') &&
-						isSocket(socket.socket)
-					) {
-						_sockets.push(socket);
-					} else if (isSocket(socket)) {
-						_sockets.push({ socket: socket });
-					}
-				}
-			} else {
-				return;
-			}
+const toText: Parse<string> = value =>
+	typeof value === 'string' ? value : undefined;
 
-			return _sockets;
-		},
+const toBoolean: Parse<boolean> = value =>
+	typeof value === 'boolean' ? value : undefined;
 
-		uri(value) {
-			// NOTE: Coerced rather than rejected, since the regular expression
-			// and the template below coerce it anyway.
-			let uri = String(value);
+const toPositiveNumber: Parse<number> = value => {
+	if (!isDecimal(value)) {
+		return undefined;
+	}
 
-			if (!/^sip:/i.test(uri)) {
-				uri = `${SIP}:${uri}`;
-			}
+	const number = Number(value);
 
-			const parsed = URI.parse(uri);
+	return number > 0 ? number : undefined;
+};
 
-			if (!parsed) {
-				return;
-			} else if (!parsed.user) {
-				return;
-			} else {
-				return parsed;
-			}
-		},
-	},
+const toNonNegativeNumber: Parse<number> = value => {
+	if (!isDecimal(value)) {
+		return undefined;
+	}
 
-	optional: {
-		authorization_user(value) {
-			const authorization_user = String(value);
+	const number = Number(value);
 
-			if (Grammar.parse(`"${authorization_user}"`, 'quoted_string') === -1) {
-				return;
-			} else {
-				return authorization_user;
-			}
-		},
-		authorization_jwt(authorization_jwt) {
-			if (typeof authorization_jwt === 'string') {
-				return authorization_jwt;
-			}
-
-			return undefined;
-		},
-		user_agent(user_agent) {
-			if (typeof user_agent === 'string') {
-				return user_agent;
-			}
-
-			return undefined;
-		},
-
-		connection_recovery_max_interval(connection_recovery_max_interval) {
-			if (isDecimal(connection_recovery_max_interval)) {
-				const value = Number(connection_recovery_max_interval);
-
-				if (value > 0) {
-					return value;
-				}
-			}
-
-			return undefined;
-		},
-
-		connection_recovery_min_interval(connection_recovery_min_interval) {
-			if (isDecimal(connection_recovery_min_interval)) {
-				const value = Number(connection_recovery_min_interval);
-
-				if (value > 0) {
-					return value;
-				}
-			}
-
-			return undefined;
-		},
-
-		contact_uri(contact_uri) {
-			if (typeof contact_uri === 'string') {
-				const uri = Grammar.parse(contact_uri, 'SIP_URI');
-
-				if (uri !== -1) {
-					return uri;
-				}
-			}
-
-			return undefined;
-		},
-
-		// NOTE: A number is accepted because `UA` turns a `0` into '0'. Anything
-		// else would fail later on when building a `NameAddrHeader`.
-		display_name(value) {
-			if (typeof value === 'string' || typeof value === 'number') {
-				return value;
-			}
-
-			return undefined;
-		},
-
-		instance_id(value) {
-			let instance_id = String(value);
-
-			if (/^uuid:/i.test(instance_id)) {
-				instance_id = instance_id.substr(5);
-			}
-
-			if (Grammar.parse(instance_id, 'uuid') === -1) {
-				return;
-			} else {
-				return instance_id;
-			}
-		},
-
-		no_answer_timeout(no_answer_timeout) {
-			if (isDecimal(no_answer_timeout)) {
-				const value = Number(no_answer_timeout);
-
-				if (value > 0) {
-					return value;
-				}
-			}
-
-			return undefined;
-		},
-
-		session_timers(session_timers) {
-			if (typeof session_timers === 'boolean') {
-				return session_timers;
-			}
-
-			return undefined;
-		},
-
-		session_timers_refresh_method(method) {
-			if (typeof method === 'string') {
-				method = method.toUpperCase();
-
-				if (method === Method.INVITE || method === Method.UPDATE) {
-					return method;
-				}
-			}
-
-			return undefined;
-		},
-
-		session_timers_force_refresher(session_timers_force_refresher) {
-			if (typeof session_timers_force_refresher === 'boolean') {
-				return session_timers_force_refresher;
-			}
-
-			return undefined;
-		},
-
-		password(password) {
-			return String(password);
-		},
-
-		realm(realm) {
-			return String(realm);
-		},
-
-		ha1(ha1) {
-			return String(ha1);
-		},
-
-		register(register) {
-			if (typeof register === 'boolean') {
-				return register;
-			}
-
-			return undefined;
-		},
-
-		register_expires(register_expires) {
-			if (isDecimal(register_expires)) {
-				const value = Number(register_expires);
-
-				if (value >= 0) {
-					return value;
-				}
-			}
-
-			return undefined;
-		},
-
-		register_from_tag_trail(value) {
-			if (typeof value === 'function') {
-				// NOTE: Whether it really takes no argument and returns a string
-				// cannot be verified at runtime.
-				return value as () => string;
-			}
-
-			return String(value);
-		},
-
-		registrar_server(value) {
-			let registrar_server = String(value);
-
-			if (!/^sip:/i.test(registrar_server)) {
-				registrar_server = `${SIP}:${registrar_server}`;
-			}
-
-			const parsed = URI.parse(registrar_server);
-
-			if (!parsed) {
-				return;
-			} else if (parsed.user) {
-				return;
-			} else {
-				return parsed;
-			}
-		},
-
-		use_preloaded_route(use_preloaded_route) {
-			if (typeof use_preloaded_route === 'boolean') {
-				return use_preloaded_route;
-			}
-
-			return undefined;
-		},
-
-		extra_headers(extra_headers) {
-			const _extraHeaders: string[] = [];
-
-			if (Array.isArray(extra_headers) && extra_headers.length) {
-				for (const header of extra_headers) {
-					if (typeof header === 'string') {
-						_extraHeaders.push(header);
-					}
-				}
-			} else {
-				return;
-			}
-
-			return _extraHeaders;
-		},
-	},
+	return number >= 0 ? number : undefined;
 };
 
 /**
- * `dst[key] = value` cannot be expressed when `key` is a union, as
- * TypeScript then requires the value to satisfy every member at once. The
- * check that matters, that a check returns what its setting accepts, is
- * already enforced by `ConfigCheck`.
+ * A single socket, an array of them, or an array that gives each one a
+ * weight. The three forms can be mixed.
  */
-function assign<K extends keyof Configuration>(
-	dst: Configuration,
-	key: K,
-	value: Configuration[K]
-): void {
-	(dst as Record<K, Configuration[K]>)[key] = value;
+const toWeightedSockets: Parse<WeightedSocket[]> = value => {
+	if (isSocket(value)) {
+		return [{ socket: value }];
+	}
+
+	if (!Array.isArray(value) || !value.length) {
+		return undefined;
+	}
+
+	const sockets: WeightedSocket[] = [];
+
+	for (const socket of value) {
+		if (
+			Object.prototype.hasOwnProperty.call(socket, 'socket') &&
+			isSocket(socket.socket)
+		) {
+			sockets.push(socket);
+		} else if (isSocket(socket)) {
+			sockets.push({ socket });
+		}
+	}
+
+	return sockets;
+};
+
+/**
+ * The address of record, which must carry a username.
+ */
+const toUri: Parse<URI> = value => {
+	const uri = URI.parse(withScheme(value));
+
+	return uri?.user ? uri : undefined;
+};
+
+/**
+ * The registrar, which is a SIP URI without username.
+ */
+const toRegistrarUri: Parse<URI> = value => {
+	const uri = URI.parse(withScheme(value));
+
+	return uri && !uri.user ? uri : undefined;
+};
+
+const toContactUri: Parse<URI> = value => {
+	if (typeof value !== 'string') {
+		return undefined;
+	}
+
+	const uri = Grammar.parse(value, 'SIP_URI');
+
+	return uri === -1 ? undefined : uri;
+};
+
+const toAuthorizationUser: Parse<string> = value => {
+	const user = String(value);
+
+	return Grammar.parse(`"${user}"`, 'quoted_string') === -1 ? undefined : user;
+};
+
+const toInstanceId: Parse<string> = value => {
+	let instanceId = String(value);
+
+	if (/^uuid:/i.test(instanceId)) {
+		instanceId = instanceId.slice(5);
+	}
+
+	return Grammar.parse(instanceId, 'uuid') === -1 ? undefined : instanceId;
+};
+
+// A number is accepted so that a `0` is usable as a display name.
+const toDisplayName: Parse<string> = value =>
+	typeof value === 'string' || typeof value === 'number'
+		? String(value)
+		: undefined;
+
+const toExtraHeaders: Parse<string[]> = value =>
+	Array.isArray(value) && value.length
+		? value.filter(header => typeof header === 'string')
+		: undefined;
+
+const toRefreshMethod: Parse<string> = value => {
+	if (typeof value !== 'string') {
+		return undefined;
+	}
+
+	const method = value.toUpperCase();
+
+	return method === Method.INVITE || method === Method.UPDATE
+		? method
+		: undefined;
+};
+
+const toFromTagTrail: Parse<string | (() => string)> = value =>
+	// NOTE: Whether it really takes no argument and returns a string cannot be
+	// verified at runtime.
+	typeof value === 'function' ? (value as () => string) : String(value);
+
+/**
+ * What a URI parameter reads as, which is `sip:` when the application left
+ * the scheme out.
+ */
+function withScheme(value: unknown): string {
+	const uri = String(value);
+
+	return /^sip:/i.test(uri) ? uri : `${SIP}:${uri}`;
 }
 
 /**
- * Validate what the application configured and copy it into the working
- * configuration of the UA.
+ * The address of record without its user part, parameters and headers, which
+ * is where REGISTER requests go when no registrar is configured.
+ */
+function registrarOf(uri: URI): URI {
+	return new URI(uri.scheme, undefined, uri.host, uri.port);
+}
+
+/**
+ * Read a parameter the application must provide.
  *
- * @param dst - The working configuration, which starts as a copy of
- *   {@link DEFAULT_CONFIGURATION} and is filled in place.
+ * @throws
+ * - `ConfigurationError` when it is missing or invalid.
+ */
+function mandatory<T>(
+	src: Record<string, unknown>,
+	parameter: string,
+	parse: Parse<T>
+): T {
+	if (!Object.prototype.hasOwnProperty.call(src, parameter)) {
+		throw new ConfigurationError(parameter);
+	}
+
+	return parsed(src[parameter], parameter, parse);
+}
+
+/**
+ * Read a parameter the application may provide, `undefined` when it gave
+ * none, so that whoever asks for it spells out its default.
+ *
+ * @throws
+ * - `ConfigurationError` when it is invalid.
+ */
+function optional<T>(
+	src: Record<string, unknown>,
+	parameter: string,
+	parse: Parse<T>
+): T | undefined {
+	const value = src[parameter];
+
+	// `null`, an empty string, an empty array or a NaN all say the same as
+	// giving no value at all.
+	return isEmpty(value) ? undefined : parsed(value, parameter, parse);
+}
+
+/**
+ * What a given value parses to.
+ *
+ * @throws
+ * - `ConfigurationError` when the parameter cannot take it.
+ */
+function parsed<T>(value: unknown, parameter: string, parse: Parse<T>): T {
+	const result = parse(value);
+
+	if (result === undefined) {
+		throw new ConfigurationError(parameter, value);
+	}
+
+	return result;
+}
+
+/**
+ * Validate what the application configured the UA to authenticate with.
+ *
+ * @param src - What the application gave to the UA.
+ * @param uri - The address of record, whose user part is the username when
+ *   none is configured.
+ *
+ * @throws
+ * - `ConfigurationError` if a credential is invalid.
+ *
+ * @internal
+ */
+export const loadCredentials = (
+	src: Record<string, unknown>,
+	uri: URI
+): Credentials =>
+	new Credentials({
+		authorizationUser:
+			optional(src, 'authorization_user', toAuthorizationUser) ?? uri.user,
+		password: optional(src, 'password', toAnyText),
+		realm: optional(src, 'realm', toAnyText),
+		ha1: optional(src, 'ha1', toAnyText),
+		authorizationJwt: optional(src, 'authorization_jwt', toText),
+	});
+
+/**
+ * Validate the sockets the UA is to connect through.
+ *
+ * @param src - What the application gave to the UA.
+ *
+ * @throws
+ * - `ConfigurationError` if they are missing or invalid.
+ *
+ * @internal
+ */
+export const loadSockets = (src: Record<string, unknown>): WeightedSocket[] =>
+	mandatory(src, 'sockets', toWeightedSockets);
+
+/**
+ * Validate what the application configured and build the configuration of a
+ * UA out of it, filling in what the UA works out for itself.
+ *
  * @param src - What the application gave to the UA.
  *
  * @throws
@@ -448,44 +334,56 @@ function assign<K extends keyof Configuration>(
  *
  * @internal
  */
-export const load = (
-	dst: Configuration,
-	src: Record<string, unknown>
-): void => {
-	// Check Mandatory parameters.
-	for (const parameter of Object.keys(checks.mandatory) as MandatoryParam[]) {
-		if (!Object.prototype.hasOwnProperty.call(src, parameter)) {
-			throw new ConfigurationError(parameter);
-		} else {
-			const value = src[parameter];
-			const checkedValue = checks.mandatory[parameter](value);
+export const load = (src: Record<string, unknown>): Configuration => {
+	const uri = mandatory(src, 'uri', toUri);
+	const contactUri = optional(src, 'contact_uri', toContactUri);
+	// The Contact decides the host we announce. Without one, both are built
+	// out of a random `.invalid` host name.
+	const viaHost = contactUri?.host ?? `${createRandomToken(12)}.invalid`;
 
-			if (checkedValue !== undefined) {
-				assign(dst, parameter, checkedValue);
-			} else {
-				throw new ConfigurationError(parameter, value);
-			}
-		}
+	const configuration: Configuration = {
+		displayName: optional(src, 'display_name', toDisplayName),
+		extraHeaders: optional(src, 'extra_headers', toExtraHeaders),
+		uri,
+		contactUri:
+			contactUri ??
+			new URI('sip', createRandomToken(8), viaHost, undefined, {
+				transport: 'ws',
+			}),
+		instanceId: optional(src, 'instance_id', toInstanceId) ?? newUUID(),
+		usePreloadedRoute: optional(src, 'use_preloaded_route', toBoolean) ?? false,
+		sessionTimers: optional(src, 'session_timers', toBoolean) ?? true,
+		sessionTimersRefreshMethod:
+			optional(src, 'session_timers_refresh_method', toRefreshMethod) ??
+			Method.UPDATE,
+		sessionTimersForceRefresher:
+			optional(src, 'session_timers_force_refresher', toBoolean) ?? false,
+		noAnswerTimeout: optional(src, 'no_answer_timeout', toPositiveNumber) ?? 60,
+		register: optional(src, 'register', toBoolean) ?? true,
+		registerExpires:
+			optional(src, 'register_expires', toNonNegativeNumber) ?? 600,
+		registerFromTagTrail:
+			optional(src, 'register_from_tag_trail', toFromTagTrail) ?? '',
+		registrarServer:
+			optional(src, 'registrar_server', toRegistrarUri) ?? registrarOf(uri),
+		connectionRecoveryMaxInterval:
+			optional(src, 'connection_recovery_max_interval', toPositiveNumber) ??
+			CONNECTION_RECOVERY_MAX_INTERVAL_SEC,
+		connectionRecoveryMinInterval:
+			optional(src, 'connection_recovery_min_interval', toPositiveNumber) ??
+			CONNECTION_RECOVERY_MIN_INTERVAL_SEC,
+		userAgent: optional(src, 'user_agent', toText),
+	};
+
+	for (const parameter of Object.keys(configuration)) {
+		Object.defineProperty(configuration, parameter, {
+			writable: Object.prototype.hasOwnProperty.call(
+				MUTABLE_PARAMETERS,
+				parameter
+			),
+			configurable: false,
+		});
 	}
 
-	// Check Optional parameters.
-	for (const parameter of Object.keys(checks.optional) as OptionalParam[]) {
-		if (Object.prototype.hasOwnProperty.call(src, parameter)) {
-			const value = src[parameter];
-
-			// If the parameter value is null, empty string, undefined, empty array
-			// or it's a number with NaN value, then apply its default value.
-			if (isEmpty(value)) {
-				continue;
-			}
-
-			const checkedValue = checks.optional[parameter](value);
-
-			if (checkedValue !== undefined) {
-				assign(dst, parameter, checkedValue);
-			} else {
-				throw new ConfigurationError(parameter, value);
-			}
-		}
-	}
+	return configuration;
 };
