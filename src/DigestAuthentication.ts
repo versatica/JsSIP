@@ -4,14 +4,14 @@ import { calculateMD5, createRandomToken } from './Utils';
 const logger = new Logger('DigestAuthentication');
 
 /**
- * All of them are nullable because they come straight from the UA
- * configuration, whose defaults are `null`.
+ * All of them are optional because they come straight from the UA
+ * configuration, where a credential that was never given is missing.
  */
 export type DigestCredentials = {
-	username?: string | null;
-	password?: string | null;
-	realm?: string | null;
-	ha1?: string | null;
+	username?: string;
+	password?: string;
+	realm?: string;
+	ha1?: string;
 };
 
 // A parsed WWW-Authenticate or Proxy-Authenticate header field.
@@ -44,8 +44,7 @@ export class DigestAuthentication {
 	#qop?: 'auth' | 'auth-int';
 	#method?: string;
 	#uri?: string | { toString(): string };
-	// NOTE: Nullable because it may come from the UA configuration.
-	#ha1?: string | null;
+	#ha1?: string;
 	#response?: string;
 
 	constructor(credentials: DigestCredentials) {
@@ -62,7 +61,7 @@ export class DigestAuthentication {
 		return this.#response;
 	}
 
-	get(parameter: string): string | null | undefined {
+	get(parameter: string): string | undefined {
 		switch (parameter) {
 			case 'realm': {
 				return this.#realm;

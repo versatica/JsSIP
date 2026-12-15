@@ -15,7 +15,7 @@ import {
 	type IncomingResponse,
 	OutgoingRequest,
 } from './SIPMessage';
-import type { UA } from './UA';
+import type { UACore } from './UACore';
 import { URI } from './URI';
 import * as Utils from './Utils';
 
@@ -71,7 +71,23 @@ export type OptionsEventMap = {
 	/**
 	 * @internal
 	 */
+	'@new': [data: NewOptionsData];
+	/**
+	 * @internal
+	 */
 	'@closed': [];
+};
+
+/**
+ * What an OPTIONS reports about itself as soon as it has a direction, so
+ * that the UA can hold it and report it in turn.
+ *
+ * @internal
+ */
+export type NewOptionsData = {
+	originator: Originator;
+	message: Options;
+	request: OutgoingRequest | IncomingRequest;
 };
 
 /**
@@ -165,7 +181,7 @@ export type RejectOptions = {
  * ```
  */
 export class Options extends EnhancedEventEmitter<OptionsEventMap> {
-	#ua: UA;
+	#ua: UACore;
 	#request?: OutgoingRequest | IncomingRequest;
 	#closed = false;
 	#direction?: Direction;
@@ -186,7 +202,7 @@ export class Options extends EnhancedEventEmitter<OptionsEventMap> {
 	 *
 	 * @internal
 	 */
-	constructor(ua: UA) {
+	constructor(ua: UACore) {
 		super();
 
 		this.#ua = ua;
@@ -256,7 +272,7 @@ export class Options extends EnhancedEventEmitter<OptionsEventMap> {
 		}
 
 		// Check target validity.
-		const uri = this.#ua.normalizeTarget(target);
+		const uri = Utils.normalizeTarget(target, this.#ua.hostPortParams);
 
 		if (!uri) {
 			throw new TypeError(`Invalid target: ${originalTarget.toString()}`);
@@ -475,7 +491,7 @@ export class Options extends EnhancedEventEmitter<OptionsEventMap> {
 			this.#remoteIdentity = request.to;
 		}
 
-		this.#ua.newOptions(this, {
+		this.emit('@new', {
 			originator,
 			message: this,
 			request,

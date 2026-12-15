@@ -8,7 +8,7 @@ import {
 } from './SIPMessage';
 import * as Timers from './Timers';
 import type { Transport } from './Transport';
-import type { UA } from './UA';
+import type { UAContext } from './UACore';
 
 const loggernict = new Logger('NonInviteClientTransaction');
 const loggerict = new Logger('InviteClientTransaction');
@@ -82,6 +82,14 @@ export type Transaction =
 	| InviteServerTransaction;
 
 /**
+ * The transaction an outgoing request is sent over. Note that
+ * `AckClientTransaction` is not a real transaction and so, unlike the other
+ * two, has no `state`.
+ */
+export type ClientTransaction =
+	NonInviteClientTransaction | InviteClientTransaction | AckClientTransaction;
+
+/**
  * The UA transaction tables, indexed by transaction id (the Via branch).
  */
 export interface TransactionRegistry {
@@ -104,7 +112,11 @@ export class NonInviteClientTransaction extends EnhancedEventEmitter<ClientTrans
 	F?: ReturnType<typeof setTimeout>;
 	K?: ReturnType<typeof setTimeout>;
 
-	constructor(ua: UA, transport: Transport, request: OutgoingRequest) {
+	constructor(
+		context: UAContext,
+		transport: Transport,
+		request: OutgoingRequest
+	) {
 		super();
 
 		this.type = Type.NON_INVITE_CLIENT;
@@ -114,7 +126,7 @@ export class NonInviteClientTransaction extends EnhancedEventEmitter<ClientTrans
 
 		let via = `SIP/2.0/${transport.via_transport}`;
 
-		via += ` ${ua.configuration.via_host};branch=${this.id}`;
+		via += ` ${context.viaHost};branch=${this.id}`;
 
 		this.request.setHeader('via', via);
 	}
@@ -203,7 +215,7 @@ export class NonInviteClientTransaction extends EnhancedEventEmitter<ClientTrans
 export class InviteClientTransaction extends EnhancedEventEmitter<ClientTransactionEvents> {
 	type: Type;
 	id: string;
-	ua: UA;
+	context: UAContext;
 	transport: Transport;
 	request: OutgoingRequest;
 	/**
@@ -215,19 +227,23 @@ export class InviteClientTransaction extends EnhancedEventEmitter<ClientTransact
 	D?: ReturnType<typeof setTimeout>;
 	M?: ReturnType<typeof setTimeout>;
 
-	constructor(ua: UA, transport: Transport, request: OutgoingRequest) {
+	constructor(
+		context: UAContext,
+		transport: Transport,
+		request: OutgoingRequest
+	) {
 		super();
 
 		this.type = Type.INVITE_CLIENT;
 		this.id = `z9hG4bK${Math.floor(Math.random() * 10000000)}`;
-		this.ua = ua;
+		this.context = context;
 		this.transport = transport;
 		this.request = request;
 		request.transaction = this;
 
 		let via = `SIP/2.0/${transport.via_transport}`;
 
-		via += ` ${ua.configuration.via_host};branch=${this.id}`;
+		via += ` ${context.viaHost};branch=${this.id}`;
 
 		this.request.setHeader('via', via);
 	}
@@ -296,11 +312,16 @@ export class InviteClientTransaction extends EnhancedEventEmitter<ClientTransact
 	sendACK(response: IncomingResponse): void {
 		// NOTE: The header getters are typed as possibly `undefined`, but their
 		// value is forwarded unconditionally.
-		const ack = new OutgoingRequest(Method.ACK, this.request.ruri, this.ua, {
-			route_set: this.request.getHeaders('route'),
-			call_id: this.request.getHeader('call-id') as string,
-			cseq: this.request.cseq,
-		});
+		const ack = new OutgoingRequest(
+			Method.ACK,
+			this.request.ruri,
+			this.context,
+			{
+				route_set: this.request.getHeaders('route'),
+				call_id: this.request.getHeader('call-id') as string,
+				cseq: this.request.cseq,
+			}
+		);
 
 		ack.setHeader('from', this.request.getHeader('from')!);
 		ack.setHeader('via', this.request.getHeader('via')!);
@@ -322,7 +343,7 @@ export class InviteClientTransaction extends EnhancedEventEmitter<ClientTransact
 		const cancel = new OutgoingRequest(
 			Method.CANCEL,
 			this.request.ruri,
-			this.ua,
+			this.context,
 			{
 				route_set: this.request.getHeaders('route'),
 				call_id: this.request.getHeader('call-id') as string,
@@ -404,7 +425,11 @@ export class AckClientTransaction extends EnhancedEventEmitter<ClientTransaction
 	transport: Transport;
 	request: OutgoingRequest;
 
-	constructor(ua: UA, transport: Transport, request: OutgoingRequest) {
+	constructor(
+		context: UAContext,
+		transport: Transport,
+		request: OutgoingRequest
+	) {
 		super();
 
 		this.id = `z9hG4bK${Math.floor(Math.random() * 10000000)}`;
@@ -413,7 +438,7 @@ export class AckClientTransaction extends EnhancedEventEmitter<ClientTransaction
 
 		let via = `SIP/2.0/${transport.via_transport}`;
 
-		via += ` ${ua.configuration.via_host};branch=${this.id}`;
+		via += ` ${context.viaHost};branch=${this.id}`;
 
 		this.request.setHeader('via', via);
 	}
@@ -444,7 +469,7 @@ export class NonInviteServerTransaction extends EnhancedEventEmitter<ServerTrans
 	transportError?: boolean;
 	J?: ReturnType<typeof setTimeout>;
 
-	constructor(ua: UA, transport: Transport, request: IncomingRequest) {
+	constructor(transport: Transport, request: IncomingRequest) {
 		super();
 
 		this.type = Type.NON_INVITE_SERVER;
@@ -568,7 +593,7 @@ export class InviteServerTransaction extends EnhancedEventEmitter<ServerTransact
 	I?: ReturnType<typeof setTimeout>;
 	L?: ReturnType<typeof setTimeout>;
 
-	constructor(ua: UA, transport: Transport, request: IncomingRequest) {
+	constructor(transport: Transport, request: IncomingRequest) {
 		super();
 
 		this.type = Type.INVITE_SERVER;

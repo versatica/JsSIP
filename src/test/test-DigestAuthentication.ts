@@ -14,7 +14,7 @@ describe('DigestAuthentication', () => {
 			username: 'Mufasa',
 			password: 'Circle Of Life',
 			realm: 'testrealm@host.com',
-			ha1: null,
+			ha1: undefined,
 		};
 		const challenge = {
 			algorithm: 'MD5',
@@ -38,7 +38,7 @@ describe('DigestAuthentication', () => {
 			username: 'testuser',
 			password: 'testpassword',
 			realm: 'testrealm@host.com',
-			ha1: null,
+			ha1: undefined,
 		};
 		const challenge = {
 			algorithm: 'MD5',
@@ -61,7 +61,7 @@ describe('DigestAuthentication', () => {
 			username: 'testuser',
 			password: 'testpassword',
 			realm: 'testrealm@host.com',
-			ha1: null,
+			ha1: undefined,
 		};
 		const challenge = {
 			algorithm: 'MD5',
@@ -85,7 +85,7 @@ describe('DigestAuthentication', () => {
 			username: 'testuser',
 			password: 'testpassword',
 			realm: 'testrealm@host.com',
-			ha1: null,
+			ha1: undefined,
 		};
 		const challenge = {
 			algorithm: 'MD5',
@@ -110,7 +110,7 @@ describe('DigestAuthentication', () => {
 			username: 'testuser',
 			password: 'testpassword',
 			realm: 'testrealm@host.com',
-			ha1: null,
+			ha1: undefined,
 		};
 		const challenge = {
 			algorithm: 'MD5',

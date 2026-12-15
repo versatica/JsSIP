@@ -3,6 +3,10 @@
 ### NEXT
 
 - Grammar: Fix authority ABNF rule.
+- UA: Each configuration parameter that can be changed at runtime has an accessor of its own. `get()` and `set()` are deprecated.
+- UA: Fix, two UAs in the same process no longer announce the same Via host.
+- URI: Add `toHostPort()` and `toParams()`.
+- UA: `ua.configuration` names its parameters in camelCase. What an application passes to `new JsSIP.UA()` is unchanged.
 
 ### 3.14.2
 

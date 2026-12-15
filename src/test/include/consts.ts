@@ -38,15 +38,15 @@ export function uaConfiguration(
 export const UA_CONFIGURATION_AFTER_START = {
 	uri: 'sip:fakeUA@jssip.net',
 	password: '1234ññññ',
-	display_name: 'Fake UA ð→€ł !!!',
-	authorization_user: 'fakeUA',
-	instance_id: '8f1fa16a-1165-4a96-8341-785b1ef24f12', // Without 'uuid:'.
-	registrar_server: 'sip:registrar.jssip.net:6060;transport=tcp',
-	register_expires: 600,
+	displayName: 'Fake UA ð→€ł !!!',
+	authorizationUser: 'fakeUA',
+	instanceId: '8f1fa16a-1165-4a96-8341-785b1ef24f12', // Without 'uuid:'.
+	registrarServer: 'sip:registrar.jssip.net:6060;transport=tcp',
+	registerExpires: 600,
 	register: false,
-	use_preloaded_route: true,
-	no_answer_timeout: 60000 * 1000, // Internally converted to miliseconds.
-	session_timers: true,
+	usePreloadedRoute: true,
+	noAnswerTimeout: 60000,
+	sessionTimers: true,
 };
 
 export const UA_TRANSPORT_AFTER_START = {

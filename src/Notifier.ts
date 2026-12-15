@@ -10,7 +10,7 @@ import { EnhancedEventEmitter } from './enhancedEvents';
 import { InvalidStateError } from './Exceptions';
 import { Logger } from './Logger';
 import type { IncomingRequest } from './SIPMessage';
-import type { UA } from './UA';
+import type { UACore } from './UACore';
 import * as Utils from './Utils';
 
 export type { DialogId } from './Dialog';
@@ -223,7 +223,7 @@ export class Notifier extends EnhancedEventEmitter<NotifierEventMap> {
 		}
 	}
 
-	#ua: UA;
+	#ua: UACore;
 	#initialSubscribe: IncomingRequest;
 	#dialog?: Dialog;
 	#expires: number = 0;
@@ -253,7 +253,7 @@ export class Notifier extends EnhancedEventEmitter<NotifierEventMap> {
 	 * @internal
 	 */
 	constructor(
-		ua: UA,
+		ua: UACore,
 		subscribe: IncomingRequest,
 		contentType: string,
 		options: NotifierOptions = {}
@@ -355,7 +355,7 @@ export class Notifier extends EnhancedEventEmitter<NotifierEventMap> {
 		// Create dialog for normal and fetch-subscribe.
 		if (!this.#dialog) {
 			try {
-				this.#dialog = Dialog.Create(this.#ua, request, 'UAS');
+				this.#dialog = this.#ua.createDialog(request, 'UAS');
 			} catch {
 				// The SUBSCRIBE cannot establish a dialog.
 				request.reply(400);

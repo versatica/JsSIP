@@ -8,7 +8,7 @@ import {
 	IncomingRequest,
 	IncomingResponse,
 } from './SIPMessage';
-import type { UA } from './UA';
+import type { UAContext } from './UACore';
 import { URI } from './URI';
 
 const logger = new Logger('IncomingMessageBuilder');
@@ -315,7 +315,7 @@ export class IncomingMessageBuilder {
 	 * missing.
 	 */
 	buildRequest(
-		ua: UA,
+		context: UAContext,
 		data: string,
 		method: string,
 		ruri: URI,
@@ -327,7 +327,7 @@ export class IncomingMessageBuilder {
 			return undefined;
 		}
 
-		return new IncomingRequest({ ...params, ua, ruri });
+		return new IncomingRequest({ ...params, context, ruri });
 	}
 
 	/**

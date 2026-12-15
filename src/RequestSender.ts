@@ -7,7 +7,8 @@ import { EnhancedEventEmitter } from './enhancedEvents';
 import { Logger } from './Logger';
 import type { IncomingResponse, OutgoingRequest } from './SIPMessage';
 import * as Transactions from './Transactions';
-import { Status as UAStatus, type UA } from './UA';
+import { Status as UAStatus } from './UA';
+import type { UACore } from './UACore';
 
 const logger = new Logger('RequestSender');
 
@@ -22,30 +23,20 @@ export type RequestSenderEvents = {
 	'@authenticated': [request: OutgoingRequest];
 };
 
-/**
- * The transaction an outgoing request is sent over. Note that
- * `AckClientTransaction` is not a real transaction and so, unlike the other
- * two, has no `state`.
- */
-export type ClientTransaction =
-	| Transactions.NonInviteClientTransaction
-	| Transactions.InviteClientTransaction
-	| Transactions.AckClientTransaction;
-
 export class RequestSender extends EnhancedEventEmitter<RequestSenderEvents> {
 	/**
 	 * Not set by the constructor. Set by `send()`, which every applicant
 	 * calls right after construction.
 	 */
-	clientTransaction?: ClientTransaction;
-	#ua: UA;
+	clientTransaction?: Transactions.ClientTransaction;
+	#ua: UACore;
 	#method: string;
 	#request: OutgoingRequest;
 	#auth?: DigestAuthentication;
 	#challenged = false;
 	#staled = false;
 
-	constructor(ua: UA, request: OutgoingRequest) {
+	constructor(ua: UACore, request: OutgoingRequest) {
 		super();
 
 		this.#ua = ua;
@@ -69,42 +60,7 @@ export class RequestSender extends EnhancedEventEmitter<RequestSenderEvents> {
 			this.emit('@transporterror');
 		}
 
-		switch (this.#method) {
-			case 'INVITE': {
-				const transaction = new Transactions.InviteClientTransaction(
-					this.#ua,
-					this.#ua.transport,
-					this.#request
-				);
-
-				this.clientTransaction = transaction;
-				this.#ua.newTransaction(transaction);
-
-				break;
-			}
-
-			case 'ACK': {
-				this.clientTransaction = new Transactions.AckClientTransaction(
-					this.#ua,
-					this.#ua.transport,
-					this.#request
-				);
-
-				break;
-			}
-
-			// An ACK is not a real transaction, so the UA does not hold it.
-			default: {
-				const transaction = new Transactions.NonInviteClientTransaction(
-					this.#ua,
-					this.#ua.transport,
-					this.#request
-				);
-
-				this.clientTransaction = transaction;
-				this.#ua.newTransaction(transaction);
-			}
-		}
+		this.clientTransaction = this.#ua.createClientTransaction(this.#request);
 
 		this.clientTransaction.on('@requesttimeout', () => {
 			this.emit('@requesttimeout');
@@ -119,10 +75,10 @@ export class RequestSender extends EnhancedEventEmitter<RequestSenderEvents> {
 		});
 
 		// If authorization JWT is present, use it.
-		if (this.#ua.configuration.authorization_jwt) {
+		if (this.#ua.credentials.authorizationJwt) {
 			this.#request.setHeader(
 				'Authorization',
-				this.#ua.configuration.authorization_jwt
+				this.#ua.credentials.authorizationJwt
 			);
 		}
 
@@ -137,13 +93,13 @@ export class RequestSender extends EnhancedEventEmitter<RequestSenderEvents> {
 		let challenge: DigestChallenge | undefined;
 		let authorization_header_name: string;
 		const status_code = response.status_code;
+		const credentials = this.#ua.credentials;
 
 		// Authentication. Authenticate once, the _challenged_ flag is used to
 		// avoid infinite authentications.
 		if (
 			(status_code === 401 || status_code === 407) &&
-			(this.#ua.configuration.password !== null ||
-				this.#ua.configuration.ha1 !== null)
+			(credentials.password !== undefined || credentials.ha1 !== undefined)
 		) {
 			// Get and parse the appropriate WWW-Authenticate or Proxy-Authenticate header.
 			if (response.status_code === 401) {
@@ -167,10 +123,10 @@ export class RequestSender extends EnhancedEventEmitter<RequestSenderEvents> {
 			if (!this.#challenged || (!this.#staled && challenge.stale === true)) {
 				if (!this.#auth) {
 					this.#auth = new DigestAuthentication({
-						username: this.#ua.configuration.authorization_user,
-						password: this.#ua.configuration.password,
-						realm: this.#ua.configuration.realm,
-						ha1: this.#ua.configuration.ha1,
+						username: credentials.authorizationUser,
+						password: credentials.password,
+						realm: credentials.realm,
+						ha1: credentials.ha1,
 					});
 				}
 
@@ -183,9 +139,9 @@ export class RequestSender extends EnhancedEventEmitter<RequestSenderEvents> {
 
 				this.#challenged = true;
 
-				// Update ha1 and realm in the UA.
-				this.#ua.set('realm', this.#auth.get('realm'));
-				this.#ua.set('ha1', this.#auth.get('ha1'));
+				// Keep what the challenge taught.
+				credentials.realm = this.#auth.get('realm');
+				credentials.ha1 = this.#auth.get('ha1');
 
 				if (challenge.stale) {
 					this.#staled = true;

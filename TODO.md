@@ -21,12 +21,11 @@ RFC 3261 Section 15 forbids a callee from sending a BYE on a confirmed
 dialog until the ACK to its 2xx has arrived, so `RTCSession.terminate()`
 defers it: it reassigns `receiveRequest` to send the BYE when the ACK
 arrives, hooks the server transaction to send it on timeout instead, and
-restores the dialog that `#ended()` has just terminated into both itself
-and the UA table.
+keeps the dialog alive through the teardown that follows (`#close()` leaves
+it alone while `#byeDeferred` is set).
 
 That much works. An ACK arriving while the UA is running reaches the
-reassigned `receiveRequest` through the restored dialog, and the BYE goes
-out.
+reassigned `receiveRequest` through that dialog, and the BYE goes out.
 
 What defeats it is `stop()` in between, which is what an application does
 right after hanging up. `#ended()` has already taken the session out of the
@@ -301,28 +300,40 @@ what happens through private `@` events, and whoever built them subscribes.
 `Dialog` no longer knows its owner at all, and `ua` is private on
 `RTCSession`, `Subscriber` and `Notifier`.
 
-What is left is the other half: the UA is still handed down as a bundle of
-unrelated capabilities, and the children need it for three different kinds
-of thing.
+What is left is the other half: the UA is still handed down, though no
+longer as itself. Every class of ours declares `UACore`, the interface `UA`
+implements, so the API an application calls is out of their reach. What that
+interface still bundles is what remains to be taken apart:
 
-**Configuration reads**, which is most of it:
+**Read-only context**, which is most of it: `configuration`, `contact`,
+`transport`, `viaHost` and `callIdPrefix`, named by `UAContext`, which
+`UACore` extends. `SIPMessage`, `Transactions`, `Parser` and
+`IncomingMessageBuilder` declare that one, so writing a message no longer
+reaches the UA at all. The rest hold a `UACore` for the sake of a registry
+or of `status`, and read the context through it.
 
-- `SIPMessage` reads `extra_headers`, `use_preloaded_route`, `uri`,
-  `display_name`, `jssip_id`, `session_timers` and `user_agent`, plus
-  `ua.contact`. It is the heaviest reader by far.
-- `RequestSender` reads `authorization_jwt` and the credentials.
-- `Transactions` reads `via_host`, in the constructor only.
-- `sanityCheck` reads `jssip_id`.
+**`status`**, read by `RequestSender` to let a BYE or an ACK out of a UA
+that is closing, and by `Subscriber` for the same reason.
 
-**Registries**, which only `Dialog` still reaches for directly
-(`ua.newDialog()`), plus `UA.transactions` in the entry below.
+**Factories**: `createClientTransaction()` and `createDialog()`. Nothing
+registers itself any more. The four whose subject the UA builds itself are
+inverted into events: `Message`, `Options`, `Subscriber` and `RTCSession`
+emit `'@new'`, and a session that spawns another reports it through
+`'@newsession'`. The two whose subject is built deep in the tree are
+factories instead, which is how baresip does it (`ua_call_alloc()`,
+`sip_ctrans_request()`): the UA builds the transaction or the dialog, holds
+it, and hands it back, so `#transactions` and `#dialogs` are never reached
+for from outside.
 
-**Collaborators**: `transport`, and the UA the two client transactions hand
-to `new OutgoingRequest()` for the ACK and the CANCEL.
+**Credentials**: `Credentials`, a value the UA owns and shares, which
+`RequestSender` reads to answer a challenge and updates with what it taught.
+Nothing writes into the UA any more; what is left is that it is reached
+through `UACore` rather than handed over.
 
 Events cannot fix any of those, since a child emitting cannot be told what
-`via_host` is. They need the UA split into the things it bundles, and the
-configuration half of that is the entry below on configuration rework.
+`viaHost` is. Each one has to leave `UACore` on its own terms: the context
+by being handed the few values it reads, and the registries by being
+reported rather than called.
 
 The structural shims in `RTCSession/` are gone: `DTMF`, `Info`,
 `ReferSubscriber` and `ReferNotifier` ask for the sender of a request through
@@ -380,17 +391,18 @@ can register on the session it gets back.
 it are `RTCSession` itself, so there is no child to emit: it is a
 continuation between private methods, and it stays.
 
-### Configuration and configuration loading need rework
+### Configuration
 
-One concept is spread over three hand maintained types and two modules, and
-`UA.#loadConfig()` holds it together by mutating as it goes.
+`Configuration.load()` now derives the configuration of a UA rather than
+mutating the object it starts from, the parameters the UA works out for
+itself are no longer part of it, and each mutable parameter has an accessor
+of its own. What is left:
 
-**Three types for one thing.** `UA.UAConfiguration` is what an application
-passes, `Configuration.Configuration` is what the checks produce, and
-`UA.LoadedConfiguration` is what a running UA hands out. None of them is
-derived from another, so they drift: `UAConfiguration` is written by hand
-next to the `checks` object that actually decides what is accepted, and
-nothing ties the two together.
+**Two hand maintained types for one thing.** `UA.UAConfiguration` is what an
+application passes and `Configuration.Configuration` is what the checks
+produce. Neither is derived from the other, so they drift: `UAConfiguration`
+is written by hand next to the `checks` object that actually decides what is
+accepted, and nothing ties the two together.
 
 `UAConfiguration` is the one the API reference documents, since it is what
 `new JsSIP.UA()` takes, so the parameter documentation lives there now. A
@@ -399,61 +411,8 @@ mechanically was tried and dropped: Typedoc carries the comments through a
 mapped type, but it renders the result as the type expression itself rather
 than as a list of parameters, which is the whole page.
 
-**`#loadConfig()` mutates rather than derives.** It starts from a copy of
-`DEFAULT_CONFIGURATION` and rewrites it in place, which is what forces the
-`WorkingConfiguration` to `LoadedConfiguration` cast in `UA.ts`:
-
-- `sockets` is `delete`d once the `Transport` has taken it, so the running
-  configuration does not match the type the checks filled in.
-- `no_answer_timeout` is multiplied by 1000, so the same parameter means
-  seconds before loading and milliseconds after.
-- `display_name` accepts a number so that `0` is usable, and is turned into
-  `'0'` afterwards, so its type is wider than what is ever stored.
-- `instance_id`, `jssip_id`, `hostport_params`, `registrar_server`,
-  `contact_uri`, `via_host` and `authorization_user` are all filled in or
-  computed, so the parameters are nullable in the type and never null in
-  practice.
-
-It should build and return a value of its own instead, which removes both the
-cast and the `WorkingConfiguration` type. There is a matching TODO at the top
-of `Configuration.ts`.
-
-**Three disagreeing lists of mutable parameters.** Which parameters can be
-changed at runtime is stated in three places that do not match:
-
-|                       | parameters                                                   |
-| --------------------- | ------------------------------------------------------------ |
-| `UA.get()`            | `authorization_user`, `realm`, `ha1`, `authorization_jwt`    |
-| `UA.set()`            | those four, plus `password`, `display_name`, `extra_headers` |
-| `writable_parameters` | those seven, plus `register`                                 |
-
-So `register` is left writable by the sealing but `set('register')` refuses
-it, and `password`, `display_name` and `extra_headers` can be written but not
-read back. There should be one list, with `get()`, `set()` and the sealing
-all derived from it.
-
-**The credentials a challenge teaches are written back through `set()`.**
-`RequestSender` answers a 401 or a 407 and then stores what it learned into
-the configuration of the UA it was given:
-
-```ts
-this.#ua.set('realm', this.#auth.get('realm'));
-this.#ua.set('ha1', this.#auth.get('ha1'));
-```
-
-It is the one place left where a child writes into its owner, and an event
-does not fix it: the UA does not build a `RequestSender`, the applicants do,
-so the report would have to be forwarded through all six of them. Note that
-the `ha1` case of `set()` also drops the plain password, so this is where
-the credentials of a running UA are decided. Whatever owns the credentials
-after this rework is what `RequestSender` should be handed, instead of the
-whole UA and a stringly typed setter.
-
-**The sealing is a runtime restatement of the type.** The loop at the end of
-`#loadConfig()` walks every parameter and calls `Object.defineProperty()` to
-make it writable or not. A `Readonly<>` on everything but the mutable list
-would say the same thing to the compiler; the runtime seal is only worth
-keeping for applications that are not using TypeScript.
+**`UA.get()` and `UA.set()` are deprecated** in favour of the accessors, and
+should go at the next API break.
 
 ### Expose entry points through `exports` and become an ES module
 
