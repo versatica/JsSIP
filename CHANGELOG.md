@@ -1,6 +1,6 @@
 # CHANGELOG
 
-### NEXT
+### 3.15.0
 
 - Grammar: Fix authority ABNF rule.
 - Modernization ([PR #1007](https://github.com/versatica/JsSIP/pull/1007)):
