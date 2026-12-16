@@ -90,17 +90,6 @@ const holdMediaTypes: string[] = ['audio', 'video'];
 const TONES_REGEXP = /^[0-9A-DR#*,]+$/i;
 
 /**
- * A peer connection, plus the stream accessor some browsers still carry.
- */
-export interface RTCPeerConnectionDeprecated extends RTCPeerConnection {
-	/**
-	 * @deprecated
-	 * @see https://developer.mozilla.org/en-US/docs/Web/API/RTCPeerConnection/getRemoteStreams
-	 */
-	getRemoteStreams(): MediaStream[];
-}
-
-/**
  * Whole `Name: value` header field lines added to the request.
  */
 export type ExtraHeaders = {
@@ -281,7 +270,7 @@ export type PeerConnectionEvent = {
 	/**
 	 * The peer connection the session runs its media over.
 	 */
-	peerconnection: RTCPeerConnectionDeprecated;
+	peerconnection: RTCPeerConnection;
 };
 
 /**
@@ -737,7 +726,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 	#fromTag?: string;
 	#toTag?: string;
 	// The RTCPeerConnection instance.
-	#connection?: RTCPeerConnectionDeprecated;
+	#connection?: RTCPeerConnection;
 	// Prevent races on serial PeerConnction operations.
 	#connectionPromiseQueue: Promise<unknown> = Promise.resolve();
 	// Incoming/Outgoing request being currently processed.
@@ -849,7 +838,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 	 * - It exists from `UA.call()` on an outgoing call, and from
 	 *   {@link RTCSession.answer} on an incoming one.
 	 */
-	get connection(): RTCPeerConnectionDeprecated | null {
+	get connection(): RTCPeerConnection | null {
 		return this.#connection ?? null;
 	}
 
@@ -2744,7 +2733,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 			RTCPeerConnection as unknown as new (
 				config?: RTCConfiguration,
 				constraints?: object | null
-			) => RTCPeerConnectionDeprecated
+			) => RTCPeerConnection
 		)(pcConfig, rtcConstraints);
 
 		this.#connection.addEventListener('iceconnectionstatechange', () => {

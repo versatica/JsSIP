@@ -305,12 +305,13 @@ function release(version) {
 
 	checkRelease();
 
-	// Rename the heading the entries were collected under.
+	// Name the entries after the version they go out in, and leave an empty
+	// `### NEXT` for whatever comes after it.
 	fs.writeFileSync(
 		'CHANGELOG.md',
 		fs
 			.readFileSync('CHANGELOG.md', { encoding: 'utf8' })
-			.replace('### NEXT\n', `### ${version}\n`),
+			.replace('### NEXT\n', `### NEXT\n\n### ${version}\n`),
 		{ encoding: 'utf8' }
 	);
 
