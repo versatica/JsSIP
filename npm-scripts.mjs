@@ -1,12 +1,18 @@
 import { execSync } from 'child_process';
-import esbuild from 'esbuild';
 import fs from 'fs';
 import path from 'path';
 import process from 'process';
 import pkg from './package.json' with { type: 'json' };
 
-const task = process.argv.slice(2).join(' ');
+const task = process.argv[2];
 const taskArgs = process.argv.slice(3).join(' ');
+
+// Branch a release is made from.
+const MAIN_BRANCH = 'master';
+
+// Where `release:notes` writes what the GitHub release is announced with.
+// NOTE: `.cache/` is gitignored.
+const RELEASE_NOTES_PATH = '.cache/release-notes.md';
 
 // Paths for ESLint to check. Converted to string for convenience.
 const ESLINT_PATHS = [
@@ -117,20 +123,29 @@ async function run() {
 			break;
 		}
 
+		// NPM runs `prepublishOnly` on `npm publish` alone, and not on
+		// `npm pack`, `npm install` or `npm ci`. It is what keeps the package
+		// from being published by hand.
+		case 'prepublishOnly': {
+			prepublishOnly();
+
+			break;
+		}
+
 		case 'release:check': {
 			checkRelease();
 
 			break;
 		}
 
-		case 'release': {
-			checkRelease();
-			executeCmd(`git commit -am '${pkg.version}'`);
-			executeCmd(`git tag -a ${pkg.version} -m '${pkg.version}'`);
-			executeCmd('git push origin master && git push origin --tags');
-			executeCmd('npm publish');
+		case 'release:notes': {
+			writeReleaseNotes(taskArgs.trim());
 
-			logInfo('update tryit-jssip and JsSIP website');
+			break;
+		}
+
+		case 'release': {
+			release(taskArgs.trim());
 
 			break;
 		}
@@ -212,7 +227,11 @@ function grammar() {
 }
 
 // Build sources into a file for publishing.
+// NOTE: `esbuild` is imported here rather than at the top, so that a task
+// that does not bundle anything runs without the dependencies installed,
+// which is what `release:notes` does in GitHub Actions.
 async function build(minify = true) {
+	const esbuild = (await import('esbuild')).default;
 	const entry = path.resolve('lib/JsSIP.js');
 	const outfile = path.resolve('./dist', `jssip${minify ? '.min' : ''}.js`);
 	const banner = `
@@ -247,6 +266,147 @@ async function build(minify = true) {
 }
 
 /**
+ * Takes the given version through everything that happens here: the checks,
+ * the version bump, the CHANGELOG heading and the tag.
+ *
+ * Publishing is not part of it. The pushed tag triggers the
+ * `jssip-npm-publish` workflow, which creates the GitHub release and
+ * publishes to NPM from GitHub Actions.
+ */
+function release(version) {
+	logInfo(`release() [version:${version}]`);
+
+	if (!/^\d+\.\d+\.\d+$/.test(version)) {
+		logError(
+			`release() | a SEMVER 'x.y.z' argument is required, but got '${version}'`
+		);
+
+		exitWithError();
+	}
+
+	const branch = captureCmd('git rev-parse --abbrev-ref HEAD');
+
+	if (branch !== MAIN_BRANCH) {
+		logError(
+			`release() | must be on '${MAIN_BRANCH}' branch, but it is on '${branch}' branch`
+		);
+
+		exitWithError();
+	}
+
+	checkGitClean();
+
+	// The notes the GitHub release is announced with come from the CHANGELOG,
+	// so it has to carry something before anything else runs.
+	const notes = releaseNotes('NEXT');
+
+	checkRelease();
+
+	// Rename the heading the entries were collected under.
+	fs.writeFileSync(
+		'CHANGELOG.md',
+		fs
+			.readFileSync('CHANGELOG.md', { encoding: 'utf8' })
+			.replace('### NEXT\n', `### ${version}\n`),
+		{ encoding: 'utf8' }
+	);
+
+	logInfo(`release() | the GitHub release will say:\n\n${notes}`);
+
+	// Bump the version in package.json and package-lock.json.
+	executeCmd(`npm version ${version} --no-git-tag-version`);
+
+	// NOTE: The version the built library carries is written by
+	// `replacePlaceholders()` at build time, and lib/ is gitignored, so there
+	// is nothing else to bump here.
+
+	executeCmd(`git commit -am '${version}'`);
+	executeCmd(`git tag -a ${version} -m '${version}'`);
+	executeCmd(`git push origin ${MAIN_BRANCH}`);
+	executeCmd(`git push origin '${version}'`);
+
+	logInfo('release() | the jssip-npm-publish workflow takes it from here');
+}
+
+/**
+ * The CHANGELOG entries collected under the given heading, which is `NEXT`
+ * until the release renames it to the version.
+ */
+function releaseNotes(name) {
+	const changelog = fs.readFileSync('CHANGELOG.md', { encoding: 'utf8' });
+	const heading = `### ${name}`;
+
+	if (!changelog.includes(`${heading}\n`)) {
+		logError(`releaseNotes() | CHANGELOG.md carries no '${heading}'`);
+
+		exitWithError();
+	}
+
+	const notes = changelog
+		.slice(changelog.indexOf(`${heading}\n`) + heading.length)
+		.split('\n### ')[0]
+		.trim();
+
+	if (!notes) {
+		logError(`releaseNotes() | '${heading}' in CHANGELOG.md holds no entry`);
+
+		exitWithError();
+	}
+
+	return notes;
+}
+
+/**
+ * Writes the notes where the `jssip-npm-publish` workflow reads them from.
+ */
+function writeReleaseNotes(version) {
+	logInfo(`writeReleaseNotes() [version:${version}]`);
+
+	if (!version) {
+		logError(
+			"writeReleaseNotes() | a version argument is required, as in 'npm run release:notes 3.15.0'"
+		);
+
+		exitWithError();
+	}
+
+	fs.mkdirSync(path.dirname(RELEASE_NOTES_PATH), { recursive: true });
+	fs.writeFileSync(RELEASE_NOTES_PATH, `${releaseNotes(version)}\n`, {
+		encoding: 'utf8',
+	});
+
+	logInfo(`writeReleaseNotes() | written to ${RELEASE_NOTES_PATH}`);
+}
+
+/**
+ * Refuses a publish from anywhere other than GitHub Actions, where the
+ * `jssip-npm-publish` workflow does it through OIDC trusted publishing.
+ */
+function prepublishOnly() {
+	logInfo('prepublishOnly()');
+
+	if (process.env.GITHUB_ACTIONS !== 'true') {
+		logError(
+			"prepublishOnly() | refusing to 'npm publish' outside of GitHub Actions: JsSIP is published by the jssip-npm-publish workflow, which `npm run release x.y.z` triggers"
+		);
+
+		exitWithError();
+	}
+}
+
+function checkGitClean() {
+	logInfo('checkGitClean()');
+
+	const dirty = captureCmd('git status --porcelain');
+
+	if (dirty) {
+		logError(`checkGitClean() | the working tree is not clean:\n${dirty}`);
+
+		exitWithError();
+	}
+}
+
+/**
  * Everything `release` does before the first step that cannot be undone, so
  * that a release can be rehearsed.
  */
@@ -256,6 +416,7 @@ function checkRelease() {
 	lint();
 	test();
 	buildTypescript();
+	checkDocs();
 	publishDryRun();
 }
 
@@ -382,6 +543,22 @@ function checkDocs() {
 	logInfo('checkDocs()');
 
 	executeCmd('typedoc --emit none');
+}
+
+/**
+ * Runs the command and hands back what it wrote, rather than letting it
+ * through to the terminal.
+ */
+function captureCmd(command) {
+	logInfo(`captureCmd(): ${command}`);
+
+	try {
+		return execSync(command, { encoding: 'utf8' }).trim();
+	} catch (error) {
+		logError(`captureCmd() failed, exiting: ${error}`);
+
+		exitWithError();
+	}
 }
 
 function executeCmd(command) {
