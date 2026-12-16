@@ -57,4 +57,17 @@ describe('Utils', () => {
 
 		expect(Utils.normalizeTarget('alice')).toBe(undefined);
 	});
+
+	test('headerize()', () => {
+		expect(Utils.headerize('content-type')).toBe('Content-Type');
+		expect(Utils.headerize('CONTENT-TYPE')).toBe('Content-Type');
+		expect(Utils.headerize('call-id')).toBe('Call-ID');
+		expect(Utils.headerize('cseq')).toBe('CSeq');
+		expect(Utils.headerize('www-authenticate')).toBe('WWW-Authenticate');
+
+		// `_` is part of the name rather than a separator. RFC 3261
+		// section 25.1.
+		expect(Utils.headerize('X_Foo')).toBe('X_foo');
+		expect(Utils.headerize('__proto__')).toBe('__proto__');
+	});
 });

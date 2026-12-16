@@ -762,38 +762,39 @@ function peg$parse(input, options) {
     data.port = port;
     return port;  }
   function peg$f33(transport) {
-    if(!data.uri_params) data.uri_params={};
-    data.uri_params['transport'] = transport.toLowerCase();  }
+    if(!data.uri_params) data.uri_params = new Map();
+    data.uri_params.set('transport', transport.toLowerCase());  }
   function peg$f34(user) {
-    if(!data.uri_params) data.uri_params={};
-    data.uri_params['user'] = user.toLowerCase();  }
+    if(!data.uri_params) data.uri_params = new Map();
+    data.uri_params.set('user', user.toLowerCase());  }
   function peg$f35(method) {
-    if(!data.uri_params) data.uri_params={};
-    data.uri_params['method'] = method;  }
+    if(!data.uri_params) data.uri_params = new Map();
+    data.uri_params.set('method', method);  }
   function peg$f36(ttl) {
-    if(!data.params) data.params={};
-    data.params['ttl'] = ttl;  }
+    if(!data.params) data.params = new Map();
+    data.params.set('ttl', ttl);  }
   function peg$f37(maddr) {
-    if(!data.uri_params) data.uri_params={};
-    data.uri_params['maddr'] = maddr;  }
+    if(!data.uri_params) data.uri_params = new Map();
+    data.uri_params.set('maddr', maddr);  }
   function peg$f38() {
-    if(!data.uri_params) data.uri_params={};
-    data.uri_params['lr'] = undefined;  }
+    if(!data.uri_params) data.uri_params = new Map();
+    data.uri_params.set('lr', undefined);  }
   function peg$f39(param, value) {
-    if(!data.uri_params) data.uri_params = {};
+    if(!data.uri_params) data.uri_params = new Map();
     // A parameter with no value matches the optional as null.
-    data.uri_params[param.toLowerCase()] =
-      value === null ? undefined : value[1];  }
+    data.uri_params.set(param.toLowerCase(),
+      value === null ? undefined : value[1]);  }
   function peg$f40(pname) {return pname.join('');  }
   function peg$f41(pvalue) {return pvalue.join('');  }
   function peg$f42(hname, hvalue) {
     hname = hname.join('').toLowerCase();
     hvalue = hvalue.join('');
-    if(!data.uri_headers) data.uri_headers = {};
-    if (!data.uri_headers[hname]) {
-      data.uri_headers[hname] = [hvalue];
+    if(!data.uri_headers) data.uri_headers = new Map();
+    var values = data.uri_headers.get(hname);
+    if (values) {
+      values.push(hvalue);
     } else {
-      data.uri_headers[hname].push(hvalue);
+      data.uri_headers.set(hname, [hvalue]);
     }  }
   function peg$f43() {
     data.scheme= text();  }
@@ -810,6 +811,9 @@ function peg$parse(input, options) {
     setData(text());  }
   function peg$f49() {
     var idx, length;
+    // A lone STAR matches no contact_param, so there is
+    // nothing to collect and nothing to turn down.
+    if (!data.multi_header) data.multi_header = [];
     length = data.multi_header.length;
     for (idx = 0; idx < length; idx++) {
       if (data.multi_header[idx].parsed === null) {
@@ -846,20 +850,20 @@ function peg$parse(input, options) {
         }, display_name[0]);
     }  }
   function peg$f52(q) {
-    if(!data.params) data.params = {};
-    data.params['q'] = q;  }
+    if(!data.params) data.params = new Map();
+    data.params.set('q', q);  }
   function peg$f53(expires) {
-    if(!data.params) data.params = {};
-    data.params['expires'] = expires;  }
+    if(!data.params) data.params = new Map();
+    data.params.set('expires', expires);  }
   function peg$f54(delta_seconds) {
     return parseInt(delta_seconds.join(''));  }
   function peg$f55() {
     return parseFloat(text());  }
   function peg$f56(param, value) {
-    if(!data.params) data.params = {};
+    if(!data.params) data.params = new Map();
     // A parameter with no value matches the optional as null.
-    data.params[param.toLowerCase()] =
-      value === null ? undefined : value[1];  }
+    data.params.set(param.toLowerCase(),
+      value === null ? undefined : value[1]);  }
   function peg$f57(length) {
     setData(parseInt(length.join('')));  }
   function peg$f58() {
@@ -929,12 +933,13 @@ function peg$parse(input, options) {
   function peg$f76(protocol) {
     data.protocol = protocol.toLowerCase();
 
-    if (!data.params) data.params = {};
+    if (!data.params) data.params = new Map();
 
-    if (data.params.text && data.params.text[0] === '"') {
-      var text = data.params.text;
+    var text = data.params.get('text');
+
+    if (text && text[0] === '"') {
       data.text = text.substring(1, text.length-1);
-      delete data.params.text;
+      data.params.delete('text');
     }
   }
   function peg$f77(cause) {

@@ -3438,8 +3438,8 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 				let id;
 				let referSubscriber;
 
-				if (request.event.params?.['id']) {
-					id = Number(request.event.params['id']);
+				if (request.event.params?.get('id')) {
+					id = Number(request.event.params.get('id'));
 					referSubscriber = this.#referSubscribers[id];
 				} else if (Object.keys(this.#referSubscribers).length === 1) {
 					referSubscriber =

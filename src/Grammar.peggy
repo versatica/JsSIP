@@ -240,38 +240,38 @@ uri_parameter     = transport_param / user_param / method_param
 
 transport_param   = "transport="i transport: ( "udp"i / "tcp"i / "sctp"i
                     / "tls"i / other_transport) {
-                      if(!data.uri_params) data.uri_params={};
-                      data.uri_params['transport'] = transport.toLowerCase(); }
+                      if(!data.uri_params) data.uri_params = new Map();
+                      data.uri_params.set('transport', transport.toLowerCase()); }
 
 other_transport   = token
 
 user_param        = "user="i user:( "phone"i / "ip"i / other_user) {
-                      if(!data.uri_params) data.uri_params={};
-                      data.uri_params['user'] = user.toLowerCase(); }
+                      if(!data.uri_params) data.uri_params = new Map();
+                      data.uri_params.set('user', user.toLowerCase()); }
 
 other_user        = token
 
 method_param      = "method="i method: Method {
-                      if(!data.uri_params) data.uri_params={};
-                      data.uri_params['method'] = method; }
+                      if(!data.uri_params) data.uri_params = new Map();
+                      data.uri_params.set('method', method); }
 
 ttl_param         = "ttl="i ttl: ttl {
-                      if(!data.params) data.params={};
-                      data.params['ttl'] = ttl; }
+                      if(!data.params) data.params = new Map();
+                      data.params.set('ttl', ttl); }
 
 maddr_param       = "maddr="i maddr: host {
-                      if(!data.uri_params) data.uri_params={};
-                      data.uri_params['maddr'] = maddr; }
+                      if(!data.uri_params) data.uri_params = new Map();
+                      data.uri_params.set('maddr', maddr); }
 
 lr_param          = "lr"i ('=' token)? {
-                      if(!data.uri_params) data.uri_params={};
-                      data.uri_params['lr'] = undefined; }
+                      if(!data.uri_params) data.uri_params = new Map();
+                      data.uri_params.set('lr', undefined); }
 
 other_param       = param: pname value: ( "=" pvalue )? {
-                      if(!data.uri_params) data.uri_params = {};
+                      if(!data.uri_params) data.uri_params = new Map();
                       // A parameter with no value matches the optional as null.
-                      data.uri_params[param.toLowerCase()] =
-                        value === null ? undefined : value[1];}
+                      data.uri_params.set(param.toLowerCase(),
+                        value === null ? undefined : value[1]);}
 
 pname             = pname: paramchar + {return pname.join(''); }
 
@@ -289,11 +289,12 @@ headers           = "?" header ( "&" header )*
 header            = hname: hname "=" hvalue: hvalue  {
                       hname = hname.join('').toLowerCase();
                       hvalue = hvalue.join('');
-                      if(!data.uri_headers) data.uri_headers = {};
-                      if (!data.uri_headers[hname]) {
-                        data.uri_headers[hname] = [hvalue];
+                      if(!data.uri_headers) data.uri_headers = new Map();
+                      var values = data.uri_headers.get(hname);
+                      if (values) {
+                        values.push(hvalue);
                       } else {
-                        data.uri_headers[hname].push(hvalue);
+                        data.uri_headers.set(hname, [hvalue]);
                       }}
 
 hname             = ( hnv_unreserved / unreserved / escaped )+
@@ -417,6 +418,9 @@ Call_ID  =  word ( "@" word )? {
 
 Contact             = ( STAR / (contact_param (COMMA contact_param)*) ) {
                         var idx, length;
+                        // A lone STAR matches no contact_param, so there is
+                        // nothing to collect and nothing to turn down.
+                        if (!data.multi_header) data.multi_header = [];
                         length = data.multi_header.length;
                         for (idx = 0; idx < length; idx++) {
                           if (data.multi_header[idx].parsed === null) {
@@ -464,12 +468,12 @@ display_name        = display_name: (token ( LWS token )* / quoted_string_clean)
 contact_params      = c_p_q / c_p_expires / contact_extension
 
 c_p_q               = "q"i EQUAL q: qvalue {
-                        if(!data.params) data.params = {};
-                        data.params['q'] = q; }
+                        if(!data.params) data.params = new Map();
+                        data.params.set('q', q); }
 
 c_p_expires         = "expires"i EQUAL expires: delta_seconds {
-                        if(!data.params) data.params = {};
-                        data.params['expires'] = expires; }
+                        if(!data.params) data.params = new Map();
+                        data.params.set('expires', expires); }
 
 contact_extension   = generic_param
 
@@ -480,10 +484,10 @@ qvalue              = "0" ( "." DIGIT? DIGIT? DIGIT? )? {
                         return parseFloat(text()); }
 
 generic_param       = param: token  value: ( EQUAL gen_value )? {
-                        if(!data.params) data.params = {};
+                        if(!data.params) data.params = new Map();
                         // A parameter with no value matches the optional as null.
-                        data.params[param.toLowerCase()] =
-                          value === null ? undefined : value[1];}
+                        data.params.set(param.toLowerCase(),
+                          value === null ? undefined : value[1]);}
 
 gen_value           = token / host / quoted_string
 
@@ -709,12 +713,13 @@ rr_param      = generic_param
 Reason        = protocol: ( "SIP"i / token ) ( SEMI reason_param )* {
                   data.protocol = protocol.toLowerCase();
 
-                  if (!data.params) data.params = {};
+                  if (!data.params) data.params = new Map();
 
-                  if (data.params.text && data.params.text[0] === '"') {
-                    var text = data.params.text;
+                  var text = data.params.get('text');
+
+                  if (text && text[0] === '"') {
                     data.text = text.substring(1, text.length-1);
-                    delete data.params.text;
+                    data.params.delete('text');
                   }
                 }
 

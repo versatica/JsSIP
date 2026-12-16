@@ -3,10 +3,18 @@
 ### NEXT
 
 - Grammar: Fix authority ABNF rule.
-- UA: Each configuration parameter that can be changed at runtime has an accessor of its own. `get()` and `set()` are deprecated.
-- UA: Fix, two UAs in the same process no longer announce the same Via host.
-- URI: Add `toHostPort()` and `toParams()`.
-- UA: `ua.configuration` names its parameters in camelCase. What an application passes to `new JsSIP.UA()` is unchanged.
+- Modernization ([PR #1007](https://github.com/versatica/JsSIP/pull/1007)):
+  - UA: Each configuration parameter that can be changed at runtime has an accessor of its own. `get()` and `set()` are deprecated.
+  - UA: Fix, two UAs in the same process no longer announce the same Via host.
+  - URI: Add `toHostPort()` and `toParams()`.
+  - UA: `ua.configuration` names its parameters in camelCase. What an application passes to `new JsSIP.UA()` is unchanged.
+- Build a transaction from the UA context ([PR #1008](https://github.com/versatica/JsSIP/pull/1008)).
+- Fix parsing of a name that `Object.prototype` holds ([PR #1009](https://github.com/versatica/JsSIP/pull/1009)):
+  - Grammar: Fix, a URI header or parameter named `__proto__` or `constructor` threw while parsing.
+  - Grammar: Fix, a `Contact: *` header field threw while parsing.
+  - **Breaking change:** `Utils.headerize()` no longer rewrites `_` as `-`, which RFC 3261 section 25.1 allows a header name to hold. `getHeader('call_id')` no longer finds `Call-ID`.
+  - URI, NameAddrHeader: Parameters and headers are held in `Map`s. Backwards compatible.
+  - **Breaking change:** The parameters of a parsed header field are a `Map`, so `request.parseHeader('event').params.id` is now `params.get('id')`.
 
 ### 3.14.2
 
@@ -19,12 +27,12 @@
 
 ### 3.14.0
 
-- Subscriber: Add 'response' to 'terminated' event and unsubscribe upon UA.stop() (#978). Thanks to @neutrino38.
-- ReferSubscriber: Fix, Replaces generation on Refer-To header field (#992). Thanks to @michele-lunardi-vianova.
+- Subscriber: Add 'response' to 'terminated' event and unsubscribe upon UA.stop() ([PR #978](https://github.com/versatica/JsSIP/pull/978)). Thanks to @neutrino38.
+- ReferSubscriber: Fix, Replaces generation on Refer-To header field ([PR #992](https://github.com/versatica/JsSIP/pull/992)). Thanks to @michele-lunardi-vianova.
 - Subscriber: Fix, accept the initial NOTIFY arriving before the 2xx response to the SUBSCRIBE (#993). Thanks to @hyponex and @AhmedElbashier for reporting.
 - Registrator: Add 'registrationRefreshed' event and report the granted expiry in 'registered' (#994). Thanks to @hyponex for reporting.
 - UA: Fix, accept incoming requests whose Request-URI is a GRUU granted by the registrar (#844). Thanks to @mtryfoss for reporting.
-- UA: stop() closes the transport as soon as the pending transactions are done, instead of always waiting 2 seconds (#1000).
+- UA: stop() closes the transport as soon as the pending transactions are done, instead of always waiting 2 seconds ([PR #1000](https://github.com/versatica/JsSIP/pull/1000)).
 
 ### 3.13.9
 
@@ -32,7 +40,7 @@
 
 ### 3.13.8
 
-- RTCSession: Fix, remove refer_to uri headers when creating target uri for INVITE (#971). Thanks to @karstenluedtke.
+- RTCSession: Fix, remove refer_to uri headers when creating target uri for INVITE ([PR #971](https://github.com/versatica/JsSIP/pull/971)). Thanks to @karstenluedtke.
 
 ### 3.13.7
 
@@ -57,16 +65,16 @@
 
 ### 3.13.0
 
-- Modernize (#955).
+- Modernize ([PR #955](https://github.com/versatica/JsSIP/pull/955)):
   - Modernize eslint.
   - Use prettier.
   - Prepare environment for TS.
-- Rewrite tests to TS (#958).
-- Prepare typedoc (#959).
+- Rewrite tests to TS ([PR #958](https://github.com/versatica/JsSIP/pull/958)).
+- Prepare typedoc ([PR #959](https://github.com/versatica/JsSIP/pull/959)).
 
 ### 3.12.0
 
-- SIP-Specific Event Notification (RFC 6665) (#711). Credits to @ikq and @orgads.
+- SIP-Specific Event Notification (RFC 6665) ([PR #711](https://github.com/versatica/JsSIP/pull/711)). Credits to @ikq and @orgads.
 
 ### 3.11.1
 
@@ -90,15 +98,15 @@
 
 ### 3.10.7
 
-- Allow sending DTMF during early dialog #689 (#925). Credits to @giacco.
+- Allow sending DTMF during early dialog #689 ([PR #925](https://github.com/versatica/JsSIP/pull/925)). Credits to @giacco.
 
 ### 3.10.6
 
-- Fix DTMF SIP INFO (#871). Credits to @luan-evangelista.
+- Fix DTMF SIP INFO ([PR #871](https://github.com/versatica/JsSIP/pull/871)). Credits to @luan-evangelista.
 
 ### 3.10.5
 
-- Allow to send REGISTER request without `expires` (#794). Credits to @kkozlik.
+- Allow to send REGISTER request without `expires` ([PR #794](https://github.com/versatica/JsSIP/pull/794)). Credits to @kkozlik.
 
 ### 3.10.4
 
@@ -110,28 +118,28 @@
 
 ### 3.10.2
 
-- New UA config param register_from_tag_trail (#793). Credits to @kkozlik.
-- Fix register re-try on 423 response (#851). Credits to @staskobzar.
+- New UA config param register_from_tag_trail ([PR #793](https://github.com/versatica/JsSIP/pull/793)). Credits to @kkozlik.
+- Fix register re-try on 423 response ([PR #851](https://github.com/versatica/JsSIP/pull/851)). Credits to @staskobzar.
 
 ### 3.10.1
 
-- TS: fix socket/transport types (#790).
-- Transport: Handle keep alive request from server (#791).
-- Prevent repeated ICE finish (#800). Credits to @pschichtel .
-- Use built-in MediaStreamConstraints type (#809). Credits to @edumt.
-- Add extra_headers as a modificable property (#825). Credits to @cesterlizi.
+- TS: fix socket/transport types ([PR #790](https://github.com/versatica/JsSIP/pull/790)).
+- Transport: Handle keep alive request from server ([PR #791](https://github.com/versatica/JsSIP/pull/791)).
+- Prevent repeated ICE finish ([PR #800](https://github.com/versatica/JsSIP/pull/800)). Credits to @pschichtel .
+- Use built-in MediaStreamConstraints type ([PR #809](https://github.com/versatica/JsSIP/pull/809)). Credits to @edumt.
+- Add extra_headers as a modificable property ([PR #825](https://github.com/versatica/JsSIP/pull/825)). Credits to @cesterlizi.
 - Fix type definitions to not import Listener from events #837. Credits to @jlaine.
 
 ### 3.10.0
 
-- Fix typescript typings (#648).
-- New UA config param 'extra_headers' (#774).
+- Fix typescript typings ([PR #648](https://github.com/versatica/JsSIP/pull/648)).
+- New UA config param 'extra_headers' ([PR #774](https://github.com/versatica/JsSIP/pull/774)).
 
 ### 3.9.4
 
-- Dialog/RequestSender: Avoid circular dependency (#788).
-- Fixed REFER NOTIFY parsing in accordance to RFC 3515 section 2.4.5 (#767).
-- MD5: Do not strip new line (#789).
+- Dialog/RequestSender: Avoid circular dependency ([PR #788](https://github.com/versatica/JsSIP/pull/788)).
+- Fixed REFER NOTIFY parsing in accordance to RFC 3515 section 2.4.5 ([PR #767](https://github.com/versatica/JsSIP/pull/767)).
+- MD5: Do not strip new line ([PR #789](https://github.com/versatica/JsSIP/pull/789)).
 
 ### 3.9.3
 
@@ -139,19 +147,19 @@
 
 ### 3.9.2
 
-- Dialog/RequestSender: Fix reference to undefined method (#787).
+- Dialog/RequestSender: Fix reference to undefined method ([PR #787](https://github.com/versatica/JsSIP/pull/787)).
 
 ### 3.9.1
 
-- Fix RTCSession 'confirmed' event type description (#770). Thanks @stefang42.
+- Fix RTCSession 'confirmed' event type description ([PR #770](https://github.com/versatica/JsSIP/pull/770)). Thanks @stefang42.
 
 ### 3.9.0
 
-- Enable custom From-Header for outbound Message (#753). Thanks @gebsl.
+- Enable custom From-Header for outbound Message ([PR #753](https://github.com/versatica/JsSIP/pull/753)). Thanks @gebsl.
 
 ### 3.8.2
 
-- RTCSession: Fix for overlapping invites while refreshing session (PR #734). Credits to @makstheimba.
+- RTCSession: Fix for overlapping invites while refreshing session ([PR #734](https://github.com/versatica/JsSIP/pull/734)). Credits to @makstheimba.
 
 ### 3.8.1
 
@@ -187,11 +195,11 @@
 
 ### 3.7.5
 
-- WebSocketInterface: Fix values of UA.disconnected event (#701). Credits to @kkozlik.
+- WebSocketInterface: Fix values of UA.disconnected event ([PR #701](https://github.com/versatica/JsSIP/pull/701)). Credits to @kkozlik.
 
 ### 3.7.2
 
-- Support 2 bytes long UTF-8 chars in the SDP (#693). Credits to santa.lajos@gmail.com.
+- Support 2 bytes long UTF-8 chars in the SDP ([PR #693](https://github.com/versatica/JsSIP/pull/693)). Credits to santa.lajos@gmail.com.
 
 ### 3.7.1
 
@@ -199,11 +207,11 @@
 
 ### 3.7.0
 
-- Enable custom From-Header for outbound calls (#677). Thanks @fabrykowski.
+- Enable custom From-Header for outbound calls ([PR #677](https://github.com/versatica/JsSIP/pull/677)). Thanks @fabrykowski.
 
 ### 3.6.3
 
-- Make authorization_jwt writable (#676). Thanks @fabrykowski.
+- Make authorization_jwt writable ([PR #676](https://github.com/versatica/JsSIP/pull/676)). Thanks @fabrykowski.
 
 ### 3.6.2
 
@@ -211,11 +219,11 @@
 
 ### 3.6.1
 
-- RTCSession: Properly use RTCDtmf sender enqueue (#674). Thanks @ikq for reportig and testing.
+- RTCSession: Properly use RTCDtmf sender enqueue ([PR #674](https://github.com/versatica/JsSIP/pull/674)). Thanks @ikq for reportig and testing.
 
 ### 3.6.0
 
-- UA configuration option 'session_timers_force_refresher' (#671). Credits to @kkozlik.
+- UA configuration option 'session_timers_force_refresher' ([PR #671](https://github.com/versatica/JsSIP/pull/671)). Credits to @kkozlik.
 
 ### 3.5.11
 
@@ -247,13 +255,13 @@
 
 ### 3.5.4
 
-- Fix request cseq upon 491 response (#653). Credits to @mattdimeo.
-- UA: Allow to change authorization_user (#652). Credits to @jose-lopes.
+- Fix request cseq upon 491 response ([PR #653](https://github.com/versatica/JsSIP/pull/653)). Credits to @mattdimeo.
+- UA: Allow to change authorization_user ([PR #652](https://github.com/versatica/JsSIP/pull/652)). Credits to @jose-lopes.
 
 ### 3.5.3
 
-- RTCSession: force gather candidates when iceRestart is true (#641). Credits to @jose-lopes.
-- Fix crash if the request does not have Content-Type header (#650). Credits to @hxl-dy
+- RTCSession: force gather candidates when iceRestart is true ([PR #641](https://github.com/versatica/JsSIP/pull/641)). Credits to @jose-lopes.
+- Fix crash if the request does not have Content-Type header ([PR #650](https://github.com/versatica/JsSIP/pull/650)). Credits to @hxl-dy
 
 ### 3.5.2
 
@@ -261,16 +269,16 @@
 
 ### 3.5.1
 
-- Export Socket interface (#637).
+- Export Socket interface ([PR #637](https://github.com/versatica/JsSIP/pull/637)).
 
 ### 3.5.0
 
-- Typescript typings (#627).
+- Typescript typings ([PR #627](https://github.com/versatica/JsSIP/pull/627)).
 
 ### 3.4.4
 
-- Clone optional objects (#625). Credits to @acharlop.
-- RTCSession: fix, allow initial INVITE no SDP/offer (#624). Credits to @mgoodenUK.
+- Clone optional objects ([PR #625](https://github.com/versatica/JsSIP/pull/625)). Credits to @acharlop.
+- RTCSession: fix, allow initial INVITE no SDP/offer ([PR #624](https://github.com/versatica/JsSIP/pull/624)). Credits to @mgoodenUK.
 
 ### 3.4.3
 
@@ -278,7 +286,7 @@
 
 ### 3.4.2
 
-- RTCSession: disable remote hold state when receiving an INVITE without SDP (#613). Credits to @RobyMcAndrew.
+- RTCSession: disable remote hold state when receiving an INVITE without SDP ([PR #613](https://github.com/versatica/JsSIP/pull/613)). Credits to @RobyMcAndrew.
 
 ### 3.4.1
 
@@ -286,7 +294,7 @@
 
 ### 3.4.0
 
-- Add `authorization_jwt` configuration parameter (#610). Credits to @voicenter.
+- Add `authorization_jwt` configuration parameter ([PR #610](https://github.com/versatica/JsSIP/pull/610)). Credits to @voicenter.
 
 ### 3.3.11
 
@@ -298,19 +306,19 @@
 
 ### 3.3.9
 
-- Added NOTIFY to allowed methods (#593). Credits to @ikq.
+- Added NOTIFY to allowed methods ([PR #593](https://github.com/versatica/JsSIP/pull/593)). Credits to @ikq.
 
 ### 3.3.8
 
-- Move connection recovery defaults to Constants (#593). Credits to @KraftyKraft.
+- Move connection recovery defaults to Constants ([PR #593](https://github.com/versatica/JsSIP/pull/593)). Credits to @KraftyKraft.
 
 ### 3.3.7
 
-- Add referred-by header to refer messages (#572). Credits to @swysor.
+- Add referred-by header to refer messages ([PR #572](https://github.com/versatica/JsSIP/pull/572)). Credits to @swysor.
 
 ### 3.3.6
 
-- Fix NameAddrHeader `display_name` handling (#573). Credits to @nicketson.
+- Fix NameAddrHeader `display_name` handling ([PR #573](https://github.com/versatica/JsSIP/pull/573)). Credits to @nicketson.
 
 ### 3.3.5
 
@@ -507,7 +515,7 @@
 
 ### 3.0.12
 
-- `UA`: Add `registrationExpiring` event (#442). Credits to @danjenkins.
+- `UA`: Add `registrationExpiring` event ([PR #442](https://github.com/versatica/JsSIP/pull/442)). Credits to @danjenkins.
 
 ### 3.0.11
 

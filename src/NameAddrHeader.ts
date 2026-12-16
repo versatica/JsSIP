@@ -6,7 +6,7 @@
  */
 
 import * as Grammar from './Grammar';
-import { type Parameters, URI } from './URI';
+import { entriesOf, type Parameters, type ParametersInit, URI } from './URI';
 
 /**
  * Represents a `name-addr` or an `addr-spec` value as stated in the BNF
@@ -55,7 +55,7 @@ export class NameAddrHeader {
 
 	#uri: URI;
 	#displayName?: string;
-	#parameters: Parameters;
+	#parameters: Parameters = new Map();
 
 	/**
 	 * @param uri - Address the header field points at.
@@ -66,21 +66,21 @@ export class NameAddrHeader {
 	 * @throws
 	 * - `TypeError` if `uri` is not a {@link URI}.
 	 */
-	constructor(uri: URI, display_name?: string, parameters?: Parameters | null) {
+	constructor(
+		uri: URI,
+		display_name?: string,
+		parameters?: ParametersInit | null
+	) {
 		// Checks.
 		if (!uri || !(uri instanceof URI)) {
 			throw new TypeError('missing or invalid "uri" parameter');
 		}
 
-		// Initialize parameters.
 		this.#uri = uri;
-		this.#parameters = {};
 		this.display_name = display_name;
 
-		for (const param in parameters) {
-			if (Object.prototype.hasOwnProperty.call(parameters, param)) {
-				this.setParam(param, parameters[param]);
-			}
+		for (const [param, value] of entriesOf(parameters)) {
+			this.setParam(param, value);
 		}
 	}
 
@@ -128,10 +128,10 @@ export class NameAddrHeader {
 	 */
 	setParam(key: string, value?: string | number | null): void {
 		if (key) {
-			this.#parameters[key.toLowerCase()] =
-				typeof value === 'undefined' || value === null
-					? null
-					: value.toString();
+			this.#parameters.set(
+				key.toLowerCase(),
+				typeof value === 'undefined' || value === null ? null : value.toString()
+			);
 		}
 	}
 
@@ -143,7 +143,7 @@ export class NameAddrHeader {
 	 */
 	getParam(key: string): string | null | undefined {
 		if (key) {
-			return this.#parameters[key.toLowerCase()];
+			return this.#parameters.get(key.toLowerCase());
 		}
 
 		return undefined;
@@ -156,14 +156,7 @@ export class NameAddrHeader {
 	 */
 	hasParam(key: string): boolean | undefined {
 		if (key) {
-			return (
-				(Object.prototype.hasOwnProperty.call(
-					this.#parameters,
-					key.toLowerCase()
-				) &&
-					true) ||
-				false
-			);
+			return this.#parameters.has(key.toLowerCase());
 		}
 
 		return undefined;
@@ -178,10 +171,10 @@ export class NameAddrHeader {
 	deleteParam(parameter: string): string | null | undefined {
 		parameter = parameter.toLowerCase();
 
-		if (Object.prototype.hasOwnProperty.call(this.#parameters, parameter)) {
-			const value = this.#parameters[parameter];
+		if (this.#parameters.has(parameter)) {
+			const value = this.#parameters.get(parameter)!;
 
-			delete this.#parameters[parameter];
+			this.#parameters.delete(parameter);
 
 			return value;
 		}
@@ -193,7 +186,7 @@ export class NameAddrHeader {
 	 * Remove every header field parameter.
 	 */
 	clearParams(): void {
-		this.#parameters = {};
+		this.#parameters.clear();
 	}
 
 	/**
@@ -205,7 +198,7 @@ export class NameAddrHeader {
 		return new NameAddrHeader(
 			this.#uri.clone(),
 			this.#displayName,
-			JSON.parse(JSON.stringify(this.#parameters)) as Parameters
+			new Map(this.#parameters)
 		);
 	}
 
@@ -229,13 +222,11 @@ export class NameAddrHeader {
 
 		body += `<${this.#uri.toString()}>`;
 
-		for (const parameter in this.#parameters) {
-			if (Object.prototype.hasOwnProperty.call(this.#parameters, parameter)) {
-				body += `;${parameter}`;
+		for (const [parameter, value] of this.#parameters) {
+			body += `;${parameter}`;
 
-				if (this.#parameters[parameter] !== null) {
-					body += `=${this.#parameters[parameter]}`;
-				}
+			if (value !== null) {
+				body += `=${value}`;
 			}
 		}
 
