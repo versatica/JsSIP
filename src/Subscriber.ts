@@ -337,7 +337,7 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEventMap> {
 		}
 
 		this.#eventName = eventHeader.event;
-		this.#eventId = eventHeader.params?.['id'] ?? undefined;
+		this.#eventId = eventHeader.params?.get('id');
 
 		let eventValue = this.#eventName;
 
@@ -500,7 +500,7 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEventMap> {
 		}
 
 		const eventName = eventHeader.event;
-		const eventId = eventHeader.params?.['id'];
+		const eventId = eventHeader.params?.get('id');
 
 		if (eventName !== this.#eventName || eventId !== this.#eventId) {
 			logger.warn('Event header does not match the one in SUBSCRIBE request');
@@ -583,7 +583,7 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEventMap> {
 		if (is_final) {
 			const reason = subsState.reason;
 			let retryAfter = undefined;
-			const retryAfterParam = subsState.params?.['retry-after'];
+			const retryAfterParam = subsState.params?.get('retry-after');
 
 			if (typeof retryAfterParam === 'string') {
 				retryAfter = parseInt(retryAfterParam);

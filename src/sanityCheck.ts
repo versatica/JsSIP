@@ -244,7 +244,7 @@ function rfc3261_18_3_response(message: IncomingResponse): boolean {
 
 // Sanity Check functions for requests and responses.
 function minimumHeaders(message: IncomingMessage): boolean {
-	const mandatoryHeaders = ['from', 'to', 'call_id', 'cseq', 'via'];
+	const mandatoryHeaders = ['from', 'to', 'call-id', 'cseq', 'via'];
 
 	for (const header of mandatoryHeaders) {
 		if (!message.hasHeader(header)) {

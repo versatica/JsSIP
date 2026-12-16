@@ -272,7 +272,7 @@ export class OutgoingRequest {
 
 		// To
 		const to_uri = params.to_uri || ruri;
-		const toParams = params.to_tag ? { tag: params.to_tag } : null;
+		const toParams = params.to_tag ? new Map([['tag', params.to_tag]]) : null;
 		// NOTE: `NameAddrHeader` tolerates a `null` display name, its setter
 		// stores it as is, hence the cast.
 		const to_display_name = (
@@ -286,7 +286,7 @@ export class OutgoingRequest {
 
 		// From.
 		const from_uri = params.from_uri || context.configuration.uri;
-		const fromParams = { tag: params.from_tag || newTag() };
+		const fromParams = new Map([['tag', params.from_tag || newTag()]]);
 		let display_name: string | null;
 
 		if (typeof params.from_display_name !== 'undefined') {

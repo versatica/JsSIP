@@ -347,9 +347,13 @@ export const load = (src: Record<string, unknown>): Configuration => {
 		uri,
 		contactUri:
 			contactUri ??
-			new URI('sip', createRandomToken(8), viaHost, undefined, {
-				transport: 'ws',
-			}),
+			new URI(
+				'sip',
+				createRandomToken(8),
+				viaHost,
+				undefined,
+				new Map([['transport', 'ws']])
+			),
 		instanceId: optional(src, 'instance_id', toInstanceId) ?? newUUID(),
 		usePreloadedRoute: optional(src, 'use_preloaded_route', toBoolean) ?? false,
 		sessionTimers: optional(src, 'session_timers', toBoolean) ?? true,

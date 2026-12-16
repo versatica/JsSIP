@@ -259,6 +259,42 @@ object shorthand were left alone too, since renaming them means writing
 `status_code: statusCode` at each site, which trades one inconsistency for
 another. Worth settling together with the decision above.
 
+### `headerize()` capitalizes URI header names
+
+A URI parsed from `?foo=bar` is re-emitted as `?Foo=bar`: the grammar
+lowercases `hname` and `setHeader()` capitalizes it again. The two are the
+same URI, since a header name is a header field name and those compare case
+insensitively (RFC 3261 sections 7.3.1 and 19.1.4), and case is all we
+alter, so this is fidelity rather than correctness. It only bites a peer
+that compares a URI we hand back byte-wise instead of by those rules.
+
+Keeping the name verbatim costs `getHeader()` its case insensitive lookup,
+which is a break. Worth weighing at the next one.
+
+### A request we send names its method as plain text
+
+Everything on the outgoing side types the method as `string`, even though
+we are the ones choosing it: `OutgoingRequest.method` and its constructor,
+`RequestSender.#method`, `Dialog.sendRequest()`, `createRequestSender()` and
+`#createRequest()`, and the public `RTCSession.sendRequest()` and
+`RTCSession.createRequestSender()` that anchor the chain. `Method` should be
+the type of all of them.
+
+It is nearly source compatible, since `Method` is a union of string literals
+rather than an enum, so `sendRequest('MESSAGE')` still type checks. What it
+rules out is a method outside the twelve we name, `PRACK` or `PUBLISH` or
+anything custom, and a value typed as `string` rather than as a literal.
+That is a break for an application that sends one, so it waits for the next
+one.
+
+The incoming side stays `string` whatever happens: a peer may send any
+token, so `IncomingMessage.method`, `IncomingMessageBuilder` and `Grammar`
+would be lying if they named `Method`.
+
+`Method` is `@internal` today while being reachable as `JsSIP.C.Method`,
+which is the entry above about `JsSIP.C`. It has to become documented in the
+same move, since it would appear in a public signature.
+
 ### `null` is used where `undefined` is meant
 
 An absent value is reported as `null` 103 times in the built declarations: 21
@@ -378,14 +414,59 @@ What is left is the bags an application fills in, which are API:
 
 Each is the same handful of listeners the class already emits, so replacing
 them means letting the application register on the object itself. The catch
-is timing rather than naming: `ua.sendMessage()` builds the `Message` and
-sends it before returning, so a listener registered on the result would miss
-everything the send reported. That is what the bags are for.
+is timing rather than naming. Every one of them is built **and sent** before
+the application has the object, and each has one emit that lands in that
+window:
 
-The way out is the one `Dialog.createRequestSender()` now takes: hand the
-object over unsent and let the caller send it. `ua.call()` is already free of
-this, since it defers the work by a tick on purpose so that the application
-can register on the session it gets back.
+- `ua.sendMessage()` and `ua.sendOptions()` send within the call, and a
+  transport error is reported synchronously from inside `send()`, so
+  `'failed'` can fire before the result is returned.
+- `refer()` calls `sendRefer()` before returning the subscriber.
+- `connect()` emits `'peerconnection'` while creating the
+  `RTCPeerConnection`, before the media step, which is where everything
+  else becomes asynchronous. That one emit is the whole reason
+  `CallOptions.eventHandlers` is needed at all.
+
+The way out is the one `createRequestSender()` and `createDialog()` take
+internally, pushed up to the public surface: a `createX()` that hands the
+object over unsent, with the existing call kept as the one-liner that does
+both.
+
+```ts
+createMessage(): Message {
+	const message = new Message(this);
+
+	this.#handleMessage(message);
+
+	return message;
+}
+
+sendMessage(target, body, options?): Message {
+	const message = this.createMessage();
+
+	message.send(target, body, options);
+
+	return message;
+}
+```
+
+so that an application writes:
+
+```ts
+const message = ua.createMessage();
+
+message.on('succeeded', ({ response }) => …);
+
+message.send('sip:bob@example.com', 'Hello there');
+```
+
+Four pairs: `createMessage()`, `createOptions()`, `createCall()` (whose
+second half, `RTCSession.connect()`, is already public) and
+`session.createRefer()` (likewise `ReferSubscriber.sendRefer()`). Nothing
+breaks: the bags keep working and become `@deprecated`, to be dropped at the
+next API break. The cost is that `Message.send()` and `Options.send()`, which
+say today that the application must not call them, become API with their
+options.
 
 `RTCSession.ReofferOptions.eventHandlers` is not one of these. Both sides of
 it are `RTCSession` itself, so there is no child to emit: it is a

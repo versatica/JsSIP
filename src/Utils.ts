@@ -222,14 +222,25 @@ export const normalizeTarget = (
 	}
 };
 
-export const headerize = (string: string): string => {
-	const exceptions: Record<string, string> = {
-		'Call-Id': 'Call-ID',
-		Cseq: 'CSeq',
-		'Www-Authenticate': 'WWW-Authenticate',
-	};
+/**
+ * The few header field names SIP spells its own way.
+ *
+ * @remarks
+ * - A `Map` rather than an object, so that a name the prototype already
+ *   defines does not break the lookup.
+ */
+const HEADER_EXCEPTIONS = new Map([
+	['Call-Id', 'Call-ID'],
+	['Cseq', 'CSeq'],
+	['Www-Authenticate', 'WWW-Authenticate'],
+]);
 
-	const name = string.toLowerCase().replace(/_/g, '-').split('-');
+/**
+ * Canonical spelling of a header field name: each `-` separated part
+ * capitalized, plus the names above.
+ */
+export const headerize = (string: string): string => {
+	const name = string.toLowerCase().split('-');
 	let hname = '';
 	const parts = name.length;
 	let part: number;
@@ -242,11 +253,7 @@ export const headerize = (string: string): string => {
 		hname += name[part]!.charAt(0).toUpperCase() + name[part]!.substring(1);
 	}
 
-	if (exceptions[hname]) {
-		hname = exceptions[hname]!;
-	}
-
-	return hname;
+	return HEADER_EXCEPTIONS.get(hname) ?? hname;
 };
 
 export const sipErrorCause = (status_code: number): Cause => {

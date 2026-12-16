@@ -17,14 +17,51 @@ export type URIScheme = 'sip' | string;
 /**
  * URI parameters, indexed by their lowercased name. A parameter with no
  * value, such as the `lr` of a loose route, is held as `null`.
+ *
+ * @remarks
+ * - A `Map` rather than an object, so that a name the prototype already
+ *   defines does not break the lookup.
  */
-export type Parameters = Record<string, string | null>;
+export type Parameters = Map<string, string | null>;
+
+/**
+ * What a {@link URI} takes its parameters as: the {@link Parameters} it
+ * holds them in, or the plain object the constructor has always accepted.
+ */
+export type ParametersInit = Parameters | Record<string, string | null>;
 
 /**
  * URI headers, indexed by their capitalized name. A header may appear
  * several times, hence the array.
+ *
+ * @remarks
+ * - A `Map` rather than an object, for the reason given on
+ *   {@link Parameters}.
  */
-export type Headers = Record<string, string[]>;
+export type Headers = Map<string, string[]>;
+
+/**
+ * What a {@link URI} takes its headers as: the {@link Headers} it holds them
+ * in, or the plain object the constructor has always accepted.
+ */
+export type HeadersInit = Headers | Record<string, string[]>;
+
+/**
+ * The entries of either form, so that both can be read the same way.
+ *
+ * @remarks
+ * - Only the own properties of an object are read, so a name that
+ *   `Object.prototype` holds is not mistaken for one that was given.
+ */
+export function entriesOf<T>(
+	given: Map<string, T> | Record<string, T> | null | undefined
+): [string, T][] {
+	if (!given) {
+		return [];
+	}
+
+	return given instanceof Map ? [...given] : Object.entries(given);
+}
 
 /**
  * Represents a SIP URI and provides a set of attributes and methods to
@@ -69,8 +106,8 @@ export class URI {
 	#user?: string;
 	#host: string;
 	#port?: number | null;
-	#parameters: Parameters;
-	#headers: Headers;
+	#parameters: Parameters = new Map();
+	#headers: Headers = new Map();
 
 	/**
 	 * @param scheme - URI scheme, `sip` when not given.
@@ -88,33 +125,25 @@ export class URI {
 		user: string | undefined,
 		host: string,
 		port?: number | null,
-		parameters: Parameters = {},
-		headers: Headers = {}
+		parameters?: ParametersInit | null,
+		headers?: HeadersInit | null
 	) {
 		// Checks.
 		if (!host) {
 			throw new TypeError('missing or invalid "host" parameter');
 		}
 
-		// Initialize parameters.
-		this.#parameters = {};
-		this.#headers = {};
-
 		this.#scheme = scheme || SIP;
 		this.#user = user;
 		this.#host = host;
 		this.#port = port;
 
-		for (const param in parameters) {
-			if (Object.prototype.hasOwnProperty.call(parameters, param)) {
-				this.setParam(param, parameters[param]);
-			}
+		for (const [param, value] of entriesOf(parameters)) {
+			this.setParam(param, value);
 		}
 
-		for (const header in headers) {
-			if (Object.prototype.hasOwnProperty.call(headers, header)) {
-				this.setHeader(header, headers[header]!);
-			}
+		for (const [header, value] of entriesOf(headers)) {
+			this.setHeader(header, value);
 		}
 	}
 
@@ -193,10 +222,10 @@ export class URI {
 	 */
 	setParam(key: string, value?: string | number | null): void {
 		if (key) {
-			this.#parameters[key.toLowerCase()] =
-				typeof value === 'undefined' || value === null
-					? null
-					: value.toString();
+			this.#parameters.set(
+				key.toLowerCase(),
+				typeof value === 'undefined' || value === null ? null : value.toString()
+			);
 		}
 	}
 
@@ -208,7 +237,7 @@ export class URI {
 	 */
 	getParam(key: string): string | null | undefined {
 		if (key) {
-			return this.#parameters[key.toLowerCase()];
+			return this.#parameters.get(key.toLowerCase());
 		}
 
 		return undefined;
@@ -221,14 +250,7 @@ export class URI {
 	 */
 	hasParam(key: string): boolean | undefined {
 		if (key) {
-			return (
-				(Object.prototype.hasOwnProperty.call(
-					this.#parameters,
-					key.toLowerCase()
-				) &&
-					true) ||
-				false
-			);
+			return this.#parameters.has(key.toLowerCase());
 		}
 
 		return undefined;
@@ -243,10 +265,10 @@ export class URI {
 	deleteParam(parameter: string): string | null | undefined {
 		parameter = parameter.toLowerCase();
 
-		if (Object.prototype.hasOwnProperty.call(this.#parameters, parameter)) {
-			const value = this.#parameters[parameter];
+		if (this.#parameters.has(parameter)) {
+			const value = this.#parameters.get(parameter)!;
 
-			delete this.#parameters[parameter];
+			this.#parameters.delete(parameter);
 
 			return value;
 		}
@@ -258,7 +280,7 @@ export class URI {
 	 * Remove every URI parameter.
 	 */
 	clearParams(): void {
-		this.#parameters = {};
+		this.#parameters.clear();
 	}
 
 	/**
@@ -269,7 +291,7 @@ export class URI {
 	 * @param value - A single value or several of them.
 	 */
 	setHeader(name: string, value: string | string[]): void {
-		this.#headers[headerize(name)] = Array.isArray(value) ? value : [value];
+		this.#headers.set(headerize(name), Array.isArray(value) ? value : [value]);
 	}
 
 	/**
@@ -279,7 +301,7 @@ export class URI {
 	 */
 	getHeader(name: string): string[] | undefined {
 		if (name) {
-			return this.#headers[headerize(name)];
+			return this.#headers.get(headerize(name));
 		}
 
 		return undefined;
@@ -292,11 +314,7 @@ export class URI {
 	 */
 	hasHeader(name: string): boolean | undefined {
 		if (name) {
-			return (
-				(Object.prototype.hasOwnProperty.call(this.#headers, headerize(name)) &&
-					true) ||
-				false
-			);
+			return this.#headers.has(headerize(name));
 		}
 
 		return undefined;
@@ -311,22 +329,18 @@ export class URI {
 	deleteHeader(header: string): string[] | undefined {
 		header = headerize(header);
 
-		if (Object.prototype.hasOwnProperty.call(this.#headers, header)) {
-			const value = this.#headers[header];
+		const value = this.#headers.get(header);
 
-			delete this.#headers[header];
+		this.#headers.delete(header);
 
-			return value;
-		}
-
-		return undefined;
+		return value;
 	}
 
 	/**
 	 * Remove every URI header.
 	 */
 	clearHeaders(): void {
-		this.#headers = {};
+		this.#headers.clear();
 	}
 
 	/**
@@ -339,8 +353,9 @@ export class URI {
 			this.#user,
 			this.#host,
 			this.#port,
-			JSON.parse(JSON.stringify(this.#parameters)) as Parameters,
-			JSON.parse(JSON.stringify(this.#headers)) as Headers
+			new Map(this.#parameters),
+			// The values are arrays, so they are copied too.
+			new Map([...this.#headers].map(([name, value]) => [name, [...value]]))
 		);
 	}
 
@@ -364,11 +379,9 @@ export class URI {
 
 		uri += this.toHostPort() + this.toParams();
 
-		for (const header in this.#headers) {
-			if (Object.prototype.hasOwnProperty.call(this.#headers, header)) {
-				for (const item of this.#headers[header] ?? []) {
-					headers.push(`${header}=${item}`);
-				}
+		for (const [header, values] of this.#headers) {
+			for (const value of values) {
+				headers.push(`${header}=${value}`);
 			}
 		}
 
@@ -408,13 +421,11 @@ export class URI {
 	toParams(): string {
 		let params = '';
 
-		for (const parameter in this.#parameters) {
-			if (Object.prototype.hasOwnProperty.call(this.#parameters, parameter)) {
-				params += `;${parameter}`;
+		for (const [parameter, value] of this.#parameters) {
+			params += `;${parameter}`;
 
-				if (this.#parameters[parameter] !== null) {
-					params += `=${this.#parameters[parameter]}`;
-				}
+			if (value !== null) {
+				params += `=${value}`;
 			}
 		}
 

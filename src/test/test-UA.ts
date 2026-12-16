@@ -332,6 +332,43 @@ describe('a message naming a property of Object.prototype', () => {
 		// answered either way.
 		await expect(feed(crafted)).resolves.toEqual({ statuses: [], thrown: [] });
 	});
+
+	// The URI headers and parameters a message carries are named by whoever
+	// sent it, so the two names that are already lowercase, `__proto__` and
+	// `constructor`, reach the maps the grammar fills in.
+	test.each(['__proto__', 'constructor'])(
+		'a URI header named %s is parsed like any other',
+		async name => {
+			const crafted = buildRequest('MESSAGE', AOR, {
+				from: `<sip:bob@example.com?${name}=1>;tag=remotetag`,
+				to: `<${AOR}>`,
+				callId: 'a-call-of-its-own',
+				cseq: 1,
+			});
+
+			// 405 is what a UA with no 'newMessage' listener answers, so the
+			// message was read and routed rather than throwing on the way in.
+			await expect(feed(crafted)).resolves.toEqual({
+				statuses: [405],
+				thrown: [],
+			});
+		}
+	);
+
+	test('a Contact of * is parsed like any other', async () => {
+		const crafted = buildRequest('MESSAGE', AOR, {
+			from: '<sip:bob@example.com>;tag=remotetag',
+			to: `<${AOR}>`,
+			callId: 'a-call-of-its-own',
+			cseq: 1,
+			extraHeaders: ['Contact: *'],
+		});
+
+		await expect(feed(crafted)).resolves.toEqual({
+			statuses: [405],
+			thrown: [],
+		});
+	});
 });
 
 describe('the transaction table', () => {

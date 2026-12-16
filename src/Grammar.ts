@@ -10,8 +10,13 @@ export type Grammar = any;
 
 /**
  * Generic header field parameters, as collected by the `generic_param` rule.
+ *
+ * @remarks
+ * - A `Map` rather than an object, so that a name the prototype already
+ *   defines does not break the lookup.
+ * - A parameter with no value is held as `undefined`.
  */
-export type GenericParams = Record<string, string | null>;
+export type GenericParams = Map<string, string | undefined>;
 
 /**
  * How a host was written, as set by the `hostname`, `IPv4address` and

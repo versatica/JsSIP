@@ -274,11 +274,13 @@ describe('parser', () => {
 		expect(via.host_type).toBe('IPv6');
 		expect(via.port).toBe(6060);
 		expect(via.branch).toBe('1234');
-		expect(via.params).toEqual({
-			param1: 'Foo',
-			param2: undefined,
-			param3: 'Bar',
-		});
+		expect(via.params).toEqual(
+			new Map([
+				['param1', 'Foo'],
+				['param2', undefined],
+				['param3', 'Bar'],
+			])
+		);
 
 		data =
 			'SIP /  3.0 \r\n / UDP [1:ab::FF]:6060 ;\r\n  BRanch=1234;rport=1111;Param1=Foo;paRAM2;param3=Bar';
@@ -291,11 +293,13 @@ describe('parser', () => {
 		expect(via.port).toBe(6060);
 		expect(via.branch).toBe('1234');
 		expect(via.rport).toBe(1111);
-		expect(via.params).toEqual({
-			param1: 'Foo',
-			param2: undefined,
-			param3: 'Bar',
-		});
+		expect(via.params).toEqual(
+			new Map([
+				['param1', 'Foo'],
+				['param2', undefined],
+				['param3', 'Bar'],
+			])
+		);
 
 		data =
 			'SIP /  3.0 \r\n / UDP [1:ab::FF]:6060 ;\r\n  BRanch=1234;rport;Param1=Foo;paRAM2;param3=Bar';
@@ -308,11 +312,13 @@ describe('parser', () => {
 		expect(via.port).toBe(6060);
 		expect(via.branch).toBe('1234');
 		expect(via.rport).toBe(undefined);
-		expect(via.params).toEqual({
-			param1: 'Foo',
-			param2: undefined,
-			param3: 'Bar',
-		});
+		expect(via.params).toEqual(
+			new Map([
+				['param1', 'Foo'],
+				['param2', undefined],
+				['param3', 'Bar'],
+			])
+		);
 	});
 
 	test('parse CSeq', () => {
@@ -341,7 +347,12 @@ describe('parser', () => {
 		const event = Grammar.parse(data, 'Event');
 
 		expect(event.event).toBe('presence');
-		expect(event.params).toEqual({ param1: 'QWe', param2: undefined });
+		expect(event.params).toEqual(
+			new Map([
+				['param1', 'QWe'],
+				['param2', undefined],
+			])
+		);
 	});
 
 	test('parse Session-Expires', () => {
@@ -429,7 +440,7 @@ describe('parser', () => {
 		expect(reason.protocol).toBe('isup');
 		expect(reason.cause).toBe(500);
 		expect(reason.text).toBe(undefined);
-		expect(reason.params.lala).toBe('foo');
+		expect(reason.params.get('lala')).toBe('foo');
 	});
 
 	test('parse host', () => {
