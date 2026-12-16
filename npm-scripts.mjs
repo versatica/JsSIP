@@ -86,13 +86,13 @@ async function run() {
 		}
 
 		case 'test': {
-			test();
+			test({ args: taskArgs });
 
 			break;
 		}
 
 		case 'coverage': {
-			coverage();
+			coverage({ args: taskArgs });
 
 			break;
 		}
@@ -106,13 +106,13 @@ async function run() {
 		}
 
 		case 'typescript:build': {
-			buildTypescript({ force: true });
+			buildTypescript({ force: true, args: taskArgs });
 
 			break;
 		}
 
 		case 'typescript:watch': {
-			watchTypescript();
+			watchTypescript({ args: taskArgs });
 
 			break;
 		}
@@ -200,19 +200,22 @@ function format() {
 	executeCmd(`prettier --write ${PRETTIER_PATHS}`);
 }
 
-function test() {
+// NOTE: Whatever a task takes for itself is passed here on purpose, rather
+// than read off `taskArgs`, so that the argument of a task such as `release`
+// does not reach the commands it runs.
+function test({ args = '' } = {}) {
 	logInfo('test()');
 
 	// NOTE: ts-jest does not type check (`isolatedModules`), so do it here.
 	executeCmd('tsc --noEmit');
 
-	executeCmd(`jest --silent false --detectOpenHandles ${taskArgs}`);
+	executeCmd(`jest --silent false --detectOpenHandles ${args}`);
 }
 
-function coverage() {
+function coverage({ args = '' } = {}) {
 	logInfo('coverage()');
 
-	executeCmd(`jest --coverage ${taskArgs}`);
+	executeCmd(`jest --coverage ${args}`);
 	executeCmd('open-cli coverage/lcov-report/index.html');
 }
 
@@ -435,15 +438,15 @@ function publishDryRun() {
 	executeCmd('npm pack --dry-run');
 }
 
-function watchTypescript() {
+function watchTypescript({ args = '' } = {}) {
 	logInfo('watchTypescript()');
 
 	deleteLib();
 
-	executeCmd(`tsc --watch -p tsconfig.build.json ${taskArgs}`);
+	executeCmd(`tsc --watch -p tsconfig.build.json ${args}`);
 }
 
-function buildTypescript({ force = true } = {}) {
+function buildTypescript({ force = true, args = '' } = {}) {
 	logInfo(`buildTypescript() [force:${force}]`);
 
 	if (!force && fs.existsSync('lib')) {
@@ -459,7 +462,7 @@ function buildTypescript({ force = true } = {}) {
 
 	// Generate .js CommonJS files in lib/.
 	// NOTE: tsconfig.build.json excludes the tests, so they don't end in lib/.
-	executeCmd(`tsc -p tsconfig.build.json ${taskArgs}`);
+	executeCmd(`tsc -p tsconfig.build.json ${args}`);
 
 	// Copy manual .d.ts files to lib/ until code is moved to TS and declaration files
 	// are automatically created.
