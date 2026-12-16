@@ -2,7 +2,7 @@ import { setTimeout as delay } from 'timers/promises';
 import { Dialog, DialogError, DialogErrorReason } from '../Dialog';
 import { UA, WebSocketInterface } from '../JsSIP';
 import type { Notifier } from '../Notifier';
-import * as Parser from '../Parser';
+import { parseMessage } from '../Parser';
 import type { RTCSession } from '../RTCSession';
 import type { IncomingMessage } from '../SIPMessage';
 import * as consts from './include/consts';
@@ -46,7 +46,7 @@ describe('Dialog.Create()', () => {
 			extraHeaders: ['Event: weather', 'Expires: 3600', ...fields],
 		});
 
-		const message = Parser.parseMessage(data, ua);
+		const message = parseMessage(data, ua);
 
 		if (!message) {
 			throw new Error('parseMessage() did not return a message');

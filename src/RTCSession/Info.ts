@@ -8,7 +8,7 @@ import { type Direction, Method, type Originator } from '../Constants';
 import type { GetRequestSender } from '../Dialog/RequestSender';
 import { EnhancedEventEmitter } from '../enhancedEvents';
 import type { IncomingRequest, IncomingResponse } from '../SIPMessage';
-import * as Utils from '../Utils';
+import { cloneArray } from '../Utils';
 
 /**
  * Reported when the INFO got a final response.
@@ -140,7 +140,7 @@ export class Info extends EnhancedEventEmitter<InfoEventMap> {
 		this.#contentType = contentType;
 		this.#body = body;
 
-		const extraHeaders = Utils.cloneArray(options.extraHeaders);
+		const extraHeaders = cloneArray(options.extraHeaders);
 
 		extraHeaders.push(`Content-Type: ${contentType}`);
 

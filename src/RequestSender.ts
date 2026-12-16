@@ -6,7 +6,7 @@ import {
 import { EnhancedEventEmitter } from './enhancedEvents';
 import { Logger } from './Logger';
 import type { IncomingResponse, OutgoingRequest } from './SIPMessage';
-import * as Transactions from './Transactions';
+import type { ClientTransaction } from './Transactions';
 import { Status as UAStatus } from './UA';
 import type { UACore } from './UACore';
 
@@ -28,7 +28,7 @@ export class RequestSender extends EnhancedEventEmitter<RequestSenderEvents> {
 	 * Not set by the constructor. Set by `send()`, which every applicant
 	 * calls right after construction.
 	 */
-	clientTransaction?: Transactions.ClientTransaction;
+	clientTransaction?: ClientTransaction;
 	#ua: UACore;
 	#method: string;
 	#request: OutgoingRequest;
