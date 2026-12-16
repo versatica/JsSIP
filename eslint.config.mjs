@@ -177,17 +177,17 @@ const config = tsEslint.config(
 	// files).
 	...tsEslint.configs.recommendedTypeChecked.map(item => ({
 		...item,
-		files: ['src/**/*.ts', 'examples/call/**/*.ts'],
+		files: ['src/**/*.ts', 'examples/*/**/*.ts'],
 	})),
 	// NOTE: We need to apply this only to .ts source files (and not to .mjs
 	// files).
 	...tsEslint.configs.stylisticTypeChecked.map(item => ({
 		...item,
-		files: ['src/**/*.ts', 'examples/call/**/*.ts'],
+		files: ['src/**/*.ts', 'examples/*/**/*.ts'],
 	})),
 	{
 		name: '.ts source files',
-		files: ['src/**/*.ts', 'examples/call/**/*.ts'],
+		files: ['src/**/*.ts', 'examples/*/**/*.ts'],
 		languageOptions: {
 			parserOptions: {
 				project: 'tsconfig.json',
@@ -276,10 +276,12 @@ const config = tsEslint.config(
 		// NOTE: The examples are type checked through a configuration of their
 		// own, since the root one covers src/ alone.
 		name: '.ts example files',
-		files: ['examples/call/**/*.ts'],
+		files: ['examples/*/**/*.ts'],
 		languageOptions: {
 			parserOptions: {
-				project: 'examples/call/tsconfig.json',
+				// NOTE: A glob, so that every example is covered by the
+				// configuration of its own.
+				project: 'examples/*/tsconfig.json',
 			},
 		},
 	},
