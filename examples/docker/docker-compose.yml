@@ -1,0 +1,26 @@
+# version: '3.9'
+
+services:
+  kamailio:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: kamailio
+    restart: unless-stopped
+    ports:
+      # SIP over UDP and TCP
+      - '5060:5060/udp'
+      - '5060:5060/tcp'
+      # WebSocket (plain)
+      - '9090:9090/tcp'
+    environment:
+      - KAMAILIO_DOMAIN=${KAMAILIO_DOMAIN:-localhost}
+      - KAMAILIO_WS_PORT=${KAMAILIO_WS_PORT:-9090}
+    volumes:
+      - ./kamailio.cfg:/etc/kamailio/kamailio.cfg:ro
+    networks:
+      - sip
+
+networks:
+  sip:
+    driver: bridge

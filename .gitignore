@@ -2,14 +2,13 @@
 /node_modules
 /lib
 /dist
+# Bundled from main.ts by the serve.mjs of each example.
+/examples/*/dist/
 
 ## Others.
 /docs
 /coverage
 /.cache
-
-## Temporal
-/examples
 
 ## Local notes.
 /TODO.md

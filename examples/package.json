@@ -1,0 +1,8 @@
+{
+	"name": "jssip-examples",
+	"private": true,
+	"description": "Examples, each one run by a script of its own.",
+	"scripts": {
+		"call": "node call/serve.mjs"
+	}
+}
