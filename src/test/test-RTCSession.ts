@@ -700,8 +700,8 @@ describe('RTCSession', () => {
 
 		// The BYE never follows, because stopping the UA closed it before the
 		// ACK arrived and a closed UA drops incoming requests. The ACK does
-		// bring the BYE out while the UA is still running. See the entry in
-		// TODO.md: this expectation should become 1 once that is fixed.
+		// bring the BYE out while the UA is still running. This expectation
+		// should become 1 once that is fixed.
 		expect(socket.requests('BYE')).toHaveLength(0);
 	});
 

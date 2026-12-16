@@ -1,9 +1,6 @@
-Name: JsSIP
-Author: José Luis Millán <jmillan@aliax.net>
-Core Developer: Iñaki Baz Castillo <ibc@aliax.net>
-Copyright (c) 2012-2015 José Luis Millán - Versatica <https://github.com/versatica/>
+MIT License
 
-License: The MIT License
+Copyright © 2012, José Luis Millán <jmillan@aliax.net>, Iñaki Baz Castillo <ibc@aliax.net>
 
 Permission is hereby granted, free of charge, to any person obtaining
 a copy of this software and associated documentation files (the

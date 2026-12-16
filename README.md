@@ -9,12 +9,12 @@
 ## Overview
 
 - Runs in the browser and Node.js
-- [SIP over WebSocket](https://tools.ietf.org/html/rfc7118) (use real SIP in your web apps)
+- [SIP over WebSocket][rfc7118] (use real SIP in your web apps)
 - Audio/video calls ([WebRTC](https://jssip.net/documentation/misc/webrtc)) and instant messaging
 - Lightweight!
 - Easy to use and powerful user API
 - Works with any SIP server supporting SIP over WebSockets.
-- Written by the authors of [RFC 7118 "The WebSocket Protocol as a Transport for SIP"](https://tools.ietf.org/html/rfc7118) and [mediasoup](https://mediasoup.org)
+- Written by the authors of [RFC 7118 "The WebSocket Protocol as a Transport for SIP"][rfc7118] and [mediasoup](https://mediasoup.org)
 
 ## Website and Documentation
 
@@ -67,30 +67,18 @@ var options = {
 var session = ua.call('sip:bob@example.com', options);
 ```
 
-Want to see more? Check the full documentation at https://jssip.net/documentation/.
-
 ## Support
 
-- For questions or usage problems please use [Github discussions](https://github.com/versatica/JsSIP/discussions).
-
-- For bug reports or feature requests open an [Github issue](https://github.com/versatica/JsSIP/issues).
+- For questions or usage problems please use [GitHub discussions](https://github.com/versatica/JsSIP/discussions).
+- For bug reports or feature requests open a [GitHub issue](https://github.com/versatica/JsSIP/issues).
 
 ## Authors
 
-#### José Luis Millán
+- José Luis Millán [[github](https://github.com/jmillan)]
+- Iñaki Baz Castillo [[website](https://inakibaz.me)|[github](https://github.com/ibc)]
 
-- Main author. Core Designer and Developer.
-- <jmillan@aliax.net> (Github [@jmillan](https://github.com/jmillan))
-
-#### Iñaki Baz Castillo
-
-- Core Designer and Developer.
-- <ibc@aliax.net> (Github [@ibc](https://github.com/ibc))
-
-#### Saúl Ibarra Corretgé
-
-- Core Designer.
-- <saghul@gmail.com> (Github [@saghul](https://github.com/saghul))
+[Saúl Ibarra Corretgé](https://github.com/saghul) took part in the design of
+JsSIP in its early days.
 
 ## License
 
@@ -102,3 +90,4 @@ JsSIP is released under the [MIT license](https://jssip.net/license).
 [github-actions-jssip]: https://github.com/versatica/jssip/actions/workflows/jssip.yaml
 [github-actions-shield-docs]: https://github.com/versatica/jssip/actions/workflows/docs.yaml/badge.svg
 [github-actions-docs]: https://github.com/versatica/jssip/actions/workflows/docs.yaml
+[rfc7118]: https://datatracker.ietf.org/doc/html/rfc7118

@@ -1131,7 +1131,7 @@ export class UA extends EnhancedEventEmitter<UAEventMap> implements UACore {
 		// NOTE: Neither `Message` nor `Options` exposes a `close()`, so every
 		// one of these throws into the empty catch and nothing is closed. Kept
 		// as it is until it is decided what stopping should do to a pending
-		// MESSAGE or OPTIONS; see TODO.md.
+		// MESSAGE or OPTIONS.
 		for (const applicant of this.applicants) {
 			try {
 				(applicant as unknown as { close: () => void }).close();
