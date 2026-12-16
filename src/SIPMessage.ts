@@ -271,45 +271,45 @@ export class OutgoingRequest {
 		this.setHeader('max-forwards', JsSIP_C.MAX_FORWARDS);
 
 		// To
-		const to_uri = params.to_uri || ruri;
+		const toUri = params.to_uri || ruri;
 		const toParams = params.to_tag ? new Map([['tag', params.to_tag]]) : null;
 		// NOTE: `NameAddrHeader` tolerates a `null` display name, its setter
 		// stores it as is, hence the cast.
-		const to_display_name = (
+		const toDisplayName = (
 			typeof params.to_display_name !== 'undefined'
 				? params.to_display_name
 				: null
 		) as string | undefined;
 
-		this.to = new NameAddrHeader(to_uri, to_display_name, toParams);
+		this.to = new NameAddrHeader(toUri, toDisplayName, toParams);
 		this.setHeader('to', this.to.toString());
 
 		// From.
-		const from_uri = params.from_uri || context.configuration.uri;
+		const fromUri = params.from_uri || context.configuration.uri;
 		const fromParams = new Map([['tag', params.from_tag || newTag()]]);
-		let display_name: string | null;
+		let displayName: string | null;
 
 		if (typeof params.from_display_name !== 'undefined') {
-			display_name = params.from_display_name;
+			displayName = params.from_display_name;
 		} else if (context.configuration.displayName) {
-			display_name = context.configuration.displayName;
+			displayName = context.configuration.displayName;
 		} else {
-			display_name = null;
+			displayName = null;
 		}
 
 		this.from = new NameAddrHeader(
-			from_uri,
-			display_name as string | undefined,
+			fromUri,
+			displayName as string | undefined,
 			fromParams
 		);
 		this.setHeader('from', this.from.toString());
 
 		// Call-ID.
-		const call_id =
+		const callId =
 			params.call_id || context.callIdPrefix + createRandomToken(15);
 
-		this.call_id = call_id;
-		this.setHeader('call-id', call_id);
+		this.call_id = callId;
+		this.setHeader('call-id', callId);
 
 		// CSeq.
 		const cseq = params.cseq || Math.floor(Math.random() * 10000);
@@ -1151,13 +1151,13 @@ export class IncomingRequest extends IncomingMessage {
 
 		// NOTE: `code` is normalized into a local rather than onto the parameter
 		// itself, so that the `TypeError` below reports the value as it was given.
-		const status_code: number | null = code || null;
+		const statusCode: number | null = code || null;
 
 		reason = reason || null;
 
 		// Validate code and reason values.
-		if (!status_code || status_code < 100 || status_code > 699) {
-			throw new TypeError(`Invalid status_code: ${status_code}`);
+		if (!statusCode || statusCode < 100 || statusCode > 699) {
+			throw new TypeError(`Invalid status_code: ${statusCode}`);
 		} else if (
 			reason &&
 			typeof reason !== 'string' &&
@@ -1168,7 +1168,7 @@ export class IncomingRequest extends IncomingMessage {
 			throw new TypeError(`Invalid reason_phrase: ${reason}`);
 		}
 
-		reason = reason || JsSIP_C.REASON_PHRASE[status_code] || '';
+		reason = reason || JsSIP_C.REASON_PHRASE[statusCode] || '';
 		extraHeaders = cloneArray(extraHeaders);
 
 		if (this.context.configuration.extraHeaders) {
@@ -1177,12 +1177,12 @@ export class IncomingRequest extends IncomingMessage {
 			);
 		}
 
-		let response = `SIP/2.0 ${status_code} ${reason}\r\n`;
+		let response = `SIP/2.0 ${statusCode} ${reason}\r\n`;
 
 		if (
 			this.method === Method.INVITE &&
-			status_code > 100 &&
-			status_code <= 200
+			statusCode > 100 &&
+			statusCode <= 200
 		) {
 			const headers = this.getHeaders('record-route');
 
@@ -1197,7 +1197,7 @@ export class IncomingRequest extends IncomingMessage {
 			response += `Via: ${via}\r\n`;
 		}
 
-		if (!this.to_tag && status_code > 100) {
+		if (!this.to_tag && statusCode > 100) {
 			to += `;tag=${newTag()}`;
 		} else if (this.to_tag && !this.to.hasParam('tag')) {
 			to += `;tag=${this.to_tag}`;
@@ -1247,9 +1247,9 @@ export class IncomingRequest extends IncomingMessage {
 		if (this.method === Method.OPTIONS) {
 			response += `Allow: ${JsSIP_C.ALLOWED_METHODS}\r\n`;
 			response += `Accept: ${JsSIP_C.ACCEPTED_BODY_TYPES}\r\n`;
-		} else if (status_code === 405) {
+		} else if (statusCode === 405) {
 			response += `Allow: ${JsSIP_C.ALLOWED_METHODS}\r\n`;
-		} else if (status_code === 415) {
+		} else if (statusCode === 415) {
 			response += `Accept: ${JsSIP_C.ACCEPTED_BODY_TYPES}\r\n`;
 		}
 
@@ -1273,7 +1273,7 @@ export class IncomingRequest extends IncomingMessage {
 		}
 
 		this.server_transaction!.receiveResponse(
-			status_code,
+			statusCode,
 			response,
 			onSuccess,
 			onFailure

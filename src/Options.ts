@@ -400,23 +400,18 @@ export class Options extends EnhancedEventEmitter<OptionsEventMap> {
 			throw new Error('incoming Options already replied');
 		}
 
-		const status_code = options.status_code || 480;
+		const statusCode = options.status_code || 480;
 
-		if (status_code < 300 || status_code >= 700) {
-			throw new TypeError(`Invalid status_code: ${status_code}`);
+		if (statusCode < 300 || statusCode >= 700) {
+			throw new TypeError(`Invalid status_code: ${statusCode}`);
 		}
 
-		const reason_phrase = options.reason_phrase;
+		const reasonPhrase = options.reason_phrase;
 		const extraHeaders = Utils.cloneArray(options.extraHeaders);
 		const body = options.body;
 
 		this.#isReplied = true;
-		this.#incomingRequest().reply(
-			status_code,
-			reason_phrase,
-			extraHeaders,
-			body
-		);
+		this.#incomingRequest().reply(statusCode, reasonPhrase, extraHeaders, body);
 	}
 
 	/**

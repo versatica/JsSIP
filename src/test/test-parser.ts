@@ -356,19 +356,19 @@ describe('parser', () => {
 	});
 
 	test('parse Session-Expires', () => {
-		let data, session_expires;
+		let data, sessionExpires;
 
 		data = '180;refresher=uac';
-		session_expires = Grammar.parse(data, 'Session_Expires');
+		sessionExpires = Grammar.parse(data, 'Session_Expires');
 
-		expect(session_expires.expires).toBe(180);
-		expect(session_expires.refresher).toBe('uac');
+		expect(sessionExpires.expires).toBe(180);
+		expect(sessionExpires.refresher).toBe('uac');
 
 		data = '210  ;   refresher  =  UAS ; foo  =  bar';
-		session_expires = Grammar.parse(data, 'Session_Expires');
+		sessionExpires = Grammar.parse(data, 'Session_Expires');
 
-		expect(session_expires.expires).toBe(210);
-		expect(session_expires.refresher).toBe('uas');
+		expect(sessionExpires.expires).toBe(210);
+		expect(sessionExpires.refresher).toBe('uas');
 	});
 
 	test('parse Subscription-State', () => {

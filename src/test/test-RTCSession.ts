@@ -76,8 +76,10 @@ class PeerSocket extends TestSocket {
 				// RFC 3515: take the transfer on, then report how it goes through
 				// NOTIFY requests sent within the dialog.
 				this.receive(this.answer(request, 202));
-				this.notifyRefer(request, '100 Trying', 'active;expires=60');
-				this.notifyRefer(request, '200 OK', 'terminated;reason=noresource');
+
+				for (const [statusLine, state] of this.referOutcome) {
+					this.notifyRefer(request, statusLine, state);
+				}
 
 				break;
 			}
@@ -94,6 +96,15 @@ class PeerSocket extends TestSocket {
 			}
 		}
 	}
+
+	/**
+	 * How the transfer goes, as the status line of each NOTIFY along with the
+	 * subscription state it carries.
+	 */
+	protected referOutcome: [statusLine: string, state: string][] = [
+		['100 Trying', 'active;expires=60'],
+		['200 OK', 'terminated;reason=noresource'],
+	];
 
 	/**
 	 * Sends an INFO within the dialog.
@@ -843,6 +854,36 @@ describe('call transfer', () => {
 		expect(header(refer, 'Referred-By')).toBe(`<${LOCAL_URI}>`);
 
 		expect(reported).toEqual(['requestSucceeded', 'trying', 'accepted']);
+	});
+
+	// The status line of each NOTIFY names the event, 100 apart from the rest
+	// of the 1xx and anything from 300 on being a failure.
+	test('a transfer that rings and then fails', async () => {
+		class RingingThenBusySocket extends PeerSocket {
+			protected override referOutcome: [string, string][] = [
+				['180 Ringing', 'active;expires=60'],
+				['486 Busy Here', 'terminated;reason=noresource'],
+			];
+		}
+
+		const socket = new RingingThenBusySocket();
+		const [ua, session] = await placeCall(socket);
+
+		const reported: string[] = [];
+		const subscriber = session.refer(TRANSFER_TARGET);
+
+		if (!subscriber) {
+			throw new Error('the session refused to transfer');
+		}
+
+		for (const name of ['trying', 'progress', 'accepted', 'failed'] as const) {
+			subscriber.on(name, () => reported.push(name));
+		}
+
+		await delay(100);
+		await hangUp(ua, session);
+
+		expect(reported).toEqual(['progress', 'failed']);
 	});
 
 	test('a transfer the peer asks for, and the application declines', async () => {

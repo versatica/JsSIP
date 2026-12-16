@@ -10,25 +10,28 @@ import { noop } from './Utils';
 const logger = new Logger('Transport');
 
 /**
- * Constants
+ * Transport states.
  */
-const C = {
-	// Transport status.
-	STATUS_CONNECTED: 0,
-	STATUS_CONNECTING: 1,
-	STATUS_DISCONNECTED: 2,
+enum Status {
+	CONNECTED = 0,
+	CONNECTING = 1,
+	DISCONNECTED = 2,
+}
 
-	// Socket status.
-	SOCKET_STATUS_READY: 0,
-	SOCKET_STATUS_ERROR: 1,
+/**
+ * State of each socket of the collection.
+ */
+enum SocketStatus {
+	READY = 0,
+	ERROR = 1,
+}
 
-	// Recovery options.
-	recovery_options: {
-		// minimum interval in seconds between recover attempts.
-		min_interval: CONNECTION_RECOVERY_MIN_INTERVAL_SEC,
-		// maximum interval in seconds between recover attempts.
-		max_interval: CONNECTION_RECOVERY_MAX_INTERVAL_SEC,
-	},
+/**
+ * Shortest and longest gap between two recovery attempts.
+ */
+const DEFAULT_RECOVERY_OPTIONS: RecoveryOptions = {
+	min_interval: CONNECTION_RECOVERY_MIN_INTERVAL_SEC,
+	max_interval: CONNECTION_RECOVERY_MAX_INTERVAL_SEC,
 };
 
 export type RecoveryOptions = {
@@ -42,7 +45,7 @@ export type RecoveryOptions = {
 export type TransportSocket = {
 	socket: Socket;
 	weight: number;
-	status: number;
+	status: SocketStatus;
 };
 
 export type TransportConnectingEvent = {
@@ -86,7 +89,7 @@ export type TransportEvents = {
  * weight.
  */
 export class Transport extends EnhancedEventEmitter<TransportEvents> {
-	#status: number;
+	#status: Status;
 	// Current socket.
 	#socket: Socket;
 	// Socket collection.
@@ -99,13 +102,13 @@ export class Transport extends EnhancedEventEmitter<TransportEvents> {
 
 	constructor(
 		sockets: WeightedSocket | WeightedSocket[],
-		recovery_options: RecoveryOptions = C.recovery_options
+		recovery_options: RecoveryOptions = DEFAULT_RECOVERY_OPTIONS
 	) {
 		super();
 
 		logger.debug('new()');
 
-		this.#status = C.STATUS_DISCONNECTED;
+		this.#status = Status.DISCONNECTED;
 		this.#recoveryOptions = recovery_options;
 
 		// It seems that TextDecoder is not available in some versions of React-Native.
@@ -140,7 +143,7 @@ export class Transport extends EnhancedEventEmitter<TransportEvents> {
 			this.#sockets.push({
 				socket: socket.socket,
 				weight: socket.weight ?? 0,
-				status: C.SOCKET_STATUS_READY,
+				status: SocketStatus.READY,
 			});
 		});
 
@@ -186,7 +189,7 @@ export class Transport extends EnhancedEventEmitter<TransportEvents> {
 		}
 
 		this.#closeRequested = false;
-		this.#status = C.STATUS_CONNECTING;
+		this.#status = Status.CONNECTING;
 		this.emit('@connecting', {
 			socket: this.#socket,
 			attempts: this.#recoverAttempts,
@@ -209,7 +212,7 @@ export class Transport extends EnhancedEventEmitter<TransportEvents> {
 
 		this.#closeRequested = true;
 		this.#recoverAttempts = 0;
-		this.#status = C.STATUS_DISCONNECTED;
+		this.#status = Status.DISCONNECTED;
 
 		// Clear recovery_timer.
 		if (this.#recoveryTimer) {
@@ -246,11 +249,11 @@ export class Transport extends EnhancedEventEmitter<TransportEvents> {
 	}
 
 	isConnected(): boolean {
-		return this.#status === C.STATUS_CONNECTED;
+		return this.#status === Status.CONNECTED;
 	}
 
 	isConnecting(): boolean {
-		return this.#status === C.STATUS_CONNECTING;
+		return this.#status === Status.CONNECTING;
 	}
 
 	/**
@@ -293,7 +296,7 @@ export class Transport extends EnhancedEventEmitter<TransportEvents> {
 		let candidates: TransportSocket[] = [];
 
 		this.#sockets.forEach(socket => {
-			if (socket.status === C.SOCKET_STATUS_ERROR) {
+			if (socket.status === SocketStatus.ERROR) {
 				return; // continue the array iteration
 			} else if (candidates.length === 0) {
 				candidates.push(socket);
@@ -307,7 +310,7 @@ export class Transport extends EnhancedEventEmitter<TransportEvents> {
 		if (candidates.length === 0) {
 			// All sockets have failed. reset sockets status.
 			this.#sockets.forEach(socket => {
-				socket.status = C.SOCKET_STATUS_READY;
+				socket.status = SocketStatus.READY;
 			});
 
 			// Get next available socket.
@@ -325,7 +328,7 @@ export class Transport extends EnhancedEventEmitter<TransportEvents> {
 
 	#onConnect(): void {
 		this.#recoverAttempts = 0;
-		this.#status = C.STATUS_CONNECTED;
+		this.#status = Status.CONNECTED;
 
 		// Clear recovery_timer.
 		if (this.#recoveryTimer) {
@@ -337,7 +340,7 @@ export class Transport extends EnhancedEventEmitter<TransportEvents> {
 	}
 
 	#onDisconnect(error: boolean, code?: number, reason?: string): void {
-		this.#status = C.STATUS_DISCONNECTED;
+		this.#status = Status.DISCONNECTED;
 		this.emit('@disconnect', {
 			socket: this.#socket,
 			error,
@@ -353,7 +356,7 @@ export class Transport extends EnhancedEventEmitter<TransportEvents> {
 		else {
 			this.#sockets.forEach(socket => {
 				if (this.#socket === socket.socket) {
-					socket.status = C.SOCKET_STATUS_ERROR;
+					socket.status = SocketStatus.ERROR;
 				}
 			});
 		}

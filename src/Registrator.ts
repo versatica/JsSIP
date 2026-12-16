@@ -213,14 +213,14 @@ export class Registrator extends EnhancedEventEmitter<RegistratorEvents> {
 		// Reset it.
 		this.#extraContactParams = '';
 
-		for (const param_key in extraContactParams) {
-			if (Object.prototype.hasOwnProperty.call(extraContactParams, param_key)) {
-				const param_value = extraContactParams[param_key];
+		for (const paramKey in extraContactParams) {
+			if (Object.prototype.hasOwnProperty.call(extraContactParams, paramKey)) {
+				const paramValue = extraContactParams[paramKey];
 
-				this.#extraContactParams += `;${param_key}`;
+				this.#extraContactParams += `;${paramKey}`;
 
-				if (param_value) {
-					this.#extraContactParams += `=${param_value}`;
+				if (paramValue) {
+					this.#extraContactParams += `=${paramValue}`;
 				}
 			}
 		}

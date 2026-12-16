@@ -171,7 +171,7 @@ export const normalizeTarget = (
 	} else if (typeof target === 'string') {
 		const targetArray = target.split('@');
 		let targetUser: string;
-		let target_domain: string;
+		let targetDomain: string;
 
 		switch (targetArray.length) {
 			case 1: {
@@ -180,21 +180,21 @@ export const normalizeTarget = (
 				}
 
 				targetUser = target;
-				target_domain = domain;
+				targetDomain = domain;
 
 				break;
 			}
 
 			case 2: {
 				targetUser = targetArray[0]!;
-				target_domain = targetArray[1]!;
+				targetDomain = targetArray[1]!;
 
 				break;
 			}
 
 			default: {
 				targetUser = targetArray.slice(0, targetArray.length - 1).join('@');
-				target_domain = targetArray[targetArray.length - 1]!;
+				targetDomain = targetArray[targetArray.length - 1]!;
 			}
 		}
 
@@ -207,7 +207,7 @@ export const normalizeTarget = (
 		}
 
 		// Build the complete SIP URI.
-		target = `${SIP}:${escapeUser(targetUser)}@${target_domain}`;
+		target = `${SIP}:${escapeUser(targetUser)}@${targetDomain}`;
 
 		// Finally parse the resulting URI.
 		let uri;
@@ -380,10 +380,10 @@ export const calculateMD5 = (string: string): string => {
 	function convertToWordArray(str: string): number[] {
 		let lWordCount: number;
 		const lMessageLength = str.length;
-		const lNumberOfWords_temp1 = lMessageLength + 8;
-		const lNumberOfWords_temp2 =
-			(lNumberOfWords_temp1 - (lNumberOfWords_temp1 % 64)) / 64;
-		const lNumberOfWords = (lNumberOfWords_temp2 + 1) * 16;
+		const lNumberOfWordsTemp1 = lMessageLength + 8;
+		const lNumberOfWordsTemp2 =
+			(lNumberOfWordsTemp1 - (lNumberOfWordsTemp1 % 64)) / 64;
+		const lNumberOfWords = (lNumberOfWordsTemp2 + 1) * 16;
 		const lWordArray: number[] = new Array(lNumberOfWords - 1);
 		let lBytePosition: number;
 		let lByteCount = 0;
@@ -409,16 +409,16 @@ export const calculateMD5 = (string: string): string => {
 
 	function wordToHex(lValue: number): string {
 		let wordToHexValue = '',
-			wordToHexValue_temp,
+			wordToHexValueTemp,
 			lByte,
 			lCount;
 
 		for (lCount = 0; lCount <= 3; lCount++) {
 			lByte = (lValue >>> (lCount * 8)) & 255;
-			wordToHexValue_temp = `0${lByte.toString(16)}`;
+			wordToHexValueTemp = `0${lByte.toString(16)}`;
 			wordToHexValue =
 				wordToHexValue +
-				wordToHexValue_temp.substr(wordToHexValue_temp.length - 2, 2);
+				wordToHexValueTemp.substr(wordToHexValueTemp.length - 2, 2);
 		}
 
 		return wordToHexValue;

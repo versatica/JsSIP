@@ -168,9 +168,9 @@ export class NonInviteClientTransaction extends EnhancedEventEmitter<ClientTrans
 	}
 
 	receiveResponse(response: IncomingResponse): void {
-		const status_code = response.status_code;
+		const statusCode = response.status_code;
 
-		if (status_code < 200) {
+		if (statusCode < 200) {
 			switch (this.state) {
 				case Status.TRYING:
 				case Status.PROCEEDING: {
@@ -187,7 +187,7 @@ export class NonInviteClientTransaction extends EnhancedEventEmitter<ClientTrans
 					this.stateChanged(Status.COMPLETED);
 					clearTimeout(this.F);
 
-					if (status_code === 408) {
+					if (statusCode === 408) {
 						this.emit('@requesttimeout');
 					} else {
 						this.emit('@receiveresponse', response);
@@ -355,9 +355,9 @@ export class InviteClientTransaction extends EnhancedEventEmitter<ClientTransact
 	}
 
 	receiveResponse(response: IncomingResponse): void {
-		const status_code = response.status_code;
+		const statusCode = response.status_code;
 
-		if (status_code >= 100 && status_code <= 199) {
+		if (statusCode >= 100 && statusCode <= 199) {
 			switch (this.state) {
 				case Status.CALLING: {
 					this.stateChanged(Status.PROCEEDING);
@@ -372,7 +372,7 @@ export class InviteClientTransaction extends EnhancedEventEmitter<ClientTransact
 					break;
 				}
 			}
-		} else if (status_code >= 200 && status_code <= 299) {
+		} else if (statusCode >= 200 && statusCode <= 299) {
 			switch (this.state) {
 				case Status.CALLING:
 				case Status.PROCEEDING: {
@@ -391,7 +391,7 @@ export class InviteClientTransaction extends EnhancedEventEmitter<ClientTransact
 					break;
 				}
 			}
-		} else if (status_code >= 300 && status_code <= 699) {
+		} else if (statusCode >= 300 && statusCode <= 699) {
 			switch (this.state) {
 				case Status.CALLING:
 				case Status.PROCEEDING: {

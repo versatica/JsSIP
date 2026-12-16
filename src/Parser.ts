@@ -117,7 +117,7 @@ function getHeader(data: string, headerStart: number): number {
 	let partialEnd: number;
 
 	// End of message.
-	if (data.substring(start, start + 2).match(/(^\r\n)/)) {
+	if (data.startsWith('\r\n', start)) {
 		return -2;
 	}
 
@@ -134,9 +134,11 @@ function getHeader(data: string, headerStart: number): number {
 		// header field, which the grammar has as `LWS = [*WSP CRLF] 1*WSP`.
 		// Whitespace of any other kind begins neither a continuation nor a
 		// field name, so the CRLF ahead of it ends the field.
+		const next = data.charAt(partialEnd + 2);
+
 		if (
-			!data.substring(partialEnd + 2, partialEnd + 4).match(/(^\r\n)/) &&
-			data.charAt(partialEnd + 2).match(/(^[ \t])/)
+			!data.startsWith('\r\n', partialEnd + 2) &&
+			(next === ' ' || next === '\t')
 		) {
 			// Not the end of the message. Continue from the next position.
 			start = partialEnd + 2;

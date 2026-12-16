@@ -571,16 +571,16 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEventMap> {
 		const body = request.body;
 
 		// Check if the notify is final.
-		const is_final = newState === State.TERMINATED;
+		const isFinal = newState === State.TERMINATED;
 
 		// Notify event fired only for notify with body.
 		if (body) {
-			const content_type = request.getHeader('content-type');
+			const contentType = request.getHeader('content-type');
 
-			this.emit('notify', is_final, request, body, content_type);
+			this.emit('notify', isFinal, request, body, contentType);
 		}
 
-		if (is_final) {
+		if (isFinal) {
 			const reason = subsState.reason;
 			let retryAfter = undefined;
 			const retryAfterParam = subsState.params?.get('retry-after');

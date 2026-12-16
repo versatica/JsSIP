@@ -14,6 +14,11 @@ import * as Utils from '../Utils';
 const logger = new Logger('RTCSession:DTMF');
 
 /**
+ * A single tone: a digit, `A` to `D`, `R` for a hook flash, `#` or `*`.
+ */
+const TONE_REGEXP = /^[0-9A-DR#*]$/;
+
+/**
  * Shortest tone sent.
  */
 export const MIN_DURATION_MS = 70;
@@ -180,7 +185,7 @@ export class DTMF extends EnhancedEventEmitter<DTMFEventMap> {
 		}
 
 		// Check tone value.
-		if (!tone.match(/^[0-9A-DR#*]$/)) {
+		if (!TONE_REGEXP.test(tone)) {
 			throw new TypeError(`Invalid tone: ${tone}`);
 		} else {
 			this.#tone = tone;

@@ -133,11 +133,11 @@ export class Dialog extends EnhancedEventEmitter<DialogEvents> {
 		}
 
 		// RFC 3261 12.1.1 and 12.1.2.
-		const call_id = message.call_id;
-		const local_tag = type === 'UAS' ? message.to_tag : message.from_tag;
-		const remote_tag = type === 'UAS' ? message.from_tag : message.to_tag;
+		const callId = message.call_id;
+		const localTag = type === 'UAS' ? message.to_tag : message.from_tag;
+		const remoteTag = type === 'UAS' ? message.from_tag : message.to_tag;
 
-		if (!call_id || !local_tag || !remote_tag) {
+		if (!callId || !localTag || !remoteTag) {
 			const error = new DialogError(DialogErrorReason.NO_ID);
 
 			logger.warn(
@@ -154,7 +154,7 @@ export class Dialog extends EnhancedEventEmitter<DialogEvents> {
 			message,
 			type,
 			state,
-			new DialogId(call_id, local_tag, remote_tag)
+			new DialogId(callId, localTag, remoteTag)
 		);
 	}
 
@@ -438,7 +438,7 @@ export class Dialog extends EnhancedEventEmitter<DialogEvents> {
 
 		// NOTE: An in-dialog request always reaches the dialog through its server
 		// transaction, which the `UA` creates before routing it.
-		const server_transaction = request.server_transaction!;
+		const serverTransaction = request.server_transaction!;
 
 		// RFC3261 14.2 Modifying an Existing Session -UAS BEHAVIOR-.
 		if (
@@ -458,22 +458,22 @@ export class Dialog extends EnhancedEventEmitter<DialogEvents> {
 
 				const stateChanged = (): void => {
 					if (
-						server_transaction.state === Transactions.Status.ACCEPTED ||
-						server_transaction.state === Transactions.Status.COMPLETED ||
-						server_transaction.state === Transactions.Status.TERMINATED
+						serverTransaction.state === Transactions.Status.ACCEPTED ||
+						serverTransaction.state === Transactions.Status.COMPLETED ||
+						serverTransaction.state === Transactions.Status.TERMINATED
 					) {
-						server_transaction.removeListener('@statechanged', stateChanged);
+						serverTransaction.removeListener('@statechanged', stateChanged);
 						this.#uasPendingReply = false;
 					}
 				};
 
-				server_transaction.on('@statechanged', stateChanged);
+				serverTransaction.on('@statechanged', stateChanged);
 			}
 
 			// RFC3261 12.2.2 Replace the dialog`s remote target URI if the request is accepted.
 			if (request.hasHeader('contact')) {
-				server_transaction.on('@statechanged', () => {
-					if (server_transaction.state === Transactions.Status.ACCEPTED) {
+				serverTransaction.on('@statechanged', () => {
+					if (serverTransaction.state === Transactions.Status.ACCEPTED) {
 						this.#remoteTarget =
 							request.parseHeader<NameAddrHeader>('contact')!.uri;
 					}
@@ -482,8 +482,8 @@ export class Dialog extends EnhancedEventEmitter<DialogEvents> {
 		} else if (request.method === Method.NOTIFY) {
 			// RFC6665 3.2 Replace the dialog`s remote target URI if the request is accepted.
 			if (request.hasHeader('contact')) {
-				server_transaction.on('@statechanged', () => {
-					if (server_transaction.state === Transactions.Status.COMPLETED) {
+				serverTransaction.on('@statechanged', () => {
+					if (serverTransaction.state === Transactions.Status.COMPLETED) {
 						this.#remoteTarget =
 							request.parseHeader<NameAddrHeader>('contact')!.uri;
 					}
