@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<title>JsSIP call example</title>
+	</head>
+	<body>
+		<h1>JsSIP call example</h1>
+
+		<p>
+			Two UAs wired to each other with no server in between. Each video is what
+			that side receives.
+		</p>
+
+		<p>
+			Both capture the same microphone, so the speakers start off: use
+			headphones, or <code>--use-fake-device-for-media-stream</code>.
+		</p>
+
+		<p>
+			<code>alice</code>, <code>bob</code>, <code>sessions</code> and
+			<code>mediaStream</code> are in global scope, for the console.
+		</p>
+
+		<p><button id="start">start media</button> <span id="status"></span></p>
+
+		<table>
+			<tr>
+				<td>Alice</td>
+				<td>Bob</td>
+			</tr>
+			<tr>
+				<td>
+					<video id="aliceVideo" autoplay playsinline width="320"></video>
+				</td>
+				<td><video id="bobVideo" autoplay playsinline width="320"></video></td>
+			</tr>
+			<tr>
+				<td>
+					<button id="aliceCall">call</button>
+					<button id="aliceHold">hold</button>
+					<button id="aliceUnhold">unhold</button>
+					<button id="aliceMute">mute audio</button>
+					<button id="aliceUnmute">unmute audio</button>
+					<button id="aliceHangup">hangup</button>
+				</td>
+				<td>
+					<button id="bobAnswer">answer</button>
+					<button id="bobHold">hold</button>
+					<button id="bobUnhold">unhold</button>
+					<button id="bobMute">mute audio</button>
+					<button id="bobUnmute">unmute audio</button>
+					<button id="bobHangup">hangup</button>
+				</td>
+			</tr>
+			<tr>
+				<td>
+					<label><input type="checkbox" id="aliceSpeaker" /> speaker</label>
+				</td>
+				<td>
+					<label><input type="checkbox" id="bobSpeaker" /> speaker</label>
+				</td>
+			</tr>
+			<tr>
+				<td>
+					<textarea id="aliceLog" readonly rows="16" cols="52"></textarea>
+				</td>
+				<td><textarea id="bobLog" readonly rows="16" cols="52"></textarea></td>
+			</tr>
+			<tr>
+				<td>
+					<input id="aliceReceiving" readonly size="24" /><br />
+					<input id="aliceSending" readonly size="24" />
+				</td>
+				<td>
+					<input id="bobReceiving" readonly size="24" /><br />
+					<input id="bobSending" readonly size="24" />
+				</td>
+			</tr>
+		</table>
+
+		<!-- Built from main.ts by serve.mjs. -->
+		<script type="module" src="./dist/main.js"></script>
+	</body>
+</html>

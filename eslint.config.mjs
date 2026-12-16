@@ -177,17 +177,17 @@ const config = tsEslint.config(
 	// files).
 	...tsEslint.configs.recommendedTypeChecked.map(item => ({
 		...item,
-		files: ['src/**/*.ts'],
+		files: ['src/**/*.ts', 'examples/*/**/*.ts'],
 	})),
 	// NOTE: We need to apply this only to .ts source files (and not to .mjs
 	// files).
 	...tsEslint.configs.stylisticTypeChecked.map(item => ({
 		...item,
-		files: ['src/**/*.ts'],
+		files: ['src/**/*.ts', 'examples/*/**/*.ts'],
 	})),
 	{
 		name: '.ts source files',
-		files: ['src/**/*.ts'],
+		files: ['src/**/*.ts', 'examples/*/**/*.ts'],
 		languageOptions: {
 			parserOptions: {
 				project: 'tsconfig.json',
@@ -273,6 +273,19 @@ const config = tsEslint.config(
 		},
 	},
 	{
+		// NOTE: The examples are type checked through a configuration of their
+		// own, since the root one covers src/ alone.
+		name: '.ts example files',
+		files: ['examples/*/**/*.ts'],
+		languageOptions: {
+			parserOptions: {
+				// NOTE: A glob, so that every example is covered by the
+				// configuration of its own.
+				project: 'examples/*/tsconfig.json',
+			},
+		},
+	},
+	{
 		name: '.ts test files',
 		...jestEslint.configs['flat/recommended'],
 		files: ['src/test/**/*.ts'],
@@ -292,6 +305,8 @@ const config = tsEslint.config(
 		ignores: [
 			// Generated from src/Grammar.peggy by the `grammar` task.
 			'src/GrammarParser.js',
+			// Bundled from main.ts by the serve.mjs of each example.
+			'examples/*/dist/**',
 			'lib/**',
 		],
 	}

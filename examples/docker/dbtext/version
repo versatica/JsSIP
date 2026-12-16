@@ -1,0 +1,3 @@
+id(int,auto) table_name(string) table_version(int)
+0:version:1
+0:subscriber:7

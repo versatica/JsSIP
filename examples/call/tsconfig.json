@@ -1,0 +1,14 @@
+// NOTE: The root tsconfig.json covers src/ only, so the example is type
+// checked through this one, which serve.mjs runs before bundling.
+{
+	"extends": "../../tsconfig.json",
+	"compilerOptions": {
+		// `node`, since `src/enhancedEvents.ts` imports `events`.
+		"types": ["node"],
+		"module": "ESNext",
+		"moduleResolution": "Bundler",
+		"rootDir": "../..",
+		"noEmit": true
+	},
+	"include": ["."]
+}

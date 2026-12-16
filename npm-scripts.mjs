@@ -17,6 +17,7 @@ const RELEASE_NOTES_PATH = '.cache/release-notes.md';
 // Paths for ESLint to check. Converted to string for convenience.
 const ESLINT_PATHS = [
 	'eslint.config.mjs',
+	'examples',
 	'jest.config.mjs',
 	'knip.config.mjs',
 	'npm-scripts.mjs',
@@ -34,6 +35,7 @@ const PRETTIER_PATHS = [
 	'.github',
 	'*.md',
 	'eslint.config.mjs',
+	'examples',
 	'jest.config.mjs',
 	'knip.config.mjs',
 	'npm-scripts.mjs',

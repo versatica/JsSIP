@@ -1,0 +1,4 @@
+id(int,auto) username(string) domain(string) password(string) ha1(string) ha1b(string)
+1:alice:localhost:alice:50bcffb61045d9e30bf41fed56166177:91fe954f567fd8767826fac4ca304339
+2:bob:localhost:bob:4d2fe4105692dbcbb0300bce24e5c133:054936b9f0c4bd9583c633cdc2ce5edd
+3:carol:localhost:carol:05c7980e77f1ec64e96075a7f99f0179:7b1fd16c5b8a281e7b6fb3e1e8506a9b
