@@ -344,46 +344,16 @@ export class ReferSubscriber extends EnhancedEventEmitter<ReferSubscriberEventMa
 			return;
 		}
 
-		// The grammar only accepts a three digit status code, so matching the
-		// written form tells the ranges apart.
-		const status_code = String(status_line.status_code);
+		const statusCode = status_line.status_code;
 
-		switch (true) {
-			case /^100$/.test(status_code): {
-				this.emit('trying', {
-					request,
-					status_line,
-				});
-
-				break;
-			}
-
-			case /^1[0-9]{2}$/.test(status_code): {
-				this.emit('progress', {
-					request,
-					status_line,
-				});
-
-				break;
-			}
-
-			case /^2[0-9]{2}$/.test(status_code): {
-				this.emit('accepted', {
-					request,
-					status_line,
-				});
-
-				break;
-			}
-
-			default: {
-				this.emit('failed', {
-					request,
-					status_line,
-				});
-
-				break;
-			}
+		if (statusCode === 100) {
+			this.emit('trying', { request, status_line });
+		} else if (statusCode < 200) {
+			this.emit('progress', { request, status_line });
+		} else if (statusCode < 300) {
+			this.emit('accepted', { request, status_line });
+		} else {
+			this.emit('failed', { request, status_line });
 		}
 	}
 

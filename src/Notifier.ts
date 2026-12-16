@@ -372,15 +372,15 @@ export class Notifier extends EnhancedEventEmitter<NotifierEventMap> {
 
 		const body = request.body;
 		const contentType = request.getHeader('content-type');
-		const is_unsubscribe = this.#expires === 0;
+		const isUnsubscribe = this.#expires === 0;
 
-		if (!is_unsubscribe) {
+		if (!isUnsubscribe) {
 			this.#setExpiresTimer();
 		}
 
-		this.emit('subscribe', is_unsubscribe, request, body, contentType);
+		this.emit('subscribe', isUnsubscribe, request, body, contentType);
 
-		if (is_unsubscribe) {
+		if (isUnsubscribe) {
 			this.#terminateDialog(TerminationCode.UNSUBSCRIBE_RECEIVED);
 		}
 	}

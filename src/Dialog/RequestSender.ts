@@ -118,10 +118,10 @@ export class DialogRequestSender extends EnhancedEventEmitter<DialogRequestSende
 			} else {
 				// NOTE: The dialog always has a local sequence number here, since
 				// `Dialog.sendRequest()` created the request being retried.
-				const local_seqnum = (this.#dialog.local_seqnum ?? 0) + 1;
+				const localSeqnum = (this.#dialog.local_seqnum ?? 0) + 1;
 
-				this.#dialog.local_seqnum = local_seqnum;
-				this.#request.cseq = local_seqnum;
+				this.#dialog.local_seqnum = localSeqnum;
+				this.#request.cseq = localSeqnum;
 
 				setTimeout(() => {
 					if (!this.#dialog.isTerminated()) {

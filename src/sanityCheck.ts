@@ -152,7 +152,7 @@ function rfc3261_8_2_2_2(
 	context: SanityCheckContext
 ): boolean {
 	const fromTag = message.from_tag;
-	const call_id = message.call_id;
+	const callId = message.call_id;
 	const cseq = message.cseq;
 
 	// Accept any in-dialog request.
@@ -176,7 +176,7 @@ function rfc3261_8_2_2_2(
 			for (const tr of context.transactions.ist.values()) {
 				if (
 					tr.request.from_tag === fromTag &&
-					tr.request.call_id === call_id &&
+					tr.request.call_id === callId &&
 					tr.request.cseq === cseq
 				) {
 					reply(message, transport, 482);
@@ -201,7 +201,7 @@ function rfc3261_8_2_2_2(
 		for (const tr of context.transactions.nist.values()) {
 			if (
 				tr.request.from_tag === fromTag &&
-				tr.request.call_id === call_id &&
+				tr.request.call_id === callId &&
 				tr.request.cseq === cseq
 			) {
 				reply(message, transport, 482);

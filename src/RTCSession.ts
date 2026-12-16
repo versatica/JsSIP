@@ -84,6 +84,12 @@ export type SessionDirection = Direction;
 const holdMediaTypes: string[] = ['audio', 'video'];
 
 /**
+ * A sequence of tones, the comma being a pause. The tones themselves are the
+ * ones {@link RTCSession_DTMF} takes.
+ */
+const TONES_REGEXP = /^[0-9A-DR#*,]+$/i;
+
+/**
  * A peer connection, plus the stream accessor some browsers still carry.
  */
 export interface RTCPeerConnectionDeprecated extends RTCPeerConnection {
@@ -1030,9 +1036,9 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		}
 
 		// Check target validity.
-		const target_uri = Utils.normalizeTarget(target, this.#ua.hostPortParams);
+		const targetUri = Utils.normalizeTarget(target, this.#ua.hostPortParams);
 
-		if (!target_uri) {
+		if (!targetUri) {
 			throw new TypeError(`Invalid target: ${originalTarget}`);
 		}
 
@@ -1104,7 +1110,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		}
 
 		this.#request = new InitialOutgoingInviteRequest(
-			target_uri,
+			targetUri,
 			this.#ua,
 			requestParams,
 			extraHeaders
@@ -1548,9 +1554,9 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		const extraHeaders = Utils.cloneArray(options.extraHeaders);
 		const body = options.body;
 
-		let cancel_reason;
-		let status_code = options.status_code;
-		let reason_phrase = options.reason_phrase;
+		let cancelReason;
+		let statusCode = options.status_code;
+		let reasonPhrase = options.reason_phrase;
 
 		switch (this.#status) {
 			// - UAC -
@@ -1559,12 +1565,12 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 			case Status.PROVISIONAL_RESPONSE_RECEIVED: {
 				logger.debug('canceling session');
 
-				if (status_code && (status_code < 200 || status_code >= 700)) {
-					throw new TypeError(`Invalid status_code: ${status_code}`);
-				} else if (status_code) {
-					reason_phrase =
-						reason_phrase || JsSIP_C.REASON_PHRASE[status_code] || '';
-					cancel_reason = `SIP ;cause=${status_code} ;text="${reason_phrase}"`;
+				if (statusCode && (statusCode < 200 || statusCode >= 700)) {
+					throw new TypeError(`Invalid status_code: ${statusCode}`);
+				} else if (statusCode) {
+					reasonPhrase =
+						reasonPhrase || JsSIP_C.REASON_PHRASE[statusCode] || '';
+					cancelReason = `SIP ;cause=${statusCode} ;text="${reasonPhrase}"`;
 				}
 
 				// Check Session Status.
@@ -1573,9 +1579,9 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 					this.#status === Status.INVITE_SENT
 				) {
 					this.#isCanceled = true;
-					this.#cancelReason = cancel_reason ?? '';
+					this.#cancelReason = cancelReason ?? '';
 				} else if (this.#status === Status.PROVISIONAL_RESPONSE_RECEIVED) {
-					this.#outgoing.cancel(cancel_reason);
+					this.#outgoing.cancel(cancelReason);
 				}
 
 				this.#status = Status.CANCELED;
@@ -1590,13 +1596,13 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 			case Status.ANSWERED: {
 				logger.debug('rejecting session');
 
-				status_code = status_code || 480;
+				statusCode = statusCode || 480;
 
-				if (status_code < 300 || status_code >= 700) {
-					throw new TypeError(`Invalid status_code: ${status_code}`);
+				if (statusCode < 300 || statusCode >= 700) {
+					throw new TypeError(`Invalid status_code: ${statusCode}`);
 				}
 
-				this.#incoming.reply(status_code, reason_phrase, extraHeaders, body);
+				this.#incoming.reply(statusCode, reasonPhrase, extraHeaders, body);
 				this.#failed('local', null, Cause.REJECTED);
 
 				break;
@@ -1606,14 +1612,14 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 			case Status.CONFIRMED: {
 				logger.debug('terminating session');
 
-				reason_phrase =
-					options.reason_phrase || JsSIP_C.REASON_PHRASE[status_code!] || '';
+				reasonPhrase =
+					options.reason_phrase || JsSIP_C.REASON_PHRASE[statusCode!] || '';
 
-				if (status_code && (status_code < 200 || status_code >= 700)) {
-					throw new TypeError(`Invalid status_code: ${status_code}`);
-				} else if (status_code) {
+				if (statusCode && (statusCode < 200 || statusCode >= 700)) {
+					throw new TypeError(`Invalid status_code: ${statusCode}`);
+				} else if (statusCode) {
 					extraHeaders.push(
-						`Reason: SIP ;cause=${status_code}; text="${reason_phrase}"`
+						`Reason: SIP ;cause=${statusCode}; text="${reasonPhrase}"`
 					);
 				}
 
@@ -1724,11 +1730,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		}
 
 		// Check tones.
-		if (
-			!tones ||
-			typeof tones !== 'string' ||
-			!tones.match(/^[0-9A-DR#*,]+$/i)
-		) {
+		if (typeof tones !== 'string' || !TONES_REGEXP.test(tones)) {
 			throw new TypeError(`Invalid tones: ${tones}`);
 		}
 
@@ -2214,9 +2216,9 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		}
 
 		// Check target validity.
-		const target_uri = Utils.normalizeTarget(target, this.#ua.hostPortParams);
+		const targetUri = Utils.normalizeTarget(target, this.#ua.hostPortParams);
 
-		if (!target_uri) {
+		if (!targetUri) {
 			throw new TypeError(`Invalid target: ${originalTarget}`);
 		}
 
@@ -2227,7 +2229,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 
 		this.#serveRequestSenders(referSubscriber);
 
-		referSubscriber.sendRefer(target_uri, options);
+		referSubscriber.sendRefer(targetUri, options);
 
 		// Store in the map.
 		let id = referSubscriber.id;
@@ -2924,14 +2926,14 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		type: DialogType,
 		early?: boolean
 	): boolean {
-		const local_tag = type === 'UAS' ? message.to_tag : message.from_tag;
-		const remote_tag = type === 'UAS' ? message.from_tag : message.to_tag;
+		const localTag = type === 'UAS' ? message.to_tag : message.from_tag;
+		const remoteTag = type === 'UAS' ? message.from_tag : message.to_tag;
 		// `String()` because the three come off a message and may be missing, in
 		// which case the key names no stored dialog, as it always has.
 		const id = new DialogId(
 			String(message.call_id),
-			String(local_tag),
-			String(remote_tag)
+			String(localTag),
+			String(remoteTag)
 		).toString();
 
 		let earlyDialog = this.#earlyDialogs[id];
@@ -3039,19 +3041,19 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		): false | void {
 			rejected = true;
 
-			const status_code = options.status_code || 403;
-			const reason_phrase = options.reason_phrase || '';
+			const statusCode = options.status_code || 403;
+			const reasonPhrase = options.reason_phrase || '';
 			const extraHeaders = Utils.cloneArray(options.extraHeaders);
 
 			if (this.#status !== Status.CONFIRMED) {
 				return false;
 			}
 
-			if (status_code < 300 || status_code >= 700) {
-				throw new TypeError(`Invalid status_code: ${status_code}`);
+			if (statusCode < 300 || statusCode >= 700) {
+				throw new TypeError(`Invalid status_code: ${statusCode}`);
 			}
 
-			request.reply(status_code, reason_phrase, extraHeaders);
+			request.reply(statusCode, reasonPhrase, extraHeaders);
 		}
 
 		// Emit 'reinvite'.
@@ -3149,19 +3151,19 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		): false | void {
 			rejected = true;
 
-			const status_code = options.status_code || 403;
-			const reason_phrase = options.reason_phrase || '';
+			const statusCode = options.status_code || 403;
+			const reasonPhrase = options.reason_phrase || '';
 			const extraHeaders = Utils.cloneArray(options.extraHeaders);
 
 			if (this.#status !== Status.CONFIRMED) {
 				return false;
 			}
 
-			if (status_code < 300 || status_code >= 700) {
-				throw new TypeError(`Invalid status_code: ${status_code}`);
+			if (statusCode < 300 || statusCode >= 700) {
+				throw new TypeError(`Invalid status_code: ${statusCode}`);
 			}
 
-			request.reply(status_code, reason_phrase, extraHeaders);
+			request.reply(statusCode, reasonPhrase, extraHeaders);
 		}
 
 		// Emit 'update'.
@@ -3413,10 +3415,10 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 				options.extraHeaders.push(`Replaces: ${replaces}`);
 			}
 
-			const target_uri = request.refer_to!.uri.clone();
+			const targetUri = request.refer_to!.uri.clone();
 
-			target_uri.clearHeaders();
-			session.connect(target_uri, options, initCallback);
+			targetUri.clearHeaders();
+			session.connect(targetUri, options, initCallback);
 		}
 
 		function reject(this: RTCSession): void {
@@ -4278,24 +4280,24 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 			return;
 		}
 
-		let session_expires_refresher;
+		let sessionExpiresRefresher;
 
 		if (
 			request.session_expires &&
 			request.session_expires >= JsSIP_C.MIN_SESSION_EXPIRES_SEC
 		) {
 			this.#sessionTimers.currentExpires = request.session_expires;
-			session_expires_refresher = request.session_expires_refresher || 'uas';
+			sessionExpiresRefresher = request.session_expires_refresher || 'uas';
 		} else {
 			this.#sessionTimers.currentExpires = this.#sessionTimers.defaultExpires;
-			session_expires_refresher = 'uas';
+			sessionExpiresRefresher = 'uas';
 		}
 
 		responseExtraHeaders.push(
-			`Session-Expires: ${this.#sessionTimers.currentExpires};refresher=${session_expires_refresher}`
+			`Session-Expires: ${this.#sessionTimers.currentExpires};refresher=${sessionExpiresRefresher}`
 		);
 
-		this.#sessionTimers.refresher = session_expires_refresher === 'uas';
+		this.#sessionTimers.refresher = sessionExpiresRefresher === 'uas';
 		this.#runSessionTimer();
 	}
 
@@ -4308,20 +4310,20 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 			return;
 		}
 
-		let session_expires_refresher;
+		let sessionExpiresRefresher;
 
 		if (
 			response.session_expires &&
 			response.session_expires >= JsSIP_C.MIN_SESSION_EXPIRES_SEC
 		) {
 			this.#sessionTimers.currentExpires = response.session_expires;
-			session_expires_refresher = response.session_expires_refresher || 'uac';
+			sessionExpiresRefresher = response.session_expires_refresher || 'uac';
 		} else {
 			this.#sessionTimers.currentExpires = this.#sessionTimers.defaultExpires;
-			session_expires_refresher = 'uac';
+			sessionExpiresRefresher = 'uac';
 		}
 
-		this.#sessionTimers.refresher = session_expires_refresher === 'uac';
+		this.#sessionTimers.refresher = sessionExpiresRefresher === 'uac';
 		this.#runSessionTimer();
 	}
 

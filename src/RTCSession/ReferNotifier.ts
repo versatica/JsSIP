@@ -6,11 +6,13 @@ import { Logger } from '../Logger';
 
 const logger = new Logger('RTCSession:ReferNotifier');
 
-const C = {
-	event_type: 'refer',
-	body_type: 'message/sipfrag;version=2.0',
-	expires: 300,
-};
+const EVENT_TYPE = 'refer';
+const BODY_TYPE = 'message/sipfrag;version=2.0';
+
+/**
+ * How long the subscription lasts when the REFER indicated no duration.
+ */
+const DEFAULT_EXPIRES_SEC = 300;
 
 /**
  * What a refer notifier asks of the session the transfer was asked on.
@@ -43,7 +45,7 @@ export class ReferNotifier extends EnhancedEventEmitter<ReferNotifierEvents> {
 		super();
 
 		this.#id = id;
-		this.#expires = expires || C.expires;
+		this.#expires = expires || DEFAULT_EXPIRES_SEC;
 	}
 
 	/**
@@ -76,9 +78,9 @@ export class ReferNotifier extends EnhancedEventEmitter<ReferNotifierEvents> {
 			Method.NOTIFY,
 			{
 				extraHeaders: [
-					`Event: ${C.event_type};id=${this.#id}`,
+					`Event: ${EVENT_TYPE};id=${this.#id}`,
 					`Subscription-State: ${state}`,
-					`Content-Type: ${C.body_type}`,
+					`Content-Type: ${BODY_TYPE}`,
 				],
 				body: `SIP/2.0 ${code} ${reason}`,
 			},
