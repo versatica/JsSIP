@@ -1,5 +1,4 @@
-import * as JsSIP_C from '../Constants';
-import { Method } from '../Constants';
+import { Method, REASON_PHRASE } from '../Constants';
 import type { GetRequestSender } from '../Dialog/RequestSender';
 import { EnhancedEventEmitter } from '../enhancedEvents';
 import { Logger } from '../Logger';
@@ -63,7 +62,7 @@ export class ReferNotifier extends EnhancedEventEmitter<ReferNotifierEvents> {
 			return;
 		}
 
-		reason = reason || JsSIP_C.REASON_PHRASE[code] || '';
+		reason = reason || REASON_PHRASE[code] || '';
 
 		let state;
 

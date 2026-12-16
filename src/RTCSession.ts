@@ -4,7 +4,7 @@
  * @module RTCSession
  */
 
-import * as sdp_transform from 'sdp-transform';
+import * as sdpTransform from 'sdp-transform';
 import * as JsSIP_C from './Constants';
 import { Cause, type Direction, Method, type Originator } from './Constants';
 import {
@@ -19,7 +19,7 @@ import type {
 	GetRequestSender,
 } from './Dialog/RequestSender';
 import { EnhancedEventEmitter } from './enhancedEvents';
-import * as Exceptions from './Exceptions';
+import { InvalidStateError, NotSupportedError } from './Exceptions';
 import { Logger } from './Logger';
 import { NameAddrHeader } from './NameAddrHeader';
 import { RequestSender } from './RequestSender';
@@ -46,7 +46,7 @@ import {
 	type OutgoingRequestParams,
 } from './SIPMessage';
 import * as Timers from './Timers';
-import * as Transactions from './Transactions';
+import { Status as TransactionStatus } from './Transactions';
 import type { CallOptions, RTCSessionEvent } from './UA';
 import type { UACore } from './UACore';
 import { URI } from './URI';
@@ -1009,7 +1009,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 
 		// Check Session Status.
 		if (this.#status !== Status.INIT) {
-			throw new Exceptions.InvalidStateError(this.#status);
+			throw new InvalidStateError(this.#status);
 		}
 
 		const originalTarget = target;
@@ -1032,7 +1032,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		// Check WebRTC support.
 
 		if (!window.RTCPeerConnection) {
-			throw new Exceptions.NotSupportedError('WebRTC not supported');
+			throw new NotSupportedError('WebRTC not supported');
 		}
 
 		// Check target validity.
@@ -1256,14 +1256,14 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 
 		// Check Session Direction and Status.
 		if (this.#direction !== 'incoming') {
-			throw new Exceptions.NotSupportedError(
+			throw new NotSupportedError(
 				'"answer" not supported for outgoing RTCSession'
 			);
 		}
 
 		// Check Session status.
 		if (this.#status !== Status.WAITING_FOR_ANSWER) {
-			throw new Exceptions.InvalidStateError(this.#status);
+			throw new InvalidStateError(this.#status);
 		}
 
 		const request = this.#incoming;
@@ -1547,7 +1547,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 
 		// Check Session Status.
 		if (this.#status === Status.TERMINATED) {
-			throw new Exceptions.InvalidStateError(this.#status);
+			throw new InvalidStateError(this.#status);
 		}
 
 		const cause = options.cause || Cause.BYE;
@@ -1632,7 +1632,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 					this.#status === Status.WAITING_FOR_ACK &&
 					this.#direction === 'incoming' &&
 					this.#incoming.server_transaction!.state !==
-						Transactions.Status.TERMINATED
+						TransactionStatus.TERMINATED
 				) {
 					// The teardown below leaves the dialog alive: the ACK comes in
 					// through it, and the BYE goes out within it.
@@ -1666,7 +1666,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 					this.#incoming.server_transaction!.on('@statechanged', () => {
 						if (
 							this.#incoming.server_transaction!.state ===
-							Transactions.Status.TERMINATED
+							TransactionStatus.TERMINATED
 						) {
 							sendBye();
 						}
@@ -1693,7 +1693,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 	 * @throws
 	 * - `TypeError` if a tone is not one of the accepted ones, or `duration`
 	 *   or `interToneGap` is not a number.
-	 * - {@link Exceptions.InvalidStateError} if the call is neither
+	 * - {@link InvalidStateError} if the call is neither
 	 *   established, waiting for the ACK, nor ringing.
 	 */
 	sendDTMF(tones: string | number, options: DTMFOptions = {}): void {
@@ -1713,7 +1713,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 			this.#status !== Status.WAITING_FOR_ACK &&
 			this.#status !== Status.PROVISIONAL_RESPONSE_RECEIVED
 		) {
-			throw new Exceptions.InvalidStateError(this.#status);
+			throw new InvalidStateError(this.#status);
 		}
 
 		// Check Transport type.
@@ -1846,7 +1846,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 	 * @param body - Body of the request.
 	 *
 	 * @throws
-	 * - {@link Exceptions.InvalidStateError} if the call is neither
+	 * - {@link InvalidStateError} if the call is neither
 	 *   established, waiting for the ACK, nor ringing.
 	 */
 	sendInfo(
@@ -1862,7 +1862,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 			this.#status !== Status.WAITING_FOR_ACK &&
 			this.#status !== Status.PROVISIONAL_RESPONSE_RECEIVED
 		) {
-			throw new Exceptions.InvalidStateError(this.#status);
+			throw new InvalidStateError(this.#status);
 		}
 
 		this.#createInfo().send(contentType, body, options);
@@ -4192,7 +4192,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 			return sdp;
 		}
 
-		const parsed = sdp_transform.parse(sdp);
+		const parsed = sdpTransform.parse(sdp);
 
 		// Local hold.
 		if (this.#localHold && !this.#remoteHold) {
@@ -4243,7 +4243,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 			}
 		}
 
-		return sdp_transform.write(parsed);
+		return sdpTransform.write(parsed);
 	}
 
 	#setLocalMediaStatus(): void {

@@ -1,5 +1,5 @@
 import { Grammar, NameAddrHeader, UA, URI, WebSocketInterface } from '../JsSIP';
-import * as Parser from '../Parser';
+import { parseMessage } from '../Parser';
 import type { IncomingRequest, IncomingResponse } from '../SIPMessage';
 import * as consts from './include/consts';
 import { expectDefined } from './include/expect';
@@ -31,7 +31,7 @@ function parse(data: string): IncomingRequest | IncomingResponse {
 		})
 	);
 
-	const message = Parser.parseMessage(data, ua);
+	const message = parseMessage(data, ua);
 
 	if (!message) {
 		throw new Error('parseMessage() did not return a message');
@@ -532,7 +532,7 @@ P-Preferred-Identity: "Cullen Jennings" <sip:fluffy@cisco.com>\r\n\r\n';
 			})
 		);
 
-		const message = Parser.parseMessage(data, ua);
+		const message = parseMessage(data, ua);
 
 		if (!message) {
 			throw new Error('parseMessage() did not return a message');

@@ -1,5 +1,4 @@
-import * as JsSIP_C from './Constants';
-import { Method } from './Constants';
+import { Method, REASON_PHRASE } from './Constants';
 import { Logger } from './Logger';
 import {
 	type IncomingMessage,
@@ -267,7 +266,7 @@ function reply(
 ): void {
 	const vias = message.getHeaders('via');
 
-	let response = `SIP/2.0 ${status_code} ${JsSIP_C.REASON_PHRASE[status_code]}\r\n`;
+	let response = `SIP/2.0 ${status_code} ${REASON_PHRASE[status_code]}\r\n`;
 
 	for (const via of vias) {
 		response += `Via: ${via}\r\n`;

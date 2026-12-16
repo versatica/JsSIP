@@ -3,7 +3,7 @@ import type { Dialog, DialogRequestOptions } from '../Dialog';
 import { EnhancedEventEmitter } from '../enhancedEvents';
 import { RequestSender } from '../RequestSender';
 import type { IncomingResponse, OutgoingRequest } from '../SIPMessage';
-import * as Transactions from '../Transactions';
+import { Status as TransactionStatus } from '../Transactions';
 import type { UACore } from '../UACore';
 
 /**
@@ -86,15 +86,15 @@ export class DialogRequestSender extends EnhancedEventEmitter<DialogRequestSende
 				(this.#request.method === Method.UPDATE && this.#request.body)) &&
 			clientTransaction &&
 			'state' in clientTransaction &&
-			clientTransaction.state !== Transactions.Status.TERMINATED
+			clientTransaction.state !== TransactionStatus.TERMINATED
 		) {
 			this.#dialog.uac_pending_reply = true;
 
 			const stateChanged = (): void => {
 				if (
-					clientTransaction.state === Transactions.Status.ACCEPTED ||
-					clientTransaction.state === Transactions.Status.COMPLETED ||
-					clientTransaction.state === Transactions.Status.TERMINATED
+					clientTransaction.state === TransactionStatus.ACCEPTED ||
+					clientTransaction.state === TransactionStatus.COMPLETED ||
+					clientTransaction.state === TransactionStatus.TERMINATED
 				) {
 					clientTransaction.removeListener('@statechanged', stateChanged);
 					this.#dialog.uac_pending_reply = false;

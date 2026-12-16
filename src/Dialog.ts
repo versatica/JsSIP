@@ -9,10 +9,10 @@ import {
 	IncomingResponse,
 	OutgoingRequest,
 } from './SIPMessage';
-import * as Transactions from './Transactions';
+import { Status as TransactionStatus } from './Transactions';
 import type { UACore } from './UACore';
 import { URI } from './URI';
-import * as Utils from './Utils';
+import { cloneArray } from './Utils';
 
 const logger = new Logger('Dialog');
 
@@ -291,7 +291,7 @@ export class Dialog extends EnhancedEventEmitter<DialogEvents> {
 		method: string,
 		options: DialogRequestOptions = {}
 	): DialogRequestSender {
-		const extraHeaders = Utils.cloneArray(options.extraHeaders);
+		const extraHeaders = cloneArray(options.extraHeaders);
 		const body = options.body || undefined;
 		const request = this.#createRequest(method, extraHeaders, body);
 		const requestSender = new DialogRequestSender(this, request);
@@ -372,7 +372,7 @@ export class Dialog extends EnhancedEventEmitter<DialogEvents> {
 		extraHeaders: string[],
 		body?: string
 	): OutgoingRequest {
-		extraHeaders = Utils.cloneArray(extraHeaders);
+		extraHeaders = cloneArray(extraHeaders);
 
 		if (!this.#localSeqnum) {
 			this.#localSeqnum = Math.floor(Math.random() * 10000);
@@ -458,9 +458,9 @@ export class Dialog extends EnhancedEventEmitter<DialogEvents> {
 
 				const stateChanged = (): void => {
 					if (
-						serverTransaction.state === Transactions.Status.ACCEPTED ||
-						serverTransaction.state === Transactions.Status.COMPLETED ||
-						serverTransaction.state === Transactions.Status.TERMINATED
+						serverTransaction.state === TransactionStatus.ACCEPTED ||
+						serverTransaction.state === TransactionStatus.COMPLETED ||
+						serverTransaction.state === TransactionStatus.TERMINATED
 					) {
 						serverTransaction.removeListener('@statechanged', stateChanged);
 						this.#uasPendingReply = false;
@@ -473,7 +473,7 @@ export class Dialog extends EnhancedEventEmitter<DialogEvents> {
 			// RFC3261 12.2.2 Replace the dialog`s remote target URI if the request is accepted.
 			if (request.hasHeader('contact')) {
 				serverTransaction.on('@statechanged', () => {
-					if (serverTransaction.state === Transactions.Status.ACCEPTED) {
+					if (serverTransaction.state === TransactionStatus.ACCEPTED) {
 						this.#remoteTarget =
 							request.parseHeader<NameAddrHeader>('contact')!.uri;
 					}
@@ -483,7 +483,7 @@ export class Dialog extends EnhancedEventEmitter<DialogEvents> {
 			// RFC6665 3.2 Replace the dialog`s remote target URI if the request is accepted.
 			if (request.hasHeader('contact')) {
 				serverTransaction.on('@statechanged', () => {
-					if (serverTransaction.state === Transactions.Status.COMPLETED) {
+					if (serverTransaction.state === TransactionStatus.COMPLETED) {
 						this.#remoteTarget =
 							request.parseHeader<NameAddrHeader>('contact')!.uri;
 					}

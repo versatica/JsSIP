@@ -1,7 +1,6 @@
 import type { Configuration } from './Configuration';
 import * as config from './Configuration';
-import * as JsSIP_C from './Constants';
-import { Method } from './Constants';
+import { Method, SIPS } from './Constants';
 import type { Credentials } from './Credentials';
 import {
 	Dialog,
@@ -15,7 +14,7 @@ import { Logger } from './Logger';
 import { Message, type SendMessageOptions } from './Message';
 import { Notifier, type NotifierOptions } from './Notifier';
 import { Options, type SendOptionsOptions } from './Options';
-import * as Parser from './Parser';
+import { parseMessage } from './Parser';
 import {
 	type RegisteredEvent,
 	Registrator,
@@ -47,7 +46,7 @@ import {
 } from './Transport';
 import type { UACore } from './UACore';
 import { URI } from './URI';
-import * as Utils from './Utils';
+import { createRandomToken } from './Utils';
 
 const logger = new Logger('UA');
 
@@ -631,7 +630,7 @@ export class UA extends EnhancedEventEmitter<UAEventMap> implements UACore {
 	#configuration: Configuration;
 	#credentials: Credentials;
 	// Values the UA derives from its configuration and keeps for itself.
-	#callIdPrefix = Utils.createRandomToken(5);
+	#callIdPrefix = createRandomToken(5);
 	#hostPortParams: string;
 	// Whether to register as soon as the transport is up, which starts as the
 	// configured `register` and is what `register()` and `unregister()`
@@ -1438,7 +1437,7 @@ export class UA extends EnhancedEventEmitter<UAEventMap> implements UACore {
 		}
 
 		// Check request URI scheme.
-		if (request.ruri.scheme === JsSIP_C.SIPS) {
+		if (request.ruri.scheme === SIPS) {
 			request.reply_sl(416);
 
 			return;
@@ -1909,7 +1908,7 @@ export class UA extends EnhancedEventEmitter<UAEventMap> implements UACore {
 	#receiveMessage(data: TransportDataEvent): void {
 		const transport = data.transport;
 
-		const message = Parser.parseMessage(data.message, this);
+		const message = parseMessage(data.message, this);
 
 		if (!message) {
 			return;

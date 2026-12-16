@@ -9,7 +9,7 @@ import type { GetRequestSender } from '../Dialog/RequestSender';
 import { EnhancedEventEmitter } from '../enhancedEvents';
 import { Logger } from '../Logger';
 import type { IncomingRequest, IncomingResponse } from '../SIPMessage';
-import * as Utils from '../Utils';
+import { cloneArray } from '../Utils';
 
 const logger = new Logger('RTCSession:DTMF');
 
@@ -173,7 +173,7 @@ export class DTMF extends EnhancedEventEmitter<DTMFEventMap> {
 
 		this.#direction = 'outgoing';
 
-		const extraHeaders = Utils.cloneArray(options.extraHeaders);
+		const extraHeaders = cloneArray(options.extraHeaders);
 
 		// Check tone type.
 		if (typeof tone === 'string') {

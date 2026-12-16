@@ -8,7 +8,7 @@
  * @module SIPMessage
  */
 
-import * as sdp_transform from 'sdp-transform';
+import * as sdpTransform from 'sdp-transform';
 import * as JsSIP_C from './Constants';
 import { Method } from './Constants';
 import type { EnhancedEventEmitter } from './enhancedEvents';
@@ -34,7 +34,7 @@ const logger = new Logger('SIPMessage');
  *
  * @internal
  */
-export type SDP = sdp_transform.SessionDescription;
+export type SDP = sdpTransform.SessionDescription;
 
 /**
  * A header value as stored by an `OutgoingRequest`.
@@ -434,7 +434,7 @@ export class OutgoingRequest {
 		if (!force && this.sdp) {
 			return this.sdp;
 		} else {
-			this.sdp = sdp_transform.parse(this.body || '');
+			this.sdp = sdpTransform.parse(this.body || '');
 
 			return this.sdp;
 		}
@@ -1059,7 +1059,7 @@ export class IncomingMessage {
 		if (!force && this.sdp) {
 			return this.sdp;
 		} else {
-			this.sdp = sdp_transform.parse(this.body || '');
+			this.sdp = sdpTransform.parse(this.body || '');
 
 			return this.sdp;
 		}
