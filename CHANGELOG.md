@@ -2,6 +2,8 @@
 
 ### NEXT
 
+### 3.15.1
+
 - UA: Fix, the `eventHandlers` type of `call()` ([PR #1015](https://github.com/versatica/JsSIP/issues/1015)). Thanks to @reiify for reporting.
 
 ### 3.15.0
