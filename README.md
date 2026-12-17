@@ -4,7 +4,11 @@
 [![][github-actions-shield-jssip]][github-actions-jssip]
 [![][github-actions-shield-docs]][github-actions-docs]
 
-[![][jssip-banner]][jssip-website]
+<p align="center">
+	<a href="https://jssip.net">
+		<img src="https://raw.githubusercontent.com/versatica/JsSIP/master/art/jssip-banner.png" />
+	</a>
+</p>
 
 ## Overview
 
@@ -120,7 +124,6 @@ JsSIP in its early days.
 
 [MIT](./LICENSE.md)
 
-[jssip-banner]: /art/jssip-banner.png
 [jssip-website]: https://jssip.net
 [npm-shield-jssip]: https://img.shields.io/npm/v/jssip.svg
 [npm-jssip]: https://npmjs.org/package/jssip
