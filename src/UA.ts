@@ -24,7 +24,7 @@ import {
 import {
 	type AnswerOptions,
 	RTCSession,
-	type RTCSessionEventMap,
+	type RTCSessionEventHandlers,
 	type TerminateOptions,
 } from './RTCSession';
 import { sanityCheck } from './sanityCheck';
@@ -344,7 +344,7 @@ export type CallOptions = AnswerOptions & {
 	 * Listeners registered before the INVITE is sent, so that no event is
 	 * missed.
 	 */
-	eventHandlers?: Partial<RTCSessionEventMap>;
+	eventHandlers?: Partial<RTCSessionEventHandlers>;
 	/**
 	 * Whether to hide the identity, which sends the call from
 	 * `sip:anonymous@anonymous.invalid` with a Privacy header field.

@@ -542,6 +542,43 @@ describe('RTCSession', () => {
 		expect(socket.requests('BYE')).toHaveLength(1);
 	});
 
+	// The `eventHandlers` option takes listeners, which is also what its type
+	// has to say: it was the map of argument tuples for a while, and nothing
+	// an application passed compiled.
+	test('the listeners given to call() are registered before it is sent', async () => {
+		const socket = new PeerSocket();
+		const ua = new UA({
+			sockets: socket,
+			uri: LOCAL_URI,
+			contact_uri: LOCAL_CONTACT,
+			register: false,
+		});
+
+		await startUA(ua);
+
+		const events: string[] = [];
+
+		const session = ua.call(PEER_URI, {
+			mediaConstraints: { audio: true, video: false },
+			eventHandlers: {
+				// The first one is emitted from within `call()`, so a listener
+				// registered on the session it returns would miss it.
+				connecting: () => events.push('connecting'),
+				confirmed: () => events.push('confirmed'),
+				ended: ({ cause }) => events.push(`ended ${cause}`),
+			},
+		});
+
+		await once(session, 'confirmed');
+		await hangUp(ua, session);
+
+		expect(events).toEqual([
+			'connecting',
+			'confirmed',
+			`ended ${C.causes.BYE}`,
+		]);
+	});
+
 	test('hold and unhold re-offer the call with the right direction', async () => {
 		const socket = new PeerSocket();
 		const ua = new UA({
