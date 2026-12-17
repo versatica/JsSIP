@@ -11,6 +11,15 @@
  * `TerminationCode`, `AcceptOptions` and `RejectOptions` ambiguous.
  * The name of the page comes from the `@module` tag at the top of the file.
  *
+ * NOTE: They are the modules the `exports` of `package.json` name, which is
+ * what an application can import. `lint()` in `npm-scripts.mjs` checks that
+ * the two lists say the same thing.
+ *
+ * NOTE: Typedoc can take them from a `typedoc` condition in those exports
+ * instead, which is how rtp.js has one list rather than two. It cannot here,
+ * since the deprecated `./lib/x` entries would bring every module they name
+ * into the documentation along with them.
+ *
  * NOTE: `validation.notDocumented` plus `treatWarningsAsErrors` make
  * `npm run docs:check` fail when anything an entry point exports is
  * undocumented. Modules are added to `entryPoints` as they are documented.
