@@ -4,13 +4,13 @@
 [![][github-actions-shield-jssip]][github-actions-jssip]
 [![][github-actions-shield-docs]][github-actions-docs]
 
-<p align="center"><a href="https://jssip.net"><img src="https://jssip.net/images/jssip-banner-new.png"/></a></p>
+[![][jssip-banner]][jssip-website]
 
 ## Overview
 
 - Runs in the browser and Node.js
 - [SIP over WebSocket][rfc7118] (use real SIP in your web apps)
-- Audio/video calls ([WebRTC](https://jssip.net/documentation/misc/webrtc)) and instant messaging
+- Audio/video calls ([WebRTC](https://webrtc.org)) and instant messaging
 - Lightweight!
 - Easy to use and powerful user API
 - Works with any SIP server supporting SIP over WebSockets.
@@ -18,7 +18,7 @@
 
 ## Website
 
-- [jssip.net](https://jssip.net/)
+- [jssip.net][jssip-website]
 
 ## Install
 
@@ -118,8 +118,10 @@ JsSIP in its early days.
 
 ## License
 
-JsSIP is released under the [MIT license](https://jssip.net/license).
+[MIT](./LICENSE.md)
 
+[jssip-banner]: /art/jssip-banner.png
+[jssip-website]: https://jssip.net
 [npm-shield-jssip]: https://img.shields.io/npm/v/jssip.svg
 [npm-jssip]: https://npmjs.org/package/jssip
 [github-actions-shield-jssip]: https://github.com/versatica/jssip/actions/workflows/jssip.yaml/badge.svg
