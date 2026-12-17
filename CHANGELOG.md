@@ -1,5 +1,9 @@
 # CHANGELOG
 
+### NEXT
+
+- UA: Fix, the `eventHandlers` type of `call()` ([PR #XXXX](https://github.com/versatica/JsSIP/issues/XXXX)). Thanks to @reiify for reporting.
+
 ### 3.15.0
 
 - Grammar: Fix authority ABNF rule.

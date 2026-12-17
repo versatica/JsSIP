@@ -1047,7 +1047,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		const emitter = this as unknown as EnhancedEventEmitter;
 
 		for (const [event, handler] of Object.entries(eventHandlers)) {
-			emitter.on(event, handler as unknown as (...args: unknown[]) => void);
+			emitter.on(event, handler);
 		}
 
 		// Session parameter initialization.
