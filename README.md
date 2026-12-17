@@ -16,10 +16,9 @@
 - Works with any SIP server supporting SIP over WebSockets.
 - Written by the authors of [RFC 7118 "The WebSocket Protocol as a Transport for SIP"][rfc7118] and [mediasoup](https://mediasoup.org)
 
-## Website and Documentation
+## Website
 
 - [jssip.net](https://jssip.net/)
-- [API documentation](https://versatica.github.io/JsSIP/)
 
 ## Install
 
@@ -27,45 +26,82 @@
 $ npm install jssip
 ```
 
-## Getting Started
+## Usage
 
-The following simple JavaScript code creates a JsSIP User Agent instance and makes a SIP call:
+- [API documentation](https://versatica.github.io/JsSIP/)
 
-```javascript
-var socket = new JsSIP.WebSocketInterface('wss://sip.myhost.com');
-var configuration = {
-  sockets: [socket],
-  uri: 'sip:alice@example.com',
-  password: 'superpassword',
-};
+- A user agent is where everything starts. It talks SIP over the sockets it
+  is given:
 
-var ua = new JsSIP.UA(configuration);
+  ```ts
+  import { UA, WebSocketInterface } from 'jssip';
 
-ua.start();
+  const ua = new UA({
+    sockets: [new WebSocketInterface('wss://sip.example.com')],
+    uri: 'sip:alice@example.com',
+    password: 'superpassword',
+  });
 
-// Register callbacks to desired call events
-var eventHandlers = {
-  progress: function (e) {
-    console.log('call is in progress');
-  },
-  failed: function (e) {
-    console.log('call failed with cause: ' + e.data.cause);
-  },
-  ended: function (e) {
-    console.log('call ended with cause: ' + e.data.cause);
-  },
-  confirmed: function (e) {
-    console.log('call confirmed');
-  },
-};
+  ua.start();
+  ```
 
-var options = {
-  eventHandlers,
-  mediaConstraints: { audio: true, video: true },
-};
+- A call is placed with `call()`, which returns the session it runs in.
 
-var session = ua.call('sip:bob@example.com', options);
+  ```ts
+  const session = ua.call('sip:bob@example.com', {
+    mediaConstraints: { audio: true, video: true },
+    eventHandlers: {
+      progress: () => console.log('ringing'),
+      confirmed: () => console.log('answered'),
+      ended: ({ cause }) => console.log('ended:', cause),
+      failed: ({ cause }) => console.log('failed:', cause),
+    },
+  });
+  ```
+
+- A call that comes in is reported by the UA, and answered on the session it
+  carries:
+
+  ```ts
+  ua.on('newRTCSession', ({ originator, session }) => {
+    if (originator === 'remote') {
+      session.answer({ mediaConstraints: { audio: true, video: true } });
+    }
+  });
+  ```
+
+- Instant messages are sent out of dialog, and reported the same way:
+
+  ```ts
+  ua.sendMessage('sip:bob@example.com', 'hello');
+
+  ua.on('newMessage', ({ originator, request }) => {
+    if (originator === 'remote') {
+      console.log('message:', request.body);
+    }
+  });
+  ```
+
+- [`examples/call`](https://github.com/versatica/JsSIP/tree/master/examples/call)
+  runs two user agents in one page, wired to each other with no server in
+  between.
+
+## Note about TypeScript
+
+Besides the main entry point, JsSIP exposes each of its public modules
+through the `exports` field of its `package.json`, so that the types they
+declare can be imported:
+
+```ts
+import { UA } from 'jssip';
+import type { EndEvent } from 'jssip/RTCSession';
 ```
+
+TypeScript projects importing them must have `moduleResolution` set to
+"node16", "nodenext" or "bundler". `import ... from 'jssip'` works whatever
+it is set to.
+
+The `jssip/lib/RTCSession` form still works and is deprecated.
 
 ## Support
 

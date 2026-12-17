@@ -70,13 +70,13 @@ async function run() {
 		}
 
 		case 'lint': {
-			lint();
+			await lint();
 
 			break;
 		}
 
 		case 'lint:fix': {
-			lint(true);
+			await lint(true);
 
 			break;
 		}
@@ -135,7 +135,7 @@ async function run() {
 		}
 
 		case 'release:check': {
-			checkRelease();
+			await checkRelease();
 
 			break;
 		}
@@ -147,7 +147,7 @@ async function run() {
 		}
 
 		case 'release': {
-			release(taskArgs.trim());
+			await release(taskArgs.trim());
 
 			break;
 		}
@@ -179,7 +179,7 @@ async function run() {
 	}
 }
 
-function lint(fix = false) {
+async function lint(fix = false) {
 	logInfo(`lint() [fix:${fix}]`);
 
 	// Ensure there are no rules that are unnecessary or conflict with Prettier
@@ -194,6 +194,41 @@ function lint(fix = false) {
 
 	// Report unused files, dependencies and exports.
 	executeCmd('knip --config knip.config.mjs --treat-config-hints-as-errors');
+
+	await checkPublicModules();
+}
+
+/**
+ * The public modules are named twice: by the `exports` of `package.json`,
+ * which is what an application imports, and by the entry points of
+ * `typedoc.config.mjs`, which is what gets documented. This is what keeps the
+ * two from drifting.
+ */
+async function checkPublicModules() {
+	logInfo('checkPublicModules()');
+
+	const { default: typedocConfig } = await import('./typedoc.config.mjs');
+
+	const documented = [...typedocConfig.entryPoints].sort();
+	const exported = Object.keys(pkg.exports)
+		// The entry point, the manifest, and the deprecated `./lib/x` form of
+		// the modules below, are not modules of their own.
+		.filter(
+			entry => /^\.\/(?!lib\/)./.test(entry) && entry !== './package.json'
+		)
+		.map(entry => `src/${entry.replace('./', '')}.ts`)
+		.sort();
+
+	if (JSON.stringify(documented) !== JSON.stringify(exported)) {
+		logError(
+			'checkPublicModules() | the entry points of typedoc.config.mjs and ' +
+				`the exports of package.json name different modules:\n` +
+				`  documented: ${documented.join(' ')}\n` +
+				`  exported:   ${exported.join(' ')}`
+		);
+
+		exitWithError();
+	}
 }
 
 function format() {
@@ -278,7 +313,7 @@ async function build(minify = true) {
  * `jssip-npm-publish` workflow, which creates the GitHub release and
  * publishes to NPM from GitHub Actions.
  */
-function release(version) {
+async function release(version) {
 	logInfo(`release() [version:${version}]`);
 
 	if (!/^\d+\.\d+\.\d+$/.test(version)) {
@@ -305,7 +340,7 @@ function release(version) {
 	// so it has to carry something before anything else runs.
 	const notes = releaseNotes('NEXT');
 
-	checkRelease();
+	await checkRelease();
 
 	// Name the entries after the version they go out in, and leave an empty
 	// `### NEXT` for whatever comes after it.
@@ -416,10 +451,10 @@ function checkGitClean() {
  * Everything `release` does before the first step that cannot be undone, so
  * that a release can be rehearsed.
  */
-function checkRelease() {
+async function checkRelease() {
 	logInfo('checkRelease()');
 
-	lint();
+	await lint();
 	test();
 	buildTypescript();
 	checkDocs();
