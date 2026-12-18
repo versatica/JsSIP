@@ -25,6 +25,7 @@ The media of a call is carried by a `MediaHandler` the application builds and gi
 - Constants: The `USER_DENIED_MEDIA_ACCESS` cause is removed.
 - The event map of each class is renamed from `<Thing>EventMap` to `<Thing>Events`, which is how mediasoup-client and rtp.js name theirs: `UAEvents`, `RTCSessionEvents`, `MessageEvents`, `OptionsEvents`, `SubscriberEvents`, `NotifierEvents`, `DTMFEvents`, `InfoEvents` and `ReferSubscriberEvents`.
 - Constants: The `causes` enum is renamed `Cause`. Use `JsSIP.C.Cause`.
+- RTCSession: The `DTMF_TRANSPORT` enum moves to `RTCSession`, next to the `transportType` option of `sendDTMF()` that takes it. It is no longer on `JsSIP.constants`.
 - The namespaces of the entry point are named in lowercase, the way mediasoup-client and rtp.js name theirs: `JsSIP.C` is `JsSIP.constants`, `JsSIP.Exceptions` is `JsSIP.exceptions`, `JsSIP.Grammar` is `JsSIP.grammar` and `JsSIP.Utils` is `JsSIP.utils`. The modules follow: `jssip/Constants` is `jssip/constants` and `jssip/Exceptions` is `jssip/exceptions`.
 - `JsSIP.constants` carries only `Cause` and `DTMF_TRANSPORT`. `JsSIP.C` used to be the whole `Constants` module, so names of our own like `MAX_FORWARDS` and `REASON_PHRASE` were reachable through it. Import `jssip/Constants` where one of those is really needed. The `Originator` and `Direction` types are named by `JsSIP` itself.
 - RTCSession: The `causes` getter is removed. Use `JsSIP.C.Cause`.

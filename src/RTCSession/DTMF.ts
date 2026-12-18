@@ -118,7 +118,7 @@ export type SendDTMFOptions = {
  * - Applications get one from the session's `newDTMF` event, and send one
  *   with `RTCSession.sendDTMF()`.
  * - This is the `INFO` transport of
- *   {@link Constants.DTMF_TRANSPORT}. The `RFC2833` one travels in the media
+ *   {@link RTCSession.DTMF_TRANSPORT}. The `RFC2833` one travels in the media
  *   stream instead and never reaches this class.
  *
  * @example

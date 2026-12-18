@@ -189,6 +189,26 @@ export type OnHoldResult = {
 };
 
 /**
+ * How DTMF tones are sent within a session.
+ *
+ * @example
+ * ```ts
+ * session.sendDTMF('1234', { transportType: DTMF_TRANSPORT.RFC2833 });
+ * ```
+ */
+export enum DTMF_TRANSPORT {
+	/**
+	 * In an INFO request carrying an `application/dtmf-relay` body.
+	 */
+	INFO = 'INFO',
+	/**
+	 * In the media stream, as the RTP payload defined by
+	 * [RFC 2833](https://datatracker.ietf.org/doc/html/rfc2833).
+	 */
+	RFC2833 = 'RFC2833',
+}
+
+/**
  * Options accepted by `sendDTMF()`.
  */
 export type DTMFOptions = ExtraHeaders & {
@@ -207,9 +227,9 @@ export type DTMFOptions = ExtraHeaders & {
 	/**
 	 * How the tones travel.
 	 *
-	 * @defaultValue {@link Constants.DTMF_TRANSPORT.INFO}
+	 * @defaultValue {@link DTMF_TRANSPORT.INFO}
 	 */
-	transportType?: JsSIP_C.DTMF_TRANSPORT;
+	transportType?: DTMF_TRANSPORT;
 };
 
 /**
@@ -1348,7 +1368,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 
 		let duration = options.duration || null;
 		let interToneGap = options.interToneGap || null;
-		const transportType = options.transportType || JsSIP_C.DTMF_TRANSPORT.INFO;
+		const transportType = options.transportType || DTMF_TRANSPORT.INFO;
 
 		if (tones === undefined) {
 			throw new TypeError('Not enough arguments');
@@ -1365,8 +1385,8 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 
 		// Check Transport type.
 		if (
-			transportType !== JsSIP_C.DTMF_TRANSPORT.INFO &&
-			transportType !== JsSIP_C.DTMF_TRANSPORT.RFC2833
+			transportType !== DTMF_TRANSPORT.INFO &&
+			transportType !== DTMF_TRANSPORT.RFC2833
 		) {
 			throw new TypeError(`invalid transportType: ${transportType}`);
 		}
@@ -1417,7 +1437,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 		}
 
 		// RFC2833. Let RTCDTMFSender enqueue the DTMFs.
-		if (transportType === JsSIP_C.DTMF_TRANSPORT.RFC2833) {
+		if (transportType === DTMF_TRANSPORT.RFC2833) {
 			this.#mediaHandler!.insertDTMF(tones, duration, interToneGap);
 
 			return;

@@ -206,26 +206,6 @@ export const Method = {
 export type Method = (typeof Method)[keyof typeof Method];
 
 /**
- * How DTMF tones are sent within a session.
- *
- * @example
- * ```ts
- * session.sendDTMF('1234', { transportType: JsSIP.constants.DTMF_TRANSPORT.RFC2833 });
- * ```
- */
-export enum DTMF_TRANSPORT {
-	/**
-	 * In an INFO request carrying an `application/dtmf-relay` body.
-	 */
-	INFO = 'INFO',
-	/**
-	 * In the media stream, as the RTP payload defined by
-	 * [RFC 2833](https://datatracker.ietf.org/doc/html/rfc2833).
-	 */
-	RFC2833 = 'RFC2833',
-}
-
-/**
  * The reason phrase we put in a response, indexed by status code.
  *
  * @remarks
