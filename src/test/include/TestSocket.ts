@@ -1,17 +1,17 @@
 // Base for the sockets that play the remote peer in tests.
 
-import type { Socket } from '../../Socket';
+import type { SocketHandler } from '../../SocketHandler';
 import { header, isRequest, method, status } from './sipMessage';
 
 /**
- * Implements the whole Socket interface, records every message the UA writes
+ * Implements the whole SocketHandler interface, records every message the UA writes
  * and feeds messages back into it, so that a suite only has to say what the
  * peer answers.
  *
  * Subclasses react to what the UA sends by overriding onRequest() and
  * onResponse(), and reply through receive().
  */
-export default abstract class TestSocket implements Socket {
+export default abstract class TestSocket implements SocketHandler {
 	url = 'ws://localhost:12345';
 	via_transport = 'WS';
 	sip_uri = 'sip:localhost:12345;transport=ws';

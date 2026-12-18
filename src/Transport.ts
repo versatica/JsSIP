@@ -4,7 +4,11 @@ import {
 } from './Constants';
 import { EnhancedEventEmitter } from './enhancedEvents';
 import { Logger } from './Logger';
-import { isSocket, type Socket, type WeightedSocket } from './Socket';
+import {
+	isSocketHandler,
+	type SocketHandler,
+	type WeightedSocket,
+} from './SocketHandler';
 import { noop } from './Utils';
 
 const logger = new Logger('Transport');
@@ -43,13 +47,13 @@ export type RecoveryOptions = {
  * A socket of the collection, along with its weight and current status.
  */
 export type TransportSocket = {
-	socket: Socket;
+	socket: SocketHandler;
 	weight: number;
 	status: SocketStatus;
 };
 
 export type TransportConnectingEvent = {
-	socket: Socket;
+	socket: SocketHandler;
 	attempts: number;
 };
 
@@ -61,7 +65,7 @@ export type TransportConnectedEvent = {
 };
 
 export type TransportDisconnectedEvent = {
-	socket: Socket;
+	socket: SocketHandler;
 	error: boolean;
 	code?: number;
 	reason?: string;
@@ -84,14 +88,14 @@ export type TransportEvents = {
 };
 
 /**
- * Manages the {@link Socket} instances the UA is configured with and recovers
+ * Manages the {@link SocketHandler} instances the UA is configured with and recovers
  * the transport when the one in use goes down, falling back to the others by
  * weight.
  */
 export class Transport extends EnhancedEventEmitter<TransportEvents> {
 	#status: Status;
 	// Current socket.
-	#socket: Socket;
+	#socket: SocketHandler;
 	// Socket collection.
 	#sockets: TransportSocket[] = [];
 	#recoveryOptions: RecoveryOptions;
@@ -128,9 +132,9 @@ export class Transport extends EnhancedEventEmitter<TransportEvents> {
 		}
 
 		sockets.forEach(socket => {
-			if (!isSocket(socket.socket)) {
+			if (!isSocketHandler(socket.socket)) {
 				throw new TypeError(
-					"Invalid argument. invalid 'JsSIP.Socket' instance"
+					"Invalid argument. invalid 'JsSIP.SocketHandler' instance"
 				);
 			}
 
@@ -292,7 +296,7 @@ export class Transport extends EnhancedEventEmitter<TransportEvents> {
 	/**
 	 * get the next available socket with higher weight
 	 */
-	#getSocket(): Socket {
+	#getSocket(): SocketHandler {
 		let candidates: TransportSocket[] = [];
 
 		this.#sockets.forEach(socket => {

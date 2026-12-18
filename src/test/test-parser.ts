@@ -1,4 +1,4 @@
-import { Grammar, NameAddrHeader, UA, URI, WebSocketInterface } from '../JsSIP';
+import { Grammar, NameAddrHeader, UA, URI, WebSocketHandler } from '../JsSIP';
 import { parseMessage } from '../Parser';
 import type { IncomingRequest, IncomingResponse } from '../SIPMessage';
 import * as consts from './include/consts';
@@ -27,7 +27,7 @@ function response(...headers: string[]): string {
 function parse(data: string): IncomingRequest | IncomingResponse {
 	const ua = new UA(
 		consts.uaConfiguration({
-			sockets: new WebSocketInterface(consts.SOCKET_DESCRIPTION.url),
+			sockets: new WebSocketHandler(consts.SOCKET_DESCRIPTION.url),
 		})
 	);
 
@@ -528,7 +528,7 @@ P-Preferred-Identity: "Cullen Jennings" <sip:fluffy@cisco.com>\r\n\r\n';
 
 		const ua = new UA(
 			consts.uaConfiguration({
-				sockets: new WebSocketInterface(consts.SOCKET_DESCRIPTION.url),
+				sockets: new WebSocketHandler(consts.SOCKET_DESCRIPTION.url),
 			})
 		);
 

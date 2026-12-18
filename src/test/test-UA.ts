@@ -1,5 +1,5 @@
 import { setTimeout as delay } from 'timers/promises';
-import { C, Exceptions, UA, WebSocketInterface } from '../JsSIP';
+import { C, Exceptions, UA, WebSocketHandler } from '../JsSIP';
 import type { UAContactOptions } from '../UA';
 import * as consts from './include/consts';
 import RegistrarSocket from './include/RegistrarSocket';
@@ -19,7 +19,7 @@ describe('UA', () => {
 	test('UA no WS connection', () => {
 		const ua = new UA(
 			consts.uaConfiguration({
-				sockets: new WebSocketInterface(consts.SOCKET_DESCRIPTION.url),
+				sockets: new WebSocketHandler(consts.SOCKET_DESCRIPTION.url),
 			})
 		);
 

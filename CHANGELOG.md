@@ -22,6 +22,8 @@ The media of a call is carried by a `MediaHandler` the application builds and gi
 - RTCSession: `connect()` no longer throws `NotSupportedError`. `WebRTCMediaHandler` throws it when it is built.
 - UA: A call is not rejected if `RTCPeerConnection` is missing, since we are agnostic to media now.
 - Constants: The `USER_DENIED_MEDIA_ACCESS` cause is removed.
+- The `Socket` interface is renamed `SocketHandler`, and `isSocket()` is renamed `isSocketHandler()`. The module is `jssip/SocketHandler`.
+- The `WebSocketInterface` class is renamed `WebSocketHandler`. The module is `jssip/WebSocketHandler`.
 - WebRTCMediaHandler: `close()` does not stop the tracks. They belong to the application.
 
 **Fixes**

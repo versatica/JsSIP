@@ -7,11 +7,11 @@ import { RTCSession } from './RTCSession';
 import { UA } from './UA';
 import { URI } from './URI';
 import * as Utils from './Utils';
-import { WebSocketInterface } from './WebSocketInterface';
+import { WebSocketHandler } from './WebSocketHandler';
 
 export { C, Exceptions, Grammar, Utils };
-export { NameAddrHeader, RTCSession, UA, URI, WebSocketInterface };
-export type { Socket, WeightedSocket } from './Socket';
+export { NameAddrHeader, RTCSession, UA, URI, WebSocketHandler };
+export type { SocketHandler, WeightedSocket } from './SocketHandler';
 
 /**
  * The `debug` module we log through, so that an application can turn the

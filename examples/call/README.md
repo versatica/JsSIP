@@ -1,7 +1,7 @@
 # Call example
 
 Two UAs, alice and bob, in the same page, wired to each other by a
-[`Socket`](../../src/Socket.ts) that hands every message straight to the other
+[`SocketHandler`](../../src/SocketHandler.ts) that hands every message straight to the other
 one, so there is no SIP server in between. Useful for trying out a call and
 what happens to its media on hold, unhold, mute and unmute.
 

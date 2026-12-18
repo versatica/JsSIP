@@ -13,7 +13,7 @@ import {
 import { Credentials } from './Credentials';
 import { ConfigurationError } from './Exceptions';
 import * as Grammar from './Grammar';
-import { isSocket, type WeightedSocket } from './Socket';
+import { isSocketHandler, type WeightedSocket } from './SocketHandler';
 import { URI } from './URI';
 import { createRandomToken, isDecimal, isEmpty, newUUID } from './Utils';
 
@@ -117,7 +117,7 @@ const toNonNegativeNumber: Parse<number> = value => {
  * weight. The three forms can be mixed.
  */
 const toWeightedSockets: Parse<WeightedSocket[]> = value => {
-	if (isSocket(value)) {
+	if (isSocketHandler(value)) {
 		return [{ socket: value }];
 	}
 
@@ -130,10 +130,10 @@ const toWeightedSockets: Parse<WeightedSocket[]> = value => {
 	for (const socket of value) {
 		if (
 			Object.prototype.hasOwnProperty.call(socket, 'socket') &&
-			isSocket(socket.socket)
+			isSocketHandler(socket.socket)
 		) {
 			sockets.push(socket);
-		} else if (isSocket(socket)) {
+		} else if (isSocketHandler(socket)) {
 			sockets.push({ socket });
 		}
 	}

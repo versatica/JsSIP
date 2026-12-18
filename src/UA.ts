@@ -34,7 +34,7 @@ import {
 	IncomingResponse,
 	type OutgoingRequest,
 } from './SIPMessage';
-import type { Socket, WeightedSocket } from './Socket';
+import type { SocketHandler, WeightedSocket } from './SocketHandler';
 import { Subscriber, type SubscriberOptions } from './Subscriber';
 import * as Transactions from './Transactions';
 import {
@@ -105,7 +105,7 @@ export enum ErrorCode {
  * ```ts
  * const ua = new JsSIP.UA({
  *   uri: 'sip:alice@example.com',
- *   sockets: new JsSIP.WebSocketInterface('wss://sip.example.com'),
+ *   sockets: new JsSIP.WebSocketHandler('wss://sip.example.com'),
  *   password: 'secret',
  * });
  * ```
@@ -117,10 +117,10 @@ export type UAConfiguration = {
 	 * together with {@link UAConfiguration.uri}.
 	 *
 	 * @remarks
-	 * - A single {@link Socket}, an array of them, or an array of
+	 * - A single {@link SocketHandler}, an array of them, or an array of
 	 *   {@link WeightedSocket} to give each one a preference.
 	 */
-	sockets: Socket | Socket[] | WeightedSocket[];
+	sockets: SocketHandler | SocketHandler[] | WeightedSocket[];
 	/**
 	 * Address of record of the UA, so its SIP address. The only mandatory
 	 * parameter together with {@link UAConfiguration.sockets}.
@@ -604,7 +604,7 @@ export type UAEventMap = {
  * ```ts
  * const ua = new JsSIP.UA({
  *   uri: 'sip:alice@example.com',
- *   sockets: new JsSIP.WebSocketInterface('wss://sip.example.com'),
+ *   sockets: new JsSIP.WebSocketHandler('wss://sip.example.com'),
  *   password: 'secret',
  * });
  *

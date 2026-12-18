@@ -1,6 +1,6 @@
 import { setTimeout as delay } from 'timers/promises';
 import { Dialog, DialogError, DialogErrorReason } from '../Dialog';
-import { UA, WebSocketInterface } from '../JsSIP';
+import { UA, WebSocketHandler } from '../JsSIP';
 import type { Notifier } from '../Notifier';
 import { parseMessage } from '../Parser';
 import type { RTCSession } from '../RTCSession';
@@ -28,7 +28,7 @@ describe('Dialog.Create()', () => {
 	beforeAll(() => {
 		ua = new UA(
 			consts.uaConfiguration({
-				sockets: new WebSocketInterface(consts.SOCKET_DESCRIPTION.url),
+				sockets: new WebSocketHandler(consts.SOCKET_DESCRIPTION.url),
 			})
 		);
 	});

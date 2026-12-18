@@ -1,18 +1,18 @@
 /**
- * The {@link Socket} implementation we ship with.
+ * The {@link SocketHandler} implementation we ship with.
  *
- * @module WebSocketInterface
+ * @module WebSocketHandler
  */
 
 import * as Grammar from './Grammar';
 import { Logger } from './Logger';
-import type { Socket } from './Socket';
+import type { SocketHandler } from './SocketHandler';
 import { noop } from './Utils';
 
-const logger = new Logger('WebSocketInterface');
+const logger = new Logger('WebSocketHandler');
 
 /**
- * Built-in {@link Socket} implementation for browser environments, as defined
+ * Built-in {@link SocketHandler} implementation for browser environments, as defined
  * by [RFC 7118](https://datatracker.ietf.org/doc/html/rfc7118).
  *
  * @remarks
@@ -21,13 +21,13 @@ const logger = new Logger('WebSocketInterface');
  *
  * @example
  * ```ts
- * const socket = new JsSIP.WebSocketInterface('wss://sip.example.com');
+ * const socket = new JsSIP.WebSocketHandler('wss://sip.example.com');
  * const ua = new JsSIP.UA({ sockets: socket, uri: 'sip:alice@example.com' });
  *
  * ua.start();
  * ```
  */
-export class WebSocketInterface implements Socket {
+export class WebSocketHandler implements SocketHandler {
 	#url: string;
 	#sipUri: string;
 	#viaTransport: string;
@@ -68,7 +68,7 @@ export class WebSocketInterface implements Socket {
 	 *
 	 * @example
 	 * ```ts
-	 * const socket = new JsSIP.WebSocketInterface('wss://sip.example.com:8443/ws');
+	 * const socket = new JsSIP.WebSocketHandler('wss://sip.example.com:8443/ws');
 	 * ```
 	 */
 	constructor(url: string) {
