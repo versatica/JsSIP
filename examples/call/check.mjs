@@ -1,0 +1,869 @@
+// Drives the call example through the hold, mute and renegotiation paths in a
+// real browser, and checks what each side ends up doing.
+//
+// Run it with `npm run call:check` from examples/. To keep the browser on
+// screen instead of running it headless:
+//
+//   npm run call:check -- --watch
+//
+// The `--` is needed. Without it npm reads the flag itself.
+//
+// This is a developer tool, not a test. It needs Chrome on the machine and
+// it starts the example server, so it is not part of `npm test`. It covers
+// what the unit tests cannot: a mock peer connection cannot tell us whether
+// the media really stops.
+
+import { spawn } from 'node:child_process';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { open } from './cdp.mjs';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+
+function log(...parts) {
+	// eslint-disable-next-line no-console
+	console.log(...parts);
+}
+
+// Colour only on a terminal, and never when NO_COLOR is set.
+const coloured = Boolean(process.stdout.isTTY) && !process.env['NO_COLOR'];
+
+const paint = (code, text) =>
+	coloured ? `\u001b[${code}m${text}\u001b[0m` : text;
+
+const PASS = '\u2713';
+const FAIL = '\u2717';
+
+/** Log lines we check: the SIP events and the SDP directions. */
+const REPORTED =
+	/^(hold|unhold|muted|unmuted) |^(local|remote) (offer|answer) /;
+
+// The page samples the rates every second and shows the difference.
+const SETTLE = 2600;
+
+const SIDES = ['alice', 'bob'];
+
+/**
+ * Start the example server and read the address it serves on.
+ */
+async function serve() {
+	const server = spawn(process.execPath, [path.join(here, 'serve.mjs')], {
+		stdio: ['ignore', 'pipe', 'inherit'],
+	});
+
+	const url = await new Promise((resolve, reject) => {
+		let output = '';
+
+		server.stdout.on('data', chunk => {
+			output += chunk;
+
+			const match = /http:\/\/127\.0\.0\.1:\d+/.exec(output);
+
+			if (match) {
+				resolve(`${match[0]}/`);
+			}
+		});
+
+		server.once('exit', code =>
+			reject(new Error(`the server exited with ${code}`))
+		);
+	});
+
+	return { url, stop: () => server.kill() };
+}
+
+const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+/**
+ * The scenarios: the buttons to click and the expected result of each click.
+ *
+ * `directions` is the readout of the side, one entry per transceiver, as
+ * `kind direction/currentDirection`. `sending` and `receiving` are `idle`
+ * for no media or `flowing` for some. `log` is what the side added to its
+ * box, only the lines matched by REPORTED.
+ */
+const SCENARIOS = [
+	{
+		title: 'hold and resume',
+		established: {
+			alice: {
+				directions: 'audio sendrecv/sendrecv video sendrecv/sendrecv',
+				sending: 'flowing',
+				receiving: 'flowing',
+				log: [
+					'local offer sendrecv sendrecv',
+					'remote answer sendrecv sendrecv',
+				],
+			},
+			bob: {
+				directions: 'audio sendrecv/sendrecv video sendrecv/sendrecv',
+				sending: 'flowing',
+				receiving: 'flowing',
+				log: [
+					'remote offer sendrecv sendrecv',
+					'local answer sendrecv sendrecv',
+				],
+			},
+		},
+		steps: [
+			{
+				click: 'aliceHold',
+				alice: {
+					directions: 'audio sendonly/sendonly video sendonly/sendonly',
+					sending: 'idle',
+					receiving: 'idle',
+					log: [
+						'hold (local)',
+						'local offer sendonly sendonly',
+						'remote answer recvonly recvonly',
+					],
+				},
+				// Bob still asks for `sendrecv` and still has its tracks, but it
+				// sends nothing. The negotiated direction stops the media.
+				bob: {
+					directions: 'audio sendrecv/recvonly video sendrecv/recvonly',
+					sending: 'idle',
+					receiving: 'idle',
+					log: [
+						'remote offer sendonly sendonly',
+						'hold (remote)',
+						'local answer recvonly recvonly',
+					],
+				},
+			},
+			{
+				click: 'aliceUnhold',
+				alice: {
+					directions: 'audio sendrecv/sendrecv video sendrecv/sendrecv',
+					sending: 'flowing',
+					receiving: 'flowing',
+					log: [
+						'unhold (local)',
+						'local offer sendrecv sendrecv',
+						'remote answer sendrecv sendrecv',
+					],
+				},
+				bob: {
+					directions: 'audio sendrecv/sendrecv video sendrecv/sendrecv',
+					sending: 'flowing',
+					receiving: 'flowing',
+					log: [
+						'remote offer sendrecv sendrecv',
+						'unhold (remote)',
+						'local answer sendrecv sendrecv',
+					],
+				},
+			},
+		],
+	},
+
+	{
+		title: 're-offering while the peer holds us',
+		steps: [
+			{
+				click: 'bobHold',
+				alice: {
+					directions: 'audio sendrecv/recvonly video sendrecv/recvonly',
+					sending: 'idle',
+					receiving: 'idle',
+					log: [
+						'remote offer sendonly sendonly',
+						'hold (remote)',
+						'local answer recvonly recvonly',
+					],
+				},
+				bob: {
+					directions: 'audio sendonly/sendonly video sendonly/sendonly',
+					sending: 'idle',
+					receiving: 'idle',
+					log: [
+						'hold (local)',
+						'local offer sendonly sendonly',
+						'remote answer recvonly recvonly',
+					],
+				},
+			},
+			{
+				// A hold of the peer must not change what we offer. A smaller
+				// offer would say that we stopped sending, and the call would
+				// stay like that. The smaller answer is not a hold.
+				click: 'aliceRenegotiate',
+				alice: {
+					directions: 'audio sendrecv/recvonly video sendrecv/recvonly',
+					sending: 'idle',
+					receiving: 'idle',
+					log: [
+						'local offer sendrecv sendrecv',
+						'remote answer sendonly sendonly',
+					],
+				},
+				bob: {
+					directions: 'audio sendonly/sendonly video sendonly/sendonly',
+					sending: 'idle',
+					receiving: 'idle',
+					log: [
+						'remote offer sendrecv sendrecv',
+						'local answer sendonly sendonly',
+					],
+				},
+			},
+			{
+				click: 'bobUnhold',
+				alice: {
+					directions: 'audio sendrecv/sendrecv video sendrecv/sendrecv',
+					sending: 'flowing',
+					receiving: 'flowing',
+					log: [
+						'remote offer sendrecv sendrecv',
+						'unhold (remote)',
+						'local answer sendrecv sendrecv',
+					],
+				},
+				bob: {
+					directions: 'audio sendrecv/sendrecv video sendrecv/sendrecv',
+					sending: 'flowing',
+					receiving: 'flowing',
+					log: [
+						'unhold (local)',
+						'local offer sendrecv sendrecv',
+						'remote answer sendrecv sendrecv',
+					],
+				},
+			},
+		],
+	},
+
+	{
+		title: 'both sides hold',
+		steps: [
+			{
+				click: 'aliceHold',
+				alice: {
+					directions: 'audio sendonly/sendonly video sendonly/sendonly',
+					sending: 'idle',
+					receiving: 'idle',
+					log: [
+						'hold (local)',
+						'local offer sendonly sendonly',
+						'remote answer recvonly recvonly',
+					],
+				},
+				bob: {
+					directions: 'audio sendrecv/recvonly video sendrecv/recvonly',
+					sending: 'idle',
+					receiving: 'idle',
+					log: [
+						'remote offer sendonly sendonly',
+						'hold (remote)',
+						'local answer recvonly recvonly',
+					],
+				},
+			},
+			{
+				// No side offers `inactive`. Two `sendonly` offers give it.
+				click: 'bobHold',
+				alice: {
+					directions: 'audio sendonly/inactive video sendonly/inactive',
+					sending: 'idle',
+					receiving: 'idle',
+					log: [
+						'remote offer sendonly sendonly',
+						'hold (remote)',
+						'local answer inactive inactive',
+					],
+				},
+				bob: {
+					directions: 'audio sendonly/inactive video sendonly/inactive',
+					sending: 'idle',
+					receiving: 'idle',
+					log: [
+						'hold (local)',
+						'local offer sendonly sendonly',
+						'remote answer inactive inactive',
+					],
+				},
+			},
+			{
+				click: 'aliceUnhold',
+				alice: {
+					directions: 'audio sendrecv/recvonly video sendrecv/recvonly',
+					sending: 'idle',
+					receiving: 'idle',
+					log: [
+						'unhold (local)',
+						'local offer sendrecv sendrecv',
+						'remote answer sendonly sendonly',
+					],
+				},
+				bob: {
+					directions: 'audio sendonly/sendonly video sendonly/sendonly',
+					sending: 'idle',
+					receiving: 'idle',
+					log: [
+						'remote offer sendrecv sendrecv',
+						'unhold (remote)',
+						'local answer sendonly sendonly',
+					],
+				},
+			},
+			{
+				click: 'bobUnhold',
+				alice: {
+					directions: 'audio sendrecv/sendrecv video sendrecv/sendrecv',
+					sending: 'flowing',
+					receiving: 'flowing',
+					log: [
+						'remote offer sendrecv sendrecv',
+						'unhold (remote)',
+						'local answer sendrecv sendrecv',
+					],
+				},
+				bob: {
+					directions: 'audio sendrecv/sendrecv video sendrecv/sendrecv',
+					sending: 'flowing',
+					receiving: 'flowing',
+					log: [
+						'unhold (local)',
+						'local offer sendrecv sendrecv',
+						'remote answer sendrecv sendrecv',
+					],
+				},
+			},
+		],
+	},
+
+	{
+		title: 'muting while held',
+		steps: [
+			{
+				click: 'aliceHold',
+				alice: {
+					directions: 'audio sendonly/sendonly video sendonly/sendonly',
+					sending: 'idle',
+					receiving: 'idle',
+					log: [
+						'hold (local)',
+						'local offer sendonly sendonly',
+						'remote answer recvonly recvonly',
+					],
+				},
+				bob: {
+					directions: 'audio sendrecv/recvonly video sendrecv/recvonly',
+					sending: 'idle',
+					receiving: 'idle',
+					log: [
+						'remote offer sendonly sendonly',
+						'hold (remote)',
+						'local answer recvonly recvonly',
+					],
+				},
+			},
+			{
+				// The senders have no track now, so the mute is only remembered.
+				click: 'aliceMute',
+				alice: {
+					directions: 'audio sendonly/sendonly video sendonly/sendonly',
+					sending: 'idle',
+					receiving: 'idle',
+					log: ['muted (audio)'],
+				},
+				bob: {
+					directions: 'audio sendrecv/recvonly video sendrecv/recvonly',
+					sending: 'idle',
+					receiving: 'idle',
+					log: [],
+				},
+			},
+			{
+				// Resume puts the tracks back as they were. The mute stays.
+				click: 'aliceUnhold',
+				alice: {
+					directions: 'audio sendrecv/sendrecv video sendrecv/sendrecv',
+					sending: 'flowing',
+					receiving: 'flowing',
+					log: [
+						'unhold (local)',
+						'local offer sendrecv sendrecv',
+						'remote answer sendrecv sendrecv',
+					],
+				},
+				bob: {
+					directions: 'audio sendrecv/sendrecv video sendrecv/sendrecv',
+					sending: 'flowing',
+					receiving: 'flowing',
+					log: [
+						'remote offer sendrecv sendrecv',
+						'unhold (remote)',
+						'local answer sendrecv sendrecv',
+					],
+				},
+				inspect: {
+					what: 'the audio alice muted while held is still muted',
+					expression: `
+						const audio = window.handlers.alice.connection
+							.getSenders()
+							.find(sender => sender.track && sender.track.kind === 'audio');
+
+						return JSON.stringify({
+							muted: window.sessions.alice.isMuted().audio,
+							enabled: audio ? audio.track.enabled : 'no audio sender',
+						});
+					`,
+					expected: '{"muted":true,"enabled":false}',
+				},
+			},
+		],
+	},
+
+	{
+		title: 'hold and resume over UPDATE',
+		useUpdate: true,
+		steps: [
+			{
+				click: 'aliceHold',
+				alice: {
+					directions: 'audio sendonly/sendonly video sendonly/sendonly',
+					sending: 'idle',
+					receiving: 'idle',
+					log: [
+						'hold (local)',
+						'local offer sendonly sendonly',
+						'remote answer recvonly recvonly',
+					],
+				},
+				bob: {
+					directions: 'audio sendrecv/recvonly video sendrecv/recvonly',
+					sending: 'idle',
+					receiving: 'idle',
+					log: [
+						'remote offer sendonly sendonly',
+						'hold (remote)',
+						'local answer recvonly recvonly',
+					],
+				},
+			},
+			{
+				click: 'aliceUnhold',
+				alice: {
+					directions: 'audio sendrecv/sendrecv video sendrecv/sendrecv',
+					sending: 'flowing',
+					receiving: 'flowing',
+					log: [
+						'unhold (local)',
+						'local offer sendrecv sendrecv',
+						'remote answer sendrecv sendrecv',
+					],
+				},
+				bob: {
+					directions: 'audio sendrecv/sendrecv video sendrecv/sendrecv',
+					sending: 'flowing',
+					receiving: 'flowing',
+					log: [
+						'remote offer sendrecv sendrecv',
+						'unhold (remote)',
+						'local answer sendrecv sendrecv',
+					],
+				},
+			},
+		],
+	},
+
+	{
+		title: 'hold and resume on an audio call',
+		video: false,
+		established: {
+			alice: {
+				directions: 'audio sendrecv/sendrecv',
+				sending: 'flowing',
+				receiving: 'flowing',
+				log: ['local offer sendrecv', 'remote answer sendrecv'],
+			},
+			bob: {
+				directions: 'audio sendrecv/sendrecv',
+				sending: 'flowing',
+				receiving: 'flowing',
+				log: ['remote offer sendrecv', 'local answer sendrecv'],
+			},
+		},
+		steps: [
+			{
+				click: 'aliceHold',
+				alice: {
+					directions: 'audio sendonly/sendonly',
+					sending: 'idle',
+					receiving: 'idle',
+					log: [
+						'hold (local)',
+						'local offer sendonly',
+						'remote answer recvonly',
+					],
+				},
+				bob: {
+					directions: 'audio sendrecv/recvonly',
+					sending: 'idle',
+					receiving: 'idle',
+					log: [
+						'remote offer sendonly',
+						'hold (remote)',
+						'local answer recvonly',
+					],
+				},
+			},
+			{
+				click: 'aliceUnhold',
+				alice: {
+					directions: 'audio sendrecv/sendrecv',
+					sending: 'flowing',
+					receiving: 'flowing',
+					log: [
+						'unhold (local)',
+						'local offer sendrecv',
+						'remote answer sendrecv',
+					],
+				},
+				bob: {
+					directions: 'audio sendrecv/sendrecv',
+					sending: 'flowing',
+					receiving: 'flowing',
+					log: [
+						'remote offer sendrecv',
+						'unhold (remote)',
+						'local answer sendrecv',
+					],
+				},
+			},
+		],
+	},
+];
+
+const server = await serve();
+
+const page = await open(server.url, {
+	headless: !process.argv.includes('--watch'),
+}).catch(error => {
+	server.stop();
+
+	throw error;
+});
+
+// The server and the browser are child processes. An abort must stop them.
+// `process.exit()` runs the handler below, so the signals call it.
+process.on('exit', () => {
+	page.kill();
+	server.stop();
+});
+
+for (const signal of ['SIGINT', 'SIGTERM']) {
+	process.on(signal, () => process.exit(130));
+}
+
+const failures = [];
+
+/** Same value with sorted keys, so that two can be compared. */
+function stable(value) {
+	if (Array.isArray(value)) {
+		return value.map(stable);
+	}
+
+	if (value && typeof value === 'object') {
+		return Object.fromEntries(
+			Object.keys(value)
+				.sort()
+				.map(key => [key, stable(value[key])])
+		);
+	}
+
+	return value;
+}
+
+const alike = (one, other) =>
+	JSON.stringify(stable(one)) === JSON.stringify(stable(other));
+
+/**
+ * One transceiver. When the negotiated direction is the same as the one we
+ * asked for, print it once. The two are only printed together when they
+ * differ. That is what hold does.
+ */
+function transceiver({ asked, settled }) {
+	if (asked === settled) {
+		return asked;
+	}
+
+	// The page writes this when there is no `currentDirection` yet.
+	return settled === '-'
+		? `${asked} (not negotiated yet)`
+		: `${asked} (settled ${settled})`;
+}
+
+/**
+ * The media of a side. The kinds are joined while they agree, which is
+ * almost always, to say it only once.
+ */
+function media(directions) {
+	const transceivers = [...directions.matchAll(/(\w+) (\S+)\/(\S+)/g)].map(
+		([, kind, asked, settled]) => ({ kind, asked, settled })
+	);
+
+	const [first] = transceivers;
+
+	if (!first) {
+		return '(no media)';
+	}
+
+	const agree = transceivers.every(
+		one => one.asked === first.asked && one.settled === first.settled
+	);
+
+	return agree
+		? `${transceivers.map(one => one.kind).join('+')} ${transceiver(first)}`
+		: transceivers.map(one => `${one.kind} ${transceiver(one)}`).join(', ');
+}
+
+/**
+ * One log line, shortened. Say who sent it, and say the direction once
+ * instead of once per media line.
+ */
+function reported(line) {
+	const match = /^(local|remote) (offer|answer) (.+)$/.exec(line);
+
+	if (!match) {
+		return line;
+	}
+
+	const [, originator, type, directions] = match;
+	const each = directions.split(' ');
+	const same = each.every(one => one === each[0]);
+
+	return `${originator === 'local' ? 'sent' : 'got'} ${type} ${
+		same ? each[0] : directions
+	}`;
+}
+
+/** The state of a side, in two lines for a human. */
+function describe(state) {
+	if (typeof state !== 'object' || state === null) {
+		return [String(state)];
+	}
+
+	const flow =
+		state.sending === state.receiving
+			? `${state.sending} both ways`
+			: `sending ${state.sending}, receiving ${state.receiving}`;
+
+	return [
+		`${media(state.directions)}   ${flow}`,
+		state.log.length > 0
+			? state.log.map(reported).join(' · ')
+			: '(reported nothing)',
+	];
+}
+
+/**
+ * Compare two values. A check that passes prints what it saw, so a green run
+ * can be read. A check that fails prints only the fields that differ.
+ */
+function compare(what, got, expected) {
+	const parts =
+		got && expected && typeof got === 'object' && typeof expected === 'object'
+			? [...new Set([...Object.keys(expected), ...Object.keys(got)])].filter(
+					key => !alike(got[key], expected[key])
+				)
+			: [];
+
+	const same = parts.length === 0 && alike(got, expected);
+	// Measured without the colour codes. They take no space on screen.
+	const width = `    ${PASS} ${what.padEnd(5)}`.length;
+	const label = `    ${
+		same ? paint(32, PASS) : paint(31, FAIL)
+	} ${what.padEnd(5)}`;
+
+	if (same) {
+		const [first, ...rest] = describe(got);
+
+		log(`${label}  ${first}`);
+
+		for (const line of rest) {
+			log(`${' '.repeat(width)}  ${line}`);
+		}
+
+		return;
+	}
+
+	log(label);
+	failures.push({ what, got, expected });
+
+	if (parts.length === 0) {
+		log(`         expected ${JSON.stringify(expected)}`);
+		log(`         got      ${JSON.stringify(got)}`);
+
+		return;
+	}
+
+	for (const key of parts) {
+		log(`         ${key}: expected ${JSON.stringify(expected[key])}`);
+		log(
+			`         ${' '.repeat(key.length)}  got      ${JSON.stringify(got[key])}`
+		);
+	}
+}
+
+const click = id =>
+	page.evaluate(`document.getElementById(${JSON.stringify(id)}).click();`);
+
+const value = id =>
+	page.evaluate(`return document.getElementById(${JSON.stringify(id)}).value;`);
+
+async function tick(id, on) {
+	await page.evaluate(`
+		const box = document.getElementById(${JSON.stringify(id)});
+
+		if (box.checked !== ${on}) {
+			box.click();
+		}
+	`);
+}
+
+/** The state of a side, as the page shows it. */
+async function readouts(name) {
+	const [directions, receiving, sending] = await Promise.all([
+		value(`${name}Directions`),
+		value(`${name}Receiving`),
+		value(`${name}Sending`),
+	]);
+
+	const rate = text => {
+		const match = /(-?\d+) kB\/s/.exec(text);
+
+		return match && Number(match[1]) > 0 ? 'flowing' : 'idle';
+	};
+
+	return {
+		directions: directions.replace(/\s+/g, ' ').trim(),
+		receiving: rate(receiving),
+		sending: rate(sending),
+	};
+}
+
+async function logLines(name) {
+	const box = await value(`${name}Log`);
+
+	return box.split('\n').filter(line => REPORTED.test(line));
+}
+
+async function snapshot(seen) {
+	const state = {};
+
+	for (const name of SIDES) {
+		const lines = await logLines(name);
+
+		state[name] = {
+			...(await readouts(name)),
+			log: lines.slice(seen[name]),
+		};
+		seen[name] = lines.length;
+	}
+
+	return state;
+}
+
+/** Reload the page and set up a call between the two sides. */
+async function establish({ video = true, useUpdate = false }) {
+	await page.reload();
+
+	// They are read when the media is captured and when a re-offer is sent,
+	// so set them first.
+	await tick('video', video);
+	await tick('useUpdate', useUpdate);
+
+	await click('start');
+	await page.waitFor('the media', 'window.mediaStream');
+
+	await click('aliceCall');
+	await page.waitFor('the call to arrive', 'window.sessions.bob');
+
+	await click('bobAnswer');
+	await page.waitFor(
+		'the call to be up',
+		`window.sessions.alice.isEstablished() &&
+			window.sessions.bob.isEstablished()`
+	);
+
+	await delay(SETTLE);
+}
+
+log(`
+ Each scenario puts a fresh call up, clicks through it, and checks what both
+ sides are left doing. Every step reads like this:
+
+   aliceHold
+     ok   bob   audio+video sendrecv (settled recvonly)   idle both ways
+                got offer sendonly · hold (remote) · sent answer recvonly
+
+ First comes the button that was clicked, then a line per side.
+
+ The first line of a side is its media. Here bob asked both of its
+ transceivers for sendrecv and the two sides settled on recvonly, which is
+ what the bracket says. A direction is named once where the two agree, so a
+ bracket is always the interesting part. The rates behind "idle" and
+ "flowing" are counted from the bytes on the wire, so idle means the media
+ really stopped rather than that it was asked to.
+
+ The second line is what the side reported, in the order it happened: its
+ events, and each SDP with the direction it carried. "sent" is one we
+ offered or answered with, "got" is one that arrived.
+`);
+
+try {
+	for (const scenario of SCENARIOS) {
+		log(`\n${scenario.title}`);
+
+		await establish(scenario);
+
+		const seen = { alice: 0, bob: 0 };
+		const started = await snapshot(seen);
+
+		if (scenario.established) {
+			log('  the call is up');
+
+			for (const name of SIDES) {
+				compare(name, started[name], scenario.established[name]);
+			}
+		}
+
+		for (const step of scenario.steps) {
+			log(`  ${step.click}`);
+
+			await click(step.click);
+			await delay(SETTLE);
+
+			const state = await snapshot(seen);
+
+			for (const name of SIDES) {
+				compare(name, state[name], step[name]);
+			}
+
+			if (step.inspect) {
+				compare(
+					step.inspect.what,
+					await page.evaluate(step.inspect.expression),
+					step.inspect.expected
+				);
+			}
+		}
+	}
+} finally {
+	// The result of the run matters more than a clean exit.
+	await page
+		.close()
+		.catch(error => log(`\ncould not close the browser: ${error}`));
+	server.stop();
+}
+
+if (failures.length > 0) {
+	const many = failures.length === 1 ? 'check' : 'checks';
+
+	log(paint(31, `\n${FAIL} ${failures.length} ${many} failed`));
+	process.exitCode = 1;
+} else {
+	log(paint(32, `\n${PASS} every check passed`));
+}

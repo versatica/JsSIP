@@ -557,49 +557,6 @@ export const calculateMD5 = (string: string): string => {
 	return temp.toLowerCase();
 };
 
-export const closeMediaStream = (stream?: MediaStream): void => {
-	if (!stream) {
-		return;
-	}
-
-	// Latest spec states that MediaStream has no stop() method and instead must
-	// call stop() on every MediaStreamTrack.
-	try {
-		let tracks;
-
-		if (stream.getTracks) {
-			tracks = stream.getTracks();
-
-			for (const track of tracks) {
-				track.stop();
-			}
-		} else {
-			tracks = stream.getAudioTracks();
-
-			for (const track of tracks) {
-				track.stop();
-			}
-
-			tracks = stream.getVideoTracks();
-
-			for (const track of tracks) {
-				track.stop();
-			}
-		}
-	} catch (error) {
-		// Deprecated by the spec, but still in use.
-		// NOTE: In Temasys IE plugin stream.stop is a callable 'object'.
-		const legacyStream = stream as MediaStream & { stop?: unknown };
-
-		if (
-			typeof legacyStream.stop === 'function' ||
-			typeof legacyStream.stop === 'object'
-		) {
-			(legacyStream.stop as () => void)();
-		}
-	}
-};
-
 export const cloneArray = <T = unknown>(array?: T[] | null): T[] => {
 	return array?.slice() || [];
 };

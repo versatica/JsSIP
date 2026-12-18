@@ -5,7 +5,7 @@ const logger = new Logger('DigestAuthentication');
 
 /**
  * All of them are optional because they come straight from the UA
- * configuration, where a credential that was never given is missing.
+ * configuration, if a credential that was never given is missing.
  */
 export type DigestCredentials = {
 	username?: string;

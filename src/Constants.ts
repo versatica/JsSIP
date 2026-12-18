@@ -152,10 +152,6 @@ export enum causes {
 	 */
 	DIALOG_ERROR = 'Dialog Error',
 	/**
-	 * The user refused to grant access to the camera or the microphone.
-	 */
-	USER_DENIED_MEDIA_ACCESS = 'User Denied Media Access',
-	/**
 	 * The session description could not be parsed or applied.
 	 */
 	BAD_MEDIA_DESCRIPTION = 'Bad Media Description',

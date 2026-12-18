@@ -14,6 +14,8 @@ import {
 	DTMF,
 	MIN_DURATION_MS,
 } from '../../RTCSession/DTMF';
+import type { MediaKinds } from '../../RTCSession/MediaHandler';
+import { WebRTCMediaHandler } from '../../RTCSession/WebRTCMediaHandler';
 import type { IncomingRequest, IncomingResponse } from '../../SIPMessage';
 import {
 	body,
@@ -25,7 +27,7 @@ import {
 } from '../include/sipMessage';
 import TestSocket from '../include/TestSocket';
 import { startUA, stopUA } from '../include/ua';
-import { installWebRTC, sdp } from '../include/webrtc';
+import { fakeTracks, installWebRTC, sdp } from '../include/webrtc';
 
 import '../include/common';
 
@@ -380,6 +382,16 @@ class PeerSocket extends TestSocket {
 }
 
 /**
+ * The media of one call, as the application builds it.
+ *
+ * @remarks
+ * - Every call and every answer needs its own handler.
+ */
+function handler(kinds: MediaKinds = { audio: true }): WebRTCMediaHandler {
+	return new WebRTCMediaHandler({ tracks: fakeTracks(kinds) });
+}
+
+/**
  * Places a call and resolves once it is confirmed.
  */
 async function establish(socket: PeerSocket): Promise<[UA, RTCSession]> {
@@ -392,9 +404,7 @@ async function establish(socket: PeerSocket): Promise<[UA, RTCSession]> {
 
 	await startUA(ua);
 
-	const session = ua.call(PEER_URI, {
-		mediaConstraints: { audio: true, video: false },
-	});
+	const session = ua.call(PEER_URI, { mediaHandler: handler() });
 
 	await once(session, 'confirmed');
 

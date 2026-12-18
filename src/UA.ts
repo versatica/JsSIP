@@ -964,7 +964,7 @@ export class UA extends EnhancedEventEmitter<UAEventMap> implements UACore {
 	 * @throws
 	 * - `TypeError` if the target is not a valid one.
 	 */
-	call(target: string | URI, options?: CallOptions): RTCSession {
+	call(target: string | URI, options: CallOptions): RTCSession {
 		logger.debug('call()');
 
 		const session = new RTCSession(this);
@@ -1508,32 +1508,27 @@ export class UA extends EnhancedEventEmitter<UAEventMap> implements UACore {
 		if (!request.to_tag) {
 			switch (method) {
 				case Method.INVITE: {
-					if (window.RTCPeerConnection) {
-						if (request.hasHeader('replaces')) {
-							const replaces = request.replaces!;
+					if (request.hasHeader('replaces')) {
+						const replaces = request.replaces!;
 
-							dialog = this.#findDialog(
-								replaces.call_id,
-								replaces.from_tag,
-								replaces.to_tag
-							);
+						dialog = this.#findDialog(
+							replaces.call_id,
+							replaces.from_tag,
+							replaces.to_tag
+						);
 
-							// The dialog the INVITE asks to replace is gone, or never
-							// was. RFC 3891 section 3.
-							if (dialog) {
-								dialog.receiveReplaces(request);
-							} else {
-								request.reply(481);
-							}
+						// The dialog the INVITE asks to replace is gone, or never
+						// was. RFC 3891 section 3.
+						if (dialog) {
+							dialog.receiveReplaces(request);
 						} else {
-							session = new RTCSession(this);
-
-							this.#handleRTCSession(session);
-							session.init_incoming(request);
+							request.reply(481);
 						}
 					} else {
-						logger.warn('INVITE received but WebRTC is not supported');
-						request.reply(488);
+						session = new RTCSession(this);
+
+						this.#handleRTCSession(session);
+						session.init_incoming(request);
 					}
 
 					break;

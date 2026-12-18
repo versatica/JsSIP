@@ -1,7 +1,12 @@
 import { once } from 'events';
 import { setTimeout as delay } from 'timers/promises';
 import { C, UA } from '../JsSIP';
-import type { RTCSession, RTCSessionEventMap } from '../RTCSession';
+import type { RTCSession, RTCSessionEventHandlers } from '../RTCSession';
+import type { MediaKinds } from '../RTCSession/MediaHandler';
+import {
+	WebRTCMediaHandler,
+	type WebRTCMediaHandlerEvents,
+} from '../RTCSession/WebRTCMediaHandler';
 import {
 	body,
 	buildRequest,
@@ -16,7 +21,14 @@ import {
 } from './include/sipMessage';
 import TestSocket from './include/TestSocket';
 import { startUA, stopUA } from './include/ua';
-import { type Failable, installWebRTC, sdp } from './include/webrtc';
+import {
+	type Direction,
+	type Failable,
+	fakeTracks,
+	gatherCandidates,
+	installWebRTC,
+	sdp,
+} from './include/webrtc';
 
 import './include/common';
 
@@ -44,6 +56,19 @@ enum EVENT {
 	CONFIRMED = 'confirmed',
 	ENDED = 'ended',
 	FAILED = 'failed',
+}
+
+/**
+ * A listener per {@link EVENT}, to give to `call()`.
+ *
+ * @remarks
+ * - 'connecting' is emitted from within `call()`. A listener registered on
+ *   the session it returns would miss it.
+ */
+function logEvents(events: EVENT[]): Partial<RTCSessionEventHandlers> {
+	return Object.fromEntries(
+		Object.values(EVENT).map(name => [name, () => events.push(name)])
+	);
 }
 
 // Rings and answers, which is what most of these tests want of the peer.
@@ -116,11 +141,11 @@ class PeerSocket extends TestSocket {
 	/**
 	 * Re-offers the call with an UPDATE, as the peer would to put it on hold.
 	 */
-	update(extraHeaders: string[] = []): void {
+	update(extraHeaders: string[] = [], direction: Direction = 'sendonly'): void {
 		this.receive(
 			this.inDialog('UPDATE', extraHeaders, {
 				contentType: 'application/sdp',
-				body: sdp(2).replace('a=sendrecv', 'a=sendonly'),
+				body: sdp(2, [direction]),
 			})
 		);
 	}
@@ -157,13 +182,14 @@ class PeerSocket extends TestSocket {
 
 	/**
 	 * Re-offers the call with a re-INVITE, the other way a peer puts it on
-	 * hold.
+	 * hold. A peer that re-offers `sendrecv` asks for the call back. A B2BUA
+	 * does this when it moves the far end somewhere else.
 	 */
-	reinvite(): void {
+	reinvite(direction: Direction = 'sendonly'): void {
 		this.receive(
 			this.inDialog('INVITE', [`Contact: <${PEER_CONTACT}>`], {
 				contentType: 'application/sdp',
-				body: sdp(2).replace('a=sendrecv', 'a=sendonly'),
+				body: sdp(2, [direction]),
 			})
 		);
 	}
@@ -270,11 +296,16 @@ class PeerSocket extends TestSocket {
 		);
 	}
 
+	// Direction the peer answers with. A smaller one holds us.
+	answerDirection: Direction = 'sendrecv';
+	// Whether a 183 carries SDP too, which is how early media arrives.
+	earlyMedia = false;
+
 	private answer(request: string, code: number): string {
 		// A 2xx answers the offer, whether the INVITE or an UPDATE carried it.
+		// A 183 answers it too where the peer sends early media.
 		const answersTheOffer =
-			code >= 200 &&
-			code < 300 &&
+			((code >= 200 && code < 300) || (code === 183 && this.earlyMedia)) &&
 			(isInvite(request) || body(request).startsWith('v='));
 
 		return buildResponse(request, code, {
@@ -282,7 +313,7 @@ class PeerSocket extends TestSocket {
 			toTag: code > 100 ? PEER_TAG : undefined,
 			extraHeaders: isInvite(request) ? [`Contact: <${PEER_CONTACT}>`] : [],
 			contentType: answersTheOffer ? 'application/sdp' : undefined,
-			body: answersTheOffer ? sdp(1) : undefined,
+			body: answersTheOffer ? sdp(1, [this.answerDirection]) : undefined,
 		});
 	}
 }
@@ -292,9 +323,22 @@ function isInvite(request: string): boolean {
 }
 
 /**
- * Places a call through the given socket and resolves once it is confirmed.
+ * The media of one call, as the application builds it.
+ *
+ * @remarks
+ * - Every call and every answer needs its own handler.
  */
-async function placeCall(socket: PeerSocket): Promise<[UA, RTCSession]> {
+function handler(kinds: MediaKinds = { audio: true }): WebRTCMediaHandler {
+	return new WebRTCMediaHandler({ tracks: fakeTracks(kinds) });
+}
+
+/**
+ * Places a call through the given socket and resolves once it is confirmed.
+ * The media handler comes back too, since the call is made of it.
+ */
+async function placeCall(
+	socket: PeerSocket
+): Promise<[UA, RTCSession, WebRTCMediaHandler]> {
 	const ua = new UA({
 		sockets: socket,
 		uri: LOCAL_URI,
@@ -304,13 +348,12 @@ async function placeCall(socket: PeerSocket): Promise<[UA, RTCSession]> {
 
 	await startUA(ua);
 
-	const session = ua.call(PEER_URI, {
-		mediaConstraints: { audio: true, video: false },
-	});
+	const mediaHandler = handler();
+	const session = ua.call(PEER_URI, { mediaHandler });
 
 	await once(session, 'confirmed');
 
-	return [ua, session];
+	return [ua, session, mediaHandler];
 }
 
 /**
@@ -473,6 +516,19 @@ function reoffer(start: (done: () => void) => boolean): Promise<void> {
 	});
 }
 
+/**
+ * State of the connection of the media handler: the direction of each
+ * transceiver, and whether the sender still has a track.
+ */
+function transceivers(
+	mediaHandler: WebRTCMediaHandler
+): { direction: string; sending: boolean }[] {
+	return mediaHandler.connection.getTransceivers().map(transceiver => ({
+		direction: transceiver.direction,
+		sending: transceiver.sender.track !== null,
+	}));
+}
+
 describe('RTCSession', () => {
 	// A fresh environment per test: a session stops the tracks it was given.
 	beforeEach(() => {
@@ -492,13 +548,11 @@ describe('RTCSession', () => {
 
 		const events: EVENT[] = [];
 
+		const mediaHandler = handler();
 		const session = ua.call(PEER_URI, {
-			mediaConstraints: { audio: true, video: false },
+			mediaHandler,
+			eventHandlers: logEvents(events),
 		});
-
-		for (const event of Object.values(EVENT)) {
-			session.on(event, () => events.push(event));
-		}
 
 		await once(session, 'confirmed');
 
@@ -534,7 +588,7 @@ describe('RTCSession', () => {
 		expect(sent).toEqual({ offer: 'application/sdp', acked: 1 });
 
 		// The peer's answer reached the peer connection.
-		expect(session.connection!.remoteDescription).toEqual({
+		expect(mediaHandler.connection.remoteDescription).toEqual({
 			type: 'answer',
 			sdp: sdp(1),
 		});
@@ -559,7 +613,7 @@ describe('RTCSession', () => {
 		const events: string[] = [];
 
 		const session = ua.call(PEER_URI, {
-			mediaConstraints: { audio: true, video: false },
+			mediaHandler: handler(),
 			eventHandlers: {
 				// The first one is emitted from within `call()`, so a listener
 				// registered on the session it returns would miss it.
@@ -590,9 +644,8 @@ describe('RTCSession', () => {
 
 		await startUA(ua);
 
-		const session = ua.call(PEER_URI, {
-			mediaConstraints: { audio: true, video: false },
-		});
+		const mediaHandler = handler();
+		const session = ua.call(PEER_URI, { mediaHandler });
 
 		await once(session, 'confirmed');
 
@@ -604,8 +657,13 @@ describe('RTCSession', () => {
 		await reoffer(done => session.hold({}, done));
 
 		const onHold = session.isOnHold();
+		// State of the connection while the call is held. The offer above was
+		// built from it.
+		const held = transceivers(mediaHandler);
 
 		await reoffer(done => session.unhold({}, done));
+
+		const resumed = transceivers(mediaHandler);
 
 		const ended = once(session, 'ended');
 
@@ -620,6 +678,329 @@ describe('RTCSession', () => {
 
 		// The initial offer, the one that holds, and the one that resumes.
 		expect(socket.directions()).toEqual(['sendrecv', 'sendonly', 'sendrecv']);
+
+		// The connection and the SDP say the same thing. We send nothing while
+		// the call is held.
+		expect(held).toEqual([{ direction: 'sendonly', sending: false }]);
+		expect(resumed).toEqual([{ direction: 'sendrecv', sending: true }]);
+	});
+
+	test('every description is announced once, re-offers included', async () => {
+		const socket = new PeerSocket();
+		const ua = new UA({
+			sockets: socket,
+			uri: LOCAL_URI,
+			contact_uri: LOCAL_CONTACT,
+			register: false,
+		});
+
+		await startUA(ua);
+
+		const announced: string[] = [];
+
+		const session = ua.call(PEER_URI, {
+			mediaHandler: handler(),
+			eventHandlers: {
+				// Registered here to see the initial offer too. It is sent from
+				// inside `call()`.
+				sdp: ({ originator, type }) => announced.push(`${originator} ${type}`),
+			},
+		});
+
+		await once(session, 'confirmed');
+
+		await reoffer(done => session.hold({}, done));
+		await reoffer(done => session.unhold({ useUpdate: true }, done));
+
+		await hangUp(ua, session);
+
+		// Initial INVITE, re-INVITE to hold, UPDATE to resume. Each one with
+		// its answer, and none of them twice.
+		expect(announced).toEqual([
+			'local offer',
+			'remote answer',
+			'local offer',
+			'remote answer',
+			'local offer',
+			'remote answer',
+		]);
+	});
+
+	test('a call that only receives offers recvonly', async () => {
+		const socket = new PeerSocket();
+		const ua = new UA({
+			sockets: socket,
+			uri: LOCAL_URI,
+			contact_uri: LOCAL_CONTACT,
+			register: false,
+		});
+
+		await startUA(ua);
+
+		// Nothing to send, and audio to receive.
+		const mediaHandler = handler({});
+
+		mediaHandler.setDirection('audio', 'recvonly');
+
+		const session = ua.call(PEER_URI, { mediaHandler });
+
+		await once(session, 'confirmed');
+
+		const offered = transceivers(mediaHandler);
+
+		await hangUp(ua, session);
+
+		// A transceiver with no track of ours carries the media one way.
+		expect(offered).toEqual([{ direction: 'recvonly', sending: false }]);
+		expect(socket.directions()).toEqual(['recvonly']);
+	});
+
+	// `sendonly` is not hold. A call that asks for it still sends.
+	test('a call that only sends keeps its track', async () => {
+		const socket = new PeerSocket();
+		const ua = new UA({
+			sockets: socket,
+			uri: LOCAL_URI,
+			contact_uri: LOCAL_CONTACT,
+			register: false,
+		});
+
+		await startUA(ua);
+
+		const mediaHandler = handler({ audio: true });
+
+		mediaHandler.setDirection('audio', 'sendonly');
+
+		const session = ua.call(PEER_URI, { mediaHandler });
+
+		await once(session, 'confirmed');
+
+		const offered = transceivers(mediaHandler);
+
+		await hangUp(ua, session);
+
+		expect(offered).toEqual([{ direction: 'sendonly', sending: true }]);
+		expect(socket.directions()).toEqual(['sendonly']);
+	});
+
+	// RFC 3261 section 13.2.1: "The UAC MUST treat the first session
+	// description it receives as the answer, and MUST ignore any session
+	// descriptions in subsequent responses to the initial INVITE." A 183
+	// carries the same answer as the 200 that follows it.
+	test('the answer of a 183 is taken and the one of the 200 is ignored', async () => {
+		const socket = new PeerSocket([100, 183, 200]);
+
+		socket.earlyMedia = true;
+
+		const ua = new UA({
+			sockets: socket,
+			uri: LOCAL_URI,
+			contact_uri: LOCAL_CONTACT,
+			register: false,
+		});
+
+		await startUA(ua);
+
+		const announced: string[] = [];
+
+		const mediaHandler = handler();
+		const session = ua.call(PEER_URI, {
+			mediaHandler,
+			eventHandlers: {
+				sdp: ({ originator, type }) => announced.push(`${originator} ${type}`),
+			},
+		});
+
+		const progressed = once(session, 'progress');
+
+		await progressed;
+		await once(session, 'confirmed');
+
+		const settled = transceivers(mediaHandler);
+
+		await hangUp(ua, session);
+
+		// Only the first body is taken, and the call comes up with media.
+		expect(announced).toEqual(['local offer', 'remote answer']);
+		expect(settled).toEqual([{ direction: 'sendrecv', sending: true }]);
+	});
+
+	test('renegotiate() can look for a new way through', async () => {
+		const socket = new PeerSocket();
+		const ua = new UA({
+			sockets: socket,
+			uri: LOCAL_URI,
+			contact_uri: LOCAL_CONTACT,
+			register: false,
+		});
+
+		await startUA(ua);
+		gatherCandidates(2);
+
+		const candidates: string[] = [];
+
+		const mediaHandler = handler();
+
+		// The candidates come from the media handler, not from the session.
+		mediaHandler.on('icecandidate', ({ candidate }) =>
+			candidates.push(candidate.candidate)
+		);
+
+		const session = ua.call(PEER_URI, { mediaHandler });
+
+		await once(session, 'confirmed');
+
+		const gathered = candidates.length;
+
+		// Gathering is over by now, so without the restart the re-offer would
+		// go out with the candidates it already has.
+		mediaHandler.restartIce();
+
+		await reoffer(done => session.renegotiate({}, done));
+
+		await hangUp(ua, session);
+
+		expect(gathered).toBe(2);
+		expect(candidates).toHaveLength(4);
+		expect(socket.requests('INVITE')).toHaveLength(2);
+	});
+
+	// The media handler builds one description at a time, so a re-offer has
+	// to wait for the one before it to be sent.
+	test('a re-offer while one is being built is turned down', async () => {
+		const socket = new PeerSocket();
+		const ua = new UA({
+			sockets: socket,
+			uri: LOCAL_URI,
+			contact_uri: LOCAL_CONTACT,
+			register: false,
+		});
+
+		await startUA(ua);
+		gatherCandidates(2);
+
+		const mediaHandler = handler();
+		const session = ua.call(PEER_URI, { mediaHandler });
+
+		await once(session, 'confirmed');
+
+		// The restart gathers again, so this offer is not ready at once and no
+		// re-INVITE has gone out yet when the second one is asked for.
+		mediaHandler.restartIce();
+
+		const settled = reoffer(done => session.renegotiate({}, done));
+		const second = session.renegotiate();
+
+		await settled;
+		await hangUp(ua, session);
+
+		expect(second).toBe(false);
+		// The initial offer and the one that restarts ICE. Not a third.
+		expect(socket.requests('INVITE')).toHaveLength(2);
+	});
+
+	// A session that ends while the media is still building a re-offer used
+	// to fail the re-offer, and failing it ended the session a second time,
+	// which throws.
+	test('hanging up while a re-offer is being built ends the call once', async () => {
+		const socket = new PeerSocket();
+		const ua = new UA({
+			sockets: socket,
+			uri: LOCAL_URI,
+			contact_uri: LOCAL_CONTACT,
+			register: false,
+		});
+
+		await startUA(ua);
+		gatherCandidates(2);
+
+		const mediaHandler = handler();
+		const session = ua.call(PEER_URI, { mediaHandler });
+
+		await once(session, 'confirmed');
+
+		const reported: string[] = [];
+
+		session.on('ended', ({ cause }) => reported.push(`ended ${cause}`));
+		session.on('failed', ({ cause }) => reported.push(`failed ${cause}`));
+
+		// The restart gathers again, so the offer is still being built.
+		mediaHandler.restartIce();
+		session.renegotiate();
+
+		await hangUp(ua, session);
+
+		// Give the re-offer, which the queue turned down, its turn to fail.
+		await new Promise(resolve => setTimeout(resolve, 0));
+
+		expect(reported).toEqual([`ended ${C.causes.BYE}`]);
+	});
+
+	test('the offer waits until the candidates are gathered', async () => {
+		const socket = new PeerSocket();
+		const ua = new UA({
+			sockets: socket,
+			uri: LOCAL_URI,
+			contact_uri: LOCAL_CONTACT,
+			register: false,
+		});
+
+		await startUA(ua);
+
+		gatherCandidates(3);
+
+		const candidates: string[] = [];
+
+		const mediaHandler = handler();
+
+		mediaHandler.on('icecandidate', ({ candidate }) =>
+			candidates.push(candidate.candidate)
+		);
+
+		const session = ua.call(PEER_URI, { mediaHandler });
+
+		// No INVITE goes out while the candidates are still being gathered.
+		const beforeGathering = socket.requests('INVITE').length;
+
+		await once(session, 'confirmed');
+		await hangUp(ua, session);
+
+		expect(beforeGathering).toBe(0);
+		expect(candidates).toHaveLength(3);
+		expect(socket.requests('INVITE')).toHaveLength(1);
+	});
+
+	test('the application can send the offer before the last candidate', async () => {
+		const socket = new PeerSocket();
+		const ua = new UA({
+			sockets: socket,
+			uri: LOCAL_URI,
+			contact_uri: LOCAL_CONTACT,
+			register: false,
+		});
+
+		await startUA(ua);
+
+		gatherCandidates(5);
+
+		const candidates: string[] = [];
+
+		const mediaHandler = handler();
+
+		// `ready` stops the wait. The offer goes out with what there is.
+		mediaHandler.on('icecandidate', ({ candidate, ready }) => {
+			candidates.push(candidate.candidate);
+			ready();
+		});
+
+		const session = ua.call(PEER_URI, { mediaHandler });
+
+		await once(session, 'confirmed');
+		await hangUp(ua, session);
+
+		// The first candidate ends it, and the rest are never reported.
+		expect(candidates).toHaveLength(1);
+		expect(socket.requests('INVITE')).toHaveLength(1);
 	});
 
 	test('a call the peer is too busy to take', async () => {
@@ -636,12 +1017,9 @@ describe('RTCSession', () => {
 		const events: EVENT[] = [];
 
 		const session = ua.call(PEER_URI, {
-			mediaConstraints: { audio: true, video: false },
+			mediaHandler: handler(),
+			eventHandlers: logEvents(events),
 		});
-
-		for (const event of Object.values(EVENT)) {
-			session.on(event, () => events.push(event));
-		}
 
 		const [failure] = await once(session, 'failed');
 
@@ -673,7 +1051,9 @@ describe('RTCSession', () => {
 			remote: session.remote_identity!.uri.toString(),
 		};
 
-		session.answer({ mediaConstraints: { audio: true, video: false } });
+		const mediaHandler = handler();
+
+		session.answer({ mediaHandler });
 
 		await once(session, 'confirmed');
 
@@ -690,7 +1070,7 @@ describe('RTCSession', () => {
 		// The UA rings before the application answers, and the peer's offer
 		// reached the peer connection.
 		expect(socket.inviteStatuses()).toEqual([100, 180, 200]);
-		expect(session.connection!.remoteDescription).toEqual({
+		expect(mediaHandler.connection.remoteDescription).toEqual({
 			type: 'offer',
 			sdp: sdp(1),
 		});
@@ -709,13 +1089,141 @@ describe('RTCSession', () => {
 		expect(end).toMatchObject({ originator: 'remote', cause: C.causes.BYE });
 	});
 
+	// Answering has to put our media on the transceivers the offer made. A
+	// transceiver of our own would never be negotiated, and we would send
+	// nothing while saying that we do.
+	test('answering puts our media on the transceivers of the offer', async () => {
+		const socket = new CallerSocket();
+		const { ua, session } = await receiveCall(socket);
+
+		const mediaHandler = handler();
+
+		session.answer({ mediaHandler });
+
+		await once(session, 'confirmed');
+
+		const answering = transceivers(mediaHandler);
+		const mids = mediaHandler.connection
+			.getTransceivers()
+			.map(transceiver => transceiver.mid);
+
+		await hangUp(ua, session);
+
+		// One media line was offered, so there is one transceiver, it carries
+		// our track, and it is the one the offer named.
+		expect(answering).toEqual([{ direction: 'sendrecv', sending: true }]);
+		expect(mids).toEqual(['0']);
+	});
+
+	// The answering side puts its track on a transceiver the offer made, with
+	// `replaceTrack()`. That alone leaves the SDP without an `msid`, and then
+	// the peer gets a 'track' event with no stream in it.
+	test('answering names the stream our media belongs to', async () => {
+		const socket = new CallerSocket();
+		const { ua, session } = await receiveCall(socket);
+
+		const mediaHandler = handler();
+
+		session.answer({ mediaHandler });
+
+		await once(session, 'confirmed');
+
+		const streams = mediaHandler.connection
+			.getSenders()
+			.map(sender => (sender as unknown as { streams: unknown[] }).streams);
+
+		await hangUp(ua, session);
+
+		// One sender, and the stream of our track is on it.
+		expect(streams).toHaveLength(1);
+		expect(streams[0]).toHaveLength(1);
+	});
+
+	// A direction given to answer() has to land on the transceiver the offer
+	// made. Adding one for it would leave our media on a media line the peer
+	// never asked for.
+	test('answering with a direction uses the media line of the offer', async () => {
+		const socket = new CallerSocket();
+		const { ua, session } = await receiveCall(socket);
+
+		const mediaHandler = handler();
+
+		mediaHandler.setDirection('audio', 'sendonly');
+
+		session.answer({ mediaHandler });
+
+		await once(session, 'confirmed');
+
+		const answering = transceivers(mediaHandler);
+		const ok = socket.responses('INVITE').find(r => status(r) === 200)!;
+		const answerDirection = /^a=(sendrecv|sendonly|recvonly|inactive)$/m.exec(
+			body(ok)
+		)?.[1];
+
+		await hangUp(ua, session);
+
+		// One transceiver, the one of the offer, and it says what we asked for.
+		expect(answering).toEqual([{ direction: 'sendonly', sending: true }]);
+		expect(answerDirection).toBe('sendonly');
+	});
+
+	// https://github.com/versatica/JsSIP/issues/685: mute() threw before the
+	// call was answered. The mute flag was already set, so the call could not
+	// be muted after that.
+	test('a call muted before it is answered comes up muted', async () => {
+		const socket = new CallerSocket();
+		const { ua, session } = await receiveCall(socket);
+
+		const events: string[] = [];
+
+		session.on('muted', () => events.push('muted'));
+		session.on('unmuted', () => events.push('unmuted'));
+
+		// The user presses mute while the phone is ringing.
+		session.mute({ audio: true, video: false });
+
+		const whileRinging = session.isMuted();
+
+		const mediaHandler = handler();
+
+		session.answer({ mediaHandler });
+
+		await once(session, 'confirmed');
+
+		const answered = session.isMuted();
+		const enabled = mediaHandler.connection
+			.getSenders()
+			.map(sender => sender.track?.enabled);
+
+		// Unmute works as on any other call.
+		session.unmute({ audio: true, video: false });
+
+		const unmuted = session.isMuted();
+		const enabledAgain = mediaHandler.connection
+			.getSenders()
+			.map(sender => sender.track?.enabled);
+
+		await hangUp(ua, session);
+
+		// The mute is remembered. Without it the microphone would be open.
+		expect(whileRinging).toEqual({ audio: true, video: false });
+		expect(answered).toEqual({ audio: true, video: false });
+		expect(enabled).toEqual([false]);
+
+		expect(unmuted).toEqual({ audio: false, video: false });
+		expect(enabledAgain).toEqual([true]);
+
+		// Each event is emitted once, when the application asked for it.
+		expect(events).toEqual(['muted', 'unmuted']);
+	});
+
 	test('hanging up before the ACK holds the BYE back until it arrives', async () => {
 		const socket = new CallerSocket();
 		const { ua, session } = await receiveCall(socket);
 
 		const letAckThrough = socket.holdAckBack();
 
-		session.answer({ mediaConstraints: { audio: true, video: false } });
+		session.answer({ mediaHandler: handler() });
 
 		await once(session, 'accepted');
 
@@ -748,7 +1256,7 @@ describe('RTCSession', () => {
 
 		const letAckThrough = socket.holdAckBack();
 
-		session.answer({ mediaConstraints: { audio: true, video: false } });
+		session.answer({ mediaHandler: handler() });
 
 		await once(session, 'accepted');
 
@@ -779,7 +1287,7 @@ describe('RTCSession', () => {
 
 		const letAckThrough = socket.holdAckBack();
 
-		session.answer({ mediaConstraints: { audio: true, video: false } });
+		session.answer({ mediaHandler: handler() });
 
 		await once(session, 'accepted');
 
@@ -1031,9 +1539,7 @@ describe('call transfer', () => {
 
 		// Taking the transfer on places a second call, whose progress the
 		// notifier reports back to the peer that asked for it.
-		transfer.accept(undefined, {
-			mediaConstraints: { audio: true, video: false },
-		});
+		transfer.accept({ mediaHandler: handler() });
 
 		await delay(150);
 		await hangUp(ua, session);
@@ -1058,9 +1564,7 @@ describe('call transfer', () => {
 
 		const [transfer] = await asked;
 
-		transfer.accept(undefined, {
-			mediaConstraints: { audio: true, video: false },
-		});
+		transfer.accept({ mediaHandler: handler() });
 
 		await delay(150);
 		await hangUp(ua, session);
@@ -1108,9 +1612,7 @@ describe('call transfer', () => {
 		// Taking the transfer on as it arrives keeps the work on the path the
 		// REFER came in by, where nothing catches what it throws.
 		session.on('refer', transfer => {
-			transfer.accept(undefined, {
-				mediaConstraints: { audio: true, video: false },
-			});
+			transfer.accept({ mediaHandler: handler() });
 		});
 
 		// An escape a URI is allowed to carry, which is not valid UTF-8.
@@ -1131,7 +1633,7 @@ describe('call transfer', () => {
 		// The replacing call is reported like any other incoming one, so it is
 		// answered from here.
 		ua.on('newRTCSession', ({ session: replacing }) => {
-			replacing.answer({ mediaConstraints: { audio: true, video: false } });
+			replacing.answer({ mediaHandler: handler() });
 		});
 
 		const asked = once(session, 'replaces');
@@ -1189,9 +1691,7 @@ describe('session timers', () => {
 
 		await startUA(ua);
 
-		const session = ua.call(PEER_URI, {
-			mediaConstraints: { audio: true, video: false },
-		});
+		const session = ua.call(PEER_URI, { mediaHandler: handler() });
 
 		await once(session, 'confirmed');
 		await hangUp(ua, session);
@@ -1210,7 +1710,7 @@ describe('a browser that refuses to set the call up', () => {
 	 */
 	async function callWith(
 		fail: Failable[],
-		event: keyof RTCSessionEventMap
+		event: keyof WebRTCMediaHandlerEvents
 	): Promise<{ reported: boolean; failure: unknown; invites: number }> {
 		installWebRTC(fail);
 
@@ -1224,13 +1724,14 @@ describe('a browser that refuses to set the call up', () => {
 
 		await startUA(ua);
 
-		const session = ua.call(PEER_URI, {
-			mediaConstraints: { audio: true, video: false },
-		});
+		const mediaHandler = handler();
 
 		let reported = false;
 
-		session.on(event, () => (reported = true));
+		// The media handler is the one that reports what WebRTC refused.
+		mediaHandler.on(event, () => (reported = true));
+
+		const session = ua.call(PEER_URI, { mediaHandler });
 
 		const [failure] = await once(session, 'failed');
 
@@ -1238,17 +1739,6 @@ describe('a browser that refuses to set the call up', () => {
 
 		return { reported, failure, invites: socket.requests('INVITE').length };
 	}
-
-	test('media the user does not grant fails the call before it is sent', async () => {
-		const outcome = await callWith(['getUserMedia'], 'getusermediafailed');
-
-		expect(outcome.reported).toBe(true);
-		expect(outcome.failure).toMatchObject({
-			originator: 'local',
-			cause: C.causes.USER_DENIED_MEDIA_ACCESS,
-		});
-		expect(outcome.invites).toBe(0);
-	});
 
 	test('an offer the peer connection cannot build fails the call too', async () => {
 		const outcome = await callWith(
@@ -1262,6 +1752,47 @@ describe('a browser that refuses to set the call up', () => {
 			cause: C.causes.WEBRTC_ERROR,
 		});
 		expect(outcome.invites).toBe(0);
+	});
+
+	/**
+	 * Takes a call with the given operations failing, and resolves with what
+	 * the session reported and how the peer was answered.
+	 */
+	async function answerWith(
+		fail: Failable[]
+	): Promise<{ failure: unknown; statuses: number[] }> {
+		installWebRTC(fail);
+
+		const socket = new CallerSocket();
+		const { ua, session } = await receiveCall(socket);
+
+		session.answer({ mediaHandler: handler() });
+
+		const [failure] = await once(session, 'failed');
+
+		await stopUA(ua);
+
+		return { failure, statuses: socket.inviteStatuses() };
+	}
+
+	test('an offer the peer connection will not take is answered 488', async () => {
+		const outcome = await answerWith(['setRemoteDescription']);
+
+		expect(outcome.failure).toMatchObject({
+			originator: 'system',
+			cause: C.causes.WEBRTC_ERROR,
+		});
+		expect(outcome.statuses).toContain(488);
+	});
+
+	test('an answer the peer connection cannot build is answered 500', async () => {
+		const outcome = await answerWith(['createAnswer']);
+
+		expect(outcome.failure).toMatchObject({
+			originator: 'system',
+			cause: C.causes.INTERNAL_ERROR,
+		});
+		expect(outcome.statuses).toContain(500);
 	});
 });
 
@@ -1432,6 +1963,156 @@ describe('in-dialog requests', () => {
 
 		expect(answered).toEqual([100, 200]);
 		expect(onHold).toEqual({ local: false, remote: true });
+	});
+
+	// https://github.com/versatica/JsSIP/issues/977: the answer said
+	// `sendrecv` while the session was still on hold. After that hold() did
+	// not re-offer.
+	test('a re-INVITE asking for the call back is answered on hold', async () => {
+		const socket = new PeerSocket();
+		const [ua, session, mediaHandler] = await placeCall(socket);
+
+		await reoffer(done => session.hold({}, done));
+
+		const reinvited = once(session, 'reinvite');
+
+		socket.reinvite('sendrecv');
+
+		await reinvited;
+		await delay(50);
+
+		const answer = socket.responses('INVITE').find(r => status(r) === 200)!;
+		const onHold = session.isOnHold();
+		const held = transceivers(mediaHandler);
+
+		await hangUp(ua, session);
+
+		// We stay on hold and the answer says it.
+		expect(body(answer)).toContain('a=sendonly');
+		expect(onHold).toEqual({ local: true, remote: false });
+		expect(held).toEqual([{ direction: 'sendonly', sending: false }]);
+	});
+
+	test('an UPDATE asking for the call back is answered on hold too', async () => {
+		const socket = new PeerSocket();
+		const [ua, session] = await placeCall(socket);
+
+		await reoffer(done => session.hold({}, done));
+
+		socket.update([], 'sendrecv');
+
+		await delay(50);
+
+		const answer = socket.responses('UPDATE')[0]!;
+		const onHold = session.isOnHold();
+
+		await hangUp(ua, session);
+
+		expect(body(answer)).toContain('a=sendonly');
+		expect(onHold).toEqual({ local: true, remote: false });
+	});
+
+	test('the peer holding us leaves our own media on offer', async () => {
+		const socket = new PeerSocket();
+		const [ua, session, mediaHandler] = await placeCall(socket);
+
+		const reinvited = once(session, 'reinvite');
+
+		socket.reinvite();
+
+		await reinvited;
+		await delay(50);
+
+		const held = transceivers(mediaHandler);
+		const answer = socket.responses('INVITE').find(r => status(r) === 200)!;
+
+		// The peer is still holding, so it answers with a smaller direction.
+		socket.answerDirection = 'sendonly';
+
+		// A re-offer while held must not say that we stopped sending. The call
+		// would stay like that until the peer sent a new offer.
+		await reoffer(done => session.renegotiate({}, done));
+
+		await hangUp(ua, session);
+
+		expect(session.isOnHold()).toEqual({ local: false, remote: true });
+
+		// The negotiation gives `recvonly`. We still offer our media and the
+		// sender keeps its track.
+		expect(body(answer)).toContain('a=recvonly');
+		expect(held).toEqual([{ direction: 'sendrecv', sending: true }]);
+		expect(socket.directions()).toEqual(['sendrecv', 'sendrecv']);
+	});
+
+	test('a resume the peer signals in its answer is reported', async () => {
+		const socket = new PeerSocket();
+		const [ua, session] = await placeCall(socket);
+
+		const events: string[] = [];
+
+		session.on('hold', ({ originator }) => events.push(`hold ${originator}`));
+		session.on('unhold', ({ originator }) =>
+			events.push(`unhold ${originator}`)
+		);
+
+		const reinvited = once(session, 'reinvite');
+
+		socket.reinvite();
+
+		await reinvited;
+		await delay(50);
+
+		// The peer resumes in the answer to our re-offer, not with a new offer.
+		await reoffer(done => session.renegotiate({}, done));
+
+		await hangUp(ua, session);
+
+		expect(events).toEqual(['hold remote', 'unhold remote']);
+		expect(session.isOnHold()).toEqual({ local: false, remote: false });
+	});
+
+	test('a hold the peer signals only in its answer is not reported', async () => {
+		const socket = new PeerSocket();
+		const [ua, session] = await placeCall(socket);
+
+		const events: string[] = [];
+
+		session.on('hold', ({ originator }) => events.push(`hold ${originator}`));
+
+		// RFC 3264: an answer cannot ask for more than the offer. A smaller
+		// direction in an answer is the result of the negotiation, not a hold.
+		// A peer that wants to hold must send an offer.
+		socket.answerDirection = 'sendonly';
+
+		await reoffer(done => session.renegotiate({}, done));
+
+		await hangUp(ua, session);
+
+		expect(events).toEqual([]);
+		expect(session.isOnHold()).toEqual({ local: false, remote: false });
+	});
+
+	test('a track put back on resuming comes back as muted as it was', async () => {
+		const socket = new PeerSocket();
+		const [ua, session, mediaHandler] = await placeCall(socket);
+
+		await reoffer(done => session.hold({}, done));
+
+		// Mute while held reaches no sender. The senders have no track.
+		session.mute({ audio: true, video: false });
+
+		await reoffer(done => session.unhold({}, done));
+
+		const muted = session.isMuted();
+		const enabled = mediaHandler.connection
+			.getSenders()
+			.map(sender => sender.track?.enabled);
+
+		await hangUp(ua, session);
+
+		// Resume must not undo the mute.
+		expect(muted).toEqual({ audio: true, video: false });
+		expect(enabled).toEqual([false]);
 	});
 
 	test('mute() and unmute() report what is muted', async () => {

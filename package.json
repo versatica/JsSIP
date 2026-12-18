@@ -5,8 +5,8 @@
 	"version": "3.15.1",
 	"homepage": "https://jssip.net",
 	"contributors": [
-		"José Luis Millán <jmillan@aliax.net> (https://github.com/jmillan)",
-		"Iñaki Baz Castillo <ibc@aliax.net> (https://inakibaz.me)"
+		"Jos\u00e9 Luis Mill\u00e1n <jmillan@aliax.net> (https://github.com/jmillan)",
+		"I\u00f1aki Baz Castillo <ibc@aliax.net> (https://inakibaz.me)"
 	],
 	"types": "lib/JsSIP.d.ts",
 	"main": "lib/JsSIP.js",
@@ -56,9 +56,17 @@
 			"types": "./lib/RTCSession/Info.d.ts",
 			"default": "./lib/RTCSession/Info.js"
 		},
+		"./RTCSession/MediaHandler": {
+			"types": "./lib/RTCSession/MediaHandler.d.ts",
+			"default": "./lib/RTCSession/MediaHandler.js"
+		},
 		"./RTCSession/ReferSubscriber": {
 			"types": "./lib/RTCSession/ReferSubscriber.d.ts",
 			"default": "./lib/RTCSession/ReferSubscriber.js"
+		},
+		"./RTCSession/WebRTCMediaHandler": {
+			"types": "./lib/RTCSession/WebRTCMediaHandler.d.ts",
+			"default": "./lib/RTCSession/WebRTCMediaHandler.js"
 		},
 		"./SIPMessage": {
 			"types": "./lib/SIPMessage.d.ts",
@@ -160,17 +168,33 @@
 			"types": "./lib/RTCSession/Info.d.ts",
 			"default": "./lib/RTCSession/Info.js"
 		},
+		"./lib/RTCSession/MediaHandler": {
+			"types": "./lib/RTCSession/MediaHandler.d.ts",
+			"default": "./lib/RTCSession/MediaHandler.js"
+		},
 		"./lib/RTCSession/Info.js": {
 			"types": "./lib/RTCSession/Info.d.ts",
 			"default": "./lib/RTCSession/Info.js"
+		},
+		"./lib/RTCSession/MediaHandler.js": {
+			"types": "./lib/RTCSession/MediaHandler.d.ts",
+			"default": "./lib/RTCSession/MediaHandler.js"
 		},
 		"./lib/RTCSession/ReferSubscriber": {
 			"types": "./lib/RTCSession/ReferSubscriber.d.ts",
 			"default": "./lib/RTCSession/ReferSubscriber.js"
 		},
+		"./lib/RTCSession/WebRTCMediaHandler": {
+			"types": "./lib/RTCSession/WebRTCMediaHandler.d.ts",
+			"default": "./lib/RTCSession/WebRTCMediaHandler.js"
+		},
 		"./lib/RTCSession/ReferSubscriber.js": {
 			"types": "./lib/RTCSession/ReferSubscriber.d.ts",
 			"default": "./lib/RTCSession/ReferSubscriber.js"
+		},
+		"./lib/RTCSession/WebRTCMediaHandler.js": {
+			"types": "./lib/RTCSession/WebRTCMediaHandler.d.ts",
+			"default": "./lib/RTCSession/WebRTCMediaHandler.js"
 		},
 		"./lib/SIPMessage": {
 			"types": "./lib/SIPMessage.d.ts",
@@ -278,6 +302,7 @@
 		"@types/debug": "^4.1.12",
 		"@types/events-alias": "npm:@types/events@^3.0.3",
 		"@types/sdp-transform": "^3.0.0",
+		"awaitqueue": "^3.3.1",
 		"debug": "^4.3.1",
 		"events": "^3.3.0",
 		"sdp-transform": "^3.0.0"
