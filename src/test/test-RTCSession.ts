@@ -1755,7 +1755,7 @@ describe('a browser that refuses to set the call up', () => {
 		expect(outcome.reported).toBe(true);
 		expect(outcome.failure).toMatchObject({
 			originator: 'local',
-			cause: constants.Cause.WEBRTC_ERROR,
+			cause: constants.Cause.MEDIA_ERROR,
 		});
 		expect(outcome.invites).toBe(0);
 	});
@@ -1786,7 +1786,7 @@ describe('a browser that refuses to set the call up', () => {
 
 		expect(outcome.failure).toMatchObject({
 			originator: 'system',
-			cause: constants.Cause.WEBRTC_ERROR,
+			cause: constants.Cause.MEDIA_ERROR,
 		});
 		expect(outcome.statuses).toContain(488);
 	});

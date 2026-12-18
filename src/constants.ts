@@ -124,10 +124,10 @@ export enum Cause {
 	 */
 	BYE = 'Terminated',
 	/**
-	 * The WebRTC stack failed, for instance while negotiating or while
-	 * applying a session description.
+	 * The media handler failed, for instance while building a session
+	 * description or while applying the one of the peer.
 	 */
-	WEBRTC_ERROR = 'WebRTC Error',
+	MEDIA_ERROR = 'Media Error',
 	/**
 	 * The session was cancelled by the local or the remote peer.
 	 */

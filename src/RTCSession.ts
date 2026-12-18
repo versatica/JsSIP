@@ -1687,7 +1687,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 
 		const onFailed = (): void => {
 			this.terminate({
-				cause: Cause.WEBRTC_ERROR,
+				cause: Cause.MEDIA_ERROR,
 				status_code: 500,
 				reason_phrase: 'Hold Failed',
 			});
@@ -1753,7 +1753,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 
 		const onFailed = (): void => {
 			this.terminate({
-				cause: Cause.WEBRTC_ERROR,
+				cause: Cause.MEDIA_ERROR,
 				status_code: 500,
 				reason_phrase: 'Unhold Failed',
 			});
@@ -1807,7 +1807,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 
 		const onFailed = (): void => {
 			this.terminate({
-				cause: Cause.WEBRTC_ERROR,
+				cause: Cause.MEDIA_ERROR,
 				status_code: 500,
 				reason_phrase: 'Media Renegotiation Failed',
 			});
@@ -2405,7 +2405,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 						try {
 							await this.#mediaHandler!.setRemoteDescription('offer', e.sdp);
 						} catch (error) {
-							failure = { status: 488, cause: Cause.WEBRTC_ERROR };
+							failure = { status: 488, cause: Cause.MEDIA_ERROR };
 
 							throw error;
 						}
@@ -3125,7 +3125,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 
 			logger.warn('the initial offer could not be built [error:%o]', error);
 
-			this.#failed('local', null, Cause.WEBRTC_ERROR);
+			this.#failed('local', null, Cause.MEDIA_ERROR);
 
 			return;
 		}
