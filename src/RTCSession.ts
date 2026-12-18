@@ -427,6 +427,12 @@ export type ReInviteEvent = {
 	request: IncomingRequest;
 	/**
 	 * Called once the request has been answered, if the application sets it.
+	 *
+	 * @remarks
+	 * - This is the moment the call can be re-offered again. While the peer
+	 *   waits for its answer, {@link RTCSession.hold}, {@link RTCSession.unhold}
+	 *   and {@link RTCSession.renegotiate} return `false`. RFC 3261 section
+	 *   14.2: a UAS with a pending INVITE does not send one of its own.
 	 */
 	callback?: VoidFunction;
 	/**

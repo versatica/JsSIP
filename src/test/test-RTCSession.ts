@@ -2012,6 +2012,45 @@ describe('in-dialog requests', () => {
 		expect(onHold).toEqual({ local: true, remote: false });
 	});
 
+	// https://github.com/versatica/JsSIP/issues/806: a re-offer of ours has
+	// to wait until the one of the peer is answered. RFC 3261 section 14.2: a
+	// UAS with a pending INVITE does not send one of its own. `callback` is
+	// the moment the call can be re-offered again.
+	test('the call is re-offered from the callback of a re-INVITE', async () => {
+		const socket = new PeerSocket();
+		const [ua, session] = await placeCall(socket);
+
+		await reoffer(done => session.hold({}, done));
+
+		let whileAnswering: boolean | undefined;
+		let onceAnswered: boolean | undefined;
+
+		session.on('reinvite', data => {
+			whileAnswering = session.unhold();
+
+			data.callback = (): void => {
+				onceAnswered = session.unhold();
+			};
+		});
+
+		socket.reinvite('sendrecv');
+
+		await delay(100);
+
+		const offers = socket.directions();
+		const onHold = session.isOnHold();
+
+		await hangUp(ua, session);
+
+		// The peer is still waiting for its answer, so we may not re-offer.
+		expect(whileAnswering).toBe(false);
+		expect(onceAnswered).toBe(true);
+
+		// The initial offer, the one that holds, and the one that resumes.
+		expect(offers).toEqual(['sendrecv', 'sendonly', 'sendrecv']);
+		expect(onHold).toEqual({ local: false, remote: false });
+	});
+
 	test('the peer holding us leaves our own media on offer', async () => {
 		const socket = new PeerSocket();
 		const [ua, session, mediaHandler] = await placeCall(socket);
