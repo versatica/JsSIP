@@ -122,7 +122,7 @@ export enum Cause {
 	/**
 	 * The session was ended with a BYE.
 	 */
-	BYE = 'Terminated',
+	TERMINATED = 'Terminated',
 	/**
 	 * The media handler failed, for instance while building a session
 	 * description or while applying the one of the peer.

@@ -24,6 +24,7 @@ The media of a call is carried by a `MediaHandler` the application builds and gi
 - UA: The deprecated `get()` and `set()` are removed. Each parameter that can be changed while the UA runs has an accessor of its own.
 - Constants: The `USER_DENIED_MEDIA_ACCESS` cause is removed.
 - Constants: The `WEBRTC_ERROR` cause is renamed `MEDIA_ERROR`, and its value goes from `'WebRTC Error'` to `'Media Error'`. The media handler the application builds may carry no WebRTC at all.
+- Constants: The `BYE` cause is renamed `TERMINATED`, after the outcome it reports. Its value is `'Terminated'` as before.
 - The event map of each class is renamed from `<Thing>EventMap` to `<Thing>Events`, which is how mediasoup-client and rtp.js name theirs: `UAEvents`, `RTCSessionEvents`, `MessageEvents`, `OptionsEvents`, `SubscriberEvents`, `NotifierEvents`, `DTMFEvents`, `InfoEvents` and `ReferSubscriberEvents`.
 - Constants: The `causes` enum is renamed `Cause`. Use `JsSIP.C.Cause`.
 - RTCSession: The `DTMF_TRANSPORT` enum moves to `RTCSession`, next to the `transportType` option of `sendDTMF()` that takes it. It is no longer on `JsSIP.constants`.

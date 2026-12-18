@@ -629,7 +629,7 @@ describe('RTCSession', () => {
 		expect(events).toEqual([
 			'connecting',
 			'confirmed',
-			`ended ${constants.Cause.BYE}`,
+			`ended ${constants.Cause.TERMINATED}`,
 		]);
 	});
 
@@ -933,7 +933,7 @@ describe('RTCSession', () => {
 		// Give the re-offer, which the queue turned down, its turn to fail.
 		await new Promise(resolve => setTimeout(resolve, 0));
 
-		expect(reported).toEqual([`ended ${constants.Cause.BYE}`]);
+		expect(reported).toEqual([`ended ${constants.Cause.TERMINATED}`]);
 	});
 
 	test('the offer waits until the candidates are gathered', async () => {
@@ -1088,7 +1088,7 @@ describe('RTCSession', () => {
 
 		expect(end).toMatchObject({
 			originator: 'remote',
-			cause: constants.Cause.BYE,
+			cause: constants.Cause.TERMINATED,
 		});
 	});
 
@@ -1660,7 +1660,7 @@ describe('call transfer', () => {
 		expect(socket.replacesStatuses()).toEqual([100, 180, 200]);
 		expect(end).toMatchObject({
 			originator: 'local',
-			cause: constants.Cause.BYE,
+			cause: constants.Cause.TERMINATED,
 		});
 
 		// The call that was taken over is hung up, the new one carries on.

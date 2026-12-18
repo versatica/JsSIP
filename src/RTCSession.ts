@@ -154,7 +154,7 @@ export type TerminateOptions = RejectOptions & {
 	/**
 	 * Why the call is being ended, as the `ended` event reports it.
 	 *
-	 * @defaultValue {@link Constants.Cause.BYE}
+	 * @defaultValue {@link Constants.Cause.TERMINATED}
 	 */
 	cause?: Cause | string;
 };
@@ -1217,7 +1217,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 			throw new InvalidStateError(this.#status);
 		}
 
-		const cause = options.cause || Cause.BYE;
+		const cause = options.cause || Cause.TERMINATED;
 		const extraHeaders = utils.cloneArray(options.extraHeaders);
 		const body = options.body;
 
@@ -2035,14 +2035,14 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 						this.#status === Status.WAITING_FOR_ACK
 					) {
 						request.reply(200);
-						this.#ended('remote', request, Cause.BYE);
+						this.#ended('remote', request, Cause.TERMINATED);
 					} else if (
 						this.#status === Status.INVITE_RECEIVED ||
 						this.#status === Status.WAITING_FOR_ANSWER
 					) {
 						request.reply(200);
 						this.#incoming.reply(487, 'BYE Received');
-						this.#ended('remote', request, Cause.BYE);
+						this.#ended('remote', request, Cause.TERMINATED);
 					} else {
 						request.reply(403, 'Wrong Status');
 					}
