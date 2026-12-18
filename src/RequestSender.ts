@@ -1,4 +1,4 @@
-import { Method } from './Constants';
+import { Method } from './constants';
 import {
 	DigestAuthentication,
 	type DigestChallenge,

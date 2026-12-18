@@ -1,5 +1,5 @@
-import { Cause, SIP, SIP_ERROR_CAUSES } from './Constants';
-import * as Grammar from './Grammar';
+import { Cause, SIP, SIP_ERROR_CAUSES } from './constants';
+import * as grammar from './grammar';
 import { URI } from './URI';
 
 export const noop = (): void => {};
@@ -89,7 +89,7 @@ export const hostType = (host?: string): string | undefined => {
 	if (!host) {
 		return undefined;
 	} else {
-		const parsed = Grammar.parse(host, 'host');
+		const parsed = grammar.parse(host, 'host');
 
 		if (parsed !== -1) {
 			return parsed.host_type;
@@ -142,7 +142,7 @@ export const validateReplaces = (uri: URI): string | undefined => {
 		return undefined;
 	}
 
-	return Grammar.parse(replaces, 'Replaces') === -1 ? undefined : replaces;
+	return grammar.parse(replaces, 'Replaces') === -1 ? undefined : replaces;
 };
 
 /**

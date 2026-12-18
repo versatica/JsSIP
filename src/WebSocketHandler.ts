@@ -4,10 +4,10 @@
  * @module WebSocketHandler
  */
 
-import * as Grammar from './Grammar';
+import * as grammar from './grammar';
 import { Logger } from './Logger';
 import type { SocketHandler } from './SocketHandler';
-import { noop } from './Utils';
+import { noop } from './utils';
 
 const logger = new Logger('WebSocketHandler');
 
@@ -76,7 +76,7 @@ export class WebSocketHandler implements SocketHandler {
 
 		this.#url = url;
 
-		const parsedUrl = Grammar.parse(url, 'absoluteURI');
+		const parsedUrl = grammar.parse(url, 'absoluteURI');
 
 		if (parsedUrl === -1) {
 			logger.warn(`invalid WebSocket URI: ${url}`);

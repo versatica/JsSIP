@@ -1,6 +1,6 @@
 import type { Configuration } from './Configuration';
 import * as config from './Configuration';
-import { Method, SIPS } from './Constants';
+import { Method, SIPS } from './constants';
 import type { Credentials } from './Credentials';
 import {
 	Dialog,
@@ -9,12 +9,12 @@ import {
 	Status as DialogStatus,
 } from './Dialog';
 import { EnhancedEventEmitter } from './enhancedEvents';
-import { ConfigurationError } from './Exceptions';
+import { ConfigurationError } from './exceptions';
 import { Logger } from './Logger';
 import { Message, type SendMessageOptions } from './Message';
 import { Notifier, type NotifierOptions } from './Notifier';
 import { Options, type SendOptionsOptions } from './Options';
-import { parseMessage } from './Parser';
+import { parseMessage } from './parser';
 import {
 	type RegisteredEvent,
 	Registrator,
@@ -46,7 +46,7 @@ import {
 } from './Transport';
 import type { UACore } from './UACore';
 import { URI } from './URI';
-import { createRandomToken } from './Utils';
+import { createRandomToken } from './utils';
 
 const logger = new Logger('UA');
 
@@ -516,7 +516,7 @@ export type SipEventEvent = {
 /**
  * The events a {@link UA} emits.
  */
-export type UAEventMap = {
+export type UAEvents = {
 	/**
 	 * A socket is being connected, once per attempt.
 	 */
@@ -612,7 +612,7 @@ export type UAEventMap = {
  * ua.start();
  * ```
  */
-export class UA extends EnhancedEventEmitter<UAEventMap> implements UACore {
+export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 	// The transaction tables, indexed by transaction id.
 	readonly #transactions: Transactions.TransactionRegistry = {
 		nist: new Map(),
@@ -1146,115 +1146,6 @@ export class UA extends EnhancedEventEmitter<UAEventMap> implements UACore {
 
 		this.#mayClose();
 	}
-
-	/**
-	 * Read back a configuration parameter.
-	 *
-	 * @deprecated Each parameter has an accessor of its own:
-	 *   {@link UA.authorizationUser}, {@link UA.realm}, {@link UA.ha1} and
-	 *   {@link UA.authorizationJwt}.
-	 *
-	 * @remarks
-	 * - Only those four can be read. Anything else logs a warning and gives
-	 *   `undefined`.
-	 */
-	get(parameter: string): string | undefined {
-		switch (parameter) {
-			case 'authorization_user': {
-				return this.authorizationUser;
-			}
-
-			case 'realm': {
-				return this.realm;
-			}
-
-			case 'ha1': {
-				return this.ha1;
-			}
-
-			case 'authorization_jwt': {
-				return this.authorizationJwt;
-			}
-
-			default: {
-				logger.warn('get() | cannot get "%s" parameter in runtime', parameter);
-
-				return undefined;
-			}
-		}
-	}
-
-	/**
-	 * Change a configuration parameter while the UA is running.
-	 *
-	 * @returns Whether the parameter is one that can be set.
-	 *
-	 * @deprecated Each parameter has an accessor of its own:
-	 *   {@link UA.authorizationUser}, {@link UA.password}, {@link UA.realm},
-	 *   {@link UA.ha1}, {@link UA.authorizationJwt}, {@link UA.displayName}
-	 *   and {@link UA.extraHeaders}.
-	 *
-	 * @remarks
-	 * - Only those seven can be set. Anything else logs a warning and gives
-	 *   `false`.
-	 */
-	set(parameter: string, value: unknown): boolean {
-		switch (parameter) {
-			case 'authorization_user': {
-				this.authorizationUser = String(value);
-
-				break;
-			}
-
-			case 'password': {
-				this.password = String(value);
-
-				break;
-			}
-
-			case 'realm': {
-				this.realm = String(value);
-
-				break;
-			}
-
-			case 'ha1': {
-				this.ha1 = String(value);
-
-				break;
-			}
-
-			case 'authorization_jwt': {
-				this.authorizationJwt = String(value);
-
-				break;
-			}
-
-			case 'display_name': {
-				this.displayName = value as string;
-
-				break;
-			}
-
-			case 'extra_headers': {
-				this.extraHeaders = value as string[];
-
-				break;
-			}
-
-			default: {
-				logger.warn('set() | cannot set "%s" parameter in runtime', parameter);
-
-				return false;
-			}
-		}
-
-		return true;
-	}
-
-	// ==========================
-	// Event Handlers.
-	// ==========================
 
 	/**
 	 * Build the transaction an outgoing request is sent over, and hold it

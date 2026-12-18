@@ -4,15 +4,15 @@
  * @module RTCSession/ReferSubscriber
  */
 
-import { Cause, Method } from '../Constants';
+import { Cause, Method } from '../constants';
 import type { DialogId } from '../Dialog';
 import type { GetRequestSender } from '../Dialog/RequestSender';
 import { EnhancedEventEmitter } from '../enhancedEvents';
-import * as Grammar from '../Grammar';
+import * as grammar from '../grammar';
 import { Logger } from '../Logger';
 import type { IncomingRequest, IncomingResponse } from '../SIPMessage';
 import { URI } from '../URI';
-import * as Utils from '../Utils';
+import * as utils from '../utils';
 
 const logger = new Logger('RTCSession:ReferSubscriber');
 
@@ -53,13 +53,13 @@ export type ReferNotifyEvent = {
 	 * Status line of the `message/sipfrag` body of the NOTIFY, so the status
 	 * the transferred call has reached.
 	 */
-	status_line: Grammar.StatusLine;
+	status_line: grammar.StatusLine;
 };
 
 /**
  * The events a {@link ReferSubscriber} emits.
  */
-export type ReferSubscriberEventMap = {
+export type ReferSubscriberEvents = {
 	/**
 	 * The REFER got a positive final response, so the peer took the transfer
 	 * on.
@@ -104,8 +104,8 @@ export type ReferSubscriberEventMap = {
  * of `send()`.
  */
 export type ReferSubscriberEventHandlers = {
-	[K in keyof ReferSubscriberEventMap]: (
-		...args: ReferSubscriberEventMap[K]
+	[K in keyof ReferSubscriberEvents]: (
+		...args: ReferSubscriberEvents[K]
 	) => void;
 };
 
@@ -161,7 +161,7 @@ export type SendReferOptions = {
  * });
  * ```
  */
-export class ReferSubscriber extends EnhancedEventEmitter<ReferSubscriberEventMap> {
+export class ReferSubscriber extends EnhancedEventEmitter<ReferSubscriberEvents> {
 	#localUri: URI;
 	#contact: string | null;
 	#id?: number;
@@ -203,8 +203,8 @@ export class ReferSubscriber extends EnhancedEventEmitter<ReferSubscriberEventMa
 	sendRefer(target: URI | string, options: SendReferOptions = {}): void {
 		logger.debug('sendRefer()');
 
-		const extraHeaders = Utils.cloneArray(options.extraHeaders);
-		const eventHandlers = Utils.cloneObject(options.eventHandlers);
+		const extraHeaders = utils.cloneArray(options.extraHeaders);
+		const eventHandlers = utils.cloneObject(options.eventHandlers);
 
 		// Set event handlers. They are registered one by one, rather than by
 		// iterating the object, so that each listener keeps the signature of the
@@ -331,7 +331,7 @@ export class ReferSubscriber extends EnhancedEventEmitter<ReferSubscriberEventMa
 			return;
 		}
 
-		const status_line: Grammar.StatusLine | -1 = Grammar.parse(
+		const status_line: grammar.StatusLine | -1 = grammar.parse(
 			request.body.trim().split('\r\n', 1)[0]!,
 			'Status_Line'
 		);

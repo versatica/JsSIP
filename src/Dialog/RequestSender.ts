@@ -1,4 +1,4 @@
-import { Method } from '../Constants';
+import { Method } from '../constants';
 import type { Dialog, DialogRequestOptions } from '../Dialog';
 import { EnhancedEventEmitter } from '../enhancedEvents';
 import { RequestSender } from '../RequestSender';

@@ -1,5 +1,5 @@
 import { setTimeout as delay } from 'timers/promises';
-import type { EventHeader, SubscriptionStateHeader } from '../Grammar';
+import type { EventHeader, SubscriptionStateHeader } from '../grammar';
 import { UA } from '../JsSIP';
 import { type Subscriber, TerminationCode } from '../Subscriber';
 import LoopSocket from './include/LoopSocket';

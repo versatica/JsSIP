@@ -1,5 +1,5 @@
 import { Logger } from './Logger';
-import { calculateMD5, createRandomToken } from './Utils';
+import { calculateMD5, createRandomToken } from './utils';
 
 const logger = new Logger('DigestAuthentication');
 

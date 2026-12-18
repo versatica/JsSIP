@@ -1,6 +1,6 @@
 import { once } from 'events';
 import { setTimeout as delay } from 'timers/promises';
-import { C, UA } from '../JsSIP';
+import { constants, UA } from '../JsSIP';
 import type { RTCSession, RTCSessionEventHandlers } from '../RTCSession';
 import type { MediaKinds } from '../RTCSession/MediaHandler';
 import {
@@ -629,7 +629,7 @@ describe('RTCSession', () => {
 		expect(events).toEqual([
 			'connecting',
 			'confirmed',
-			`ended ${C.causes.BYE}`,
+			`ended ${constants.Cause.BYE}`,
 		]);
 	});
 
@@ -933,7 +933,7 @@ describe('RTCSession', () => {
 		// Give the re-offer, which the queue turned down, its turn to fail.
 		await new Promise(resolve => setTimeout(resolve, 0));
 
-		expect(reported).toEqual([`ended ${C.causes.BYE}`]);
+		expect(reported).toEqual([`ended ${constants.Cause.BYE}`]);
 	});
 
 	test('the offer waits until the candidates are gathered', async () => {
@@ -1034,7 +1034,7 @@ describe('RTCSession', () => {
 
 		expect(failure).toMatchObject({
 			originator: 'remote',
-			cause: C.causes.BUSY,
+			cause: constants.Cause.BUSY,
 		});
 
 		// A failed INVITE is still acknowledged, and no BYE follows it.
@@ -1086,7 +1086,10 @@ describe('RTCSession', () => {
 			EVENT.ENDED,
 		]);
 
-		expect(end).toMatchObject({ originator: 'remote', cause: C.causes.BYE });
+		expect(end).toMatchObject({
+			originator: 'remote',
+			cause: constants.Cause.BYE,
+		});
 	});
 
 	// Answering has to put our media on the transceivers the offer made. A
@@ -1348,7 +1351,7 @@ describe('RTCSession', () => {
 		expect(events).toEqual([EVENT.PROGRESS, EVENT.FAILED]);
 		expect(failure).toMatchObject({
 			originator: 'local',
-			cause: C.causes.REJECTED,
+			cause: constants.Cause.REJECTED,
 		});
 	});
 });
@@ -1655,7 +1658,10 @@ describe('call transfer', () => {
 		await stopUA(ua);
 
 		expect(socket.replacesStatuses()).toEqual([100, 180, 200]);
-		expect(end).toMatchObject({ originator: 'local', cause: C.causes.BYE });
+		expect(end).toMatchObject({
+			originator: 'local',
+			cause: constants.Cause.BYE,
+		});
 
 		// The call that was taken over is hung up, the new one carries on.
 		expect(byes).toBe(1);
@@ -1749,7 +1755,7 @@ describe('a browser that refuses to set the call up', () => {
 		expect(outcome.reported).toBe(true);
 		expect(outcome.failure).toMatchObject({
 			originator: 'local',
-			cause: C.causes.WEBRTC_ERROR,
+			cause: constants.Cause.WEBRTC_ERROR,
 		});
 		expect(outcome.invites).toBe(0);
 	});
@@ -1780,7 +1786,7 @@ describe('a browser that refuses to set the call up', () => {
 
 		expect(outcome.failure).toMatchObject({
 			originator: 'system',
-			cause: C.causes.WEBRTC_ERROR,
+			cause: constants.Cause.WEBRTC_ERROR,
 		});
 		expect(outcome.statuses).toContain(488);
 	});
@@ -1790,7 +1796,7 @@ describe('a browser that refuses to set the call up', () => {
 
 		expect(outcome.failure).toMatchObject({
 			originator: 'system',
-			cause: C.causes.INTERNAL_ERROR,
+			cause: constants.Cause.INTERNAL_ERROR,
 		});
 		expect(outcome.statuses).toContain(500);
 	});

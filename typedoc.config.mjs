@@ -35,8 +35,8 @@
 /** @type {Partial<import('typedoc').TypeDocOptions>} */
 const config = {
 	entryPoints: [
-		'src/Constants.ts',
-		'src/Exceptions.ts',
+		'src/constants.ts',
+		'src/exceptions.ts',
 		'src/Message.ts',
 		'src/NameAddrHeader.ts',
 		'src/Notifier.ts',

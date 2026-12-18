@@ -3,7 +3,7 @@
  * other events and the options are typed with.
  *
  * @remarks
- * - Reachable as `JsSIP.C` at runtime, which also carries the SIP constants we
+ * - Reachable as `JsSIP.constants` at runtime, which also carries the SIP constants we
  *   work with internally.
  *
  * @module Constants
@@ -56,13 +56,13 @@ export type Direction = 'incoming' | 'outgoing';
  * @example
  * ```ts
  * session.on('failed', ({ cause }) => {
- *   if (cause === JsSIP.C.causes.BUSY) {
+ *   if (cause === JsSIP.constants.Cause.BUSY) {
  *     console.log('the callee is busy');
  *   }
  * });
  * ```
  */
-export enum causes {
+export enum Cause {
 	/**
 	 * The transport could not be established or was lost.
 	 */
@@ -162,17 +162,7 @@ export enum causes {
 }
 
 /**
- * {@link causes} under the name used internally, singular since each value is
- * one cause, and named after the `cause` field it is read from.
- *
- * @remarks
- * - The same enum, so a value of either is a value of the other. The one an
- *   application reaches through `JsSIP.C` is `causes`.
- */
-export { causes as Cause };
-
-/**
- * The SIP response codes each {@link causes} member is reported for, indexed
+ * The SIP response codes each {@link Cause} member is reported for, indexed
  * by the name of the cause.
  *
  * @internal
@@ -220,7 +210,7 @@ export type Method = (typeof Method)[keyof typeof Method];
  *
  * @example
  * ```ts
- * session.sendDTMF('1234', { transportType: JsSIP.C.DTMF_TRANSPORT.RFC2833 });
+ * session.sendDTMF('1234', { transportType: JsSIP.constants.DTMF_TRANSPORT.RFC2833 });
  * ```
  */
 export enum DTMF_TRANSPORT {

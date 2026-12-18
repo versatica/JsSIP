@@ -4,14 +4,14 @@
  * @module Notifier
  */
 
-import { Method } from './Constants';
+import { Method } from './constants';
 import { Dialog, type DialogId } from './Dialog';
 import { EnhancedEventEmitter } from './enhancedEvents';
-import { InvalidStateError } from './Exceptions';
+import { InvalidStateError } from './exceptions';
 import { Logger } from './Logger';
 import type { IncomingRequest } from './SIPMessage';
 import type { UACore } from './UACore';
-import * as Utils from './Utils';
+import * as utils from './utils';
 
 export type { DialogId } from './Dialog';
 
@@ -81,7 +81,7 @@ const DEFAULT_EXPIRES_SEC = 900;
 /**
  * The events a {@link Notifier} emits.
  */
-export type NotifierEventMap = {
+export type NotifierEvents = {
 	/**
 	 * A SUBSCRIBE arrived, the initial one included. `isUnsubscribe` tells a
 	 * refresh from the `Expires: 0` that ends the subscription.
@@ -156,7 +156,7 @@ export type NotifierOptions = {
  * });
  * ```
  */
-export class Notifier extends EnhancedEventEmitter<NotifierEventMap> {
+export class Notifier extends EnhancedEventEmitter<NotifierEvents> {
 	/**
 	 * Answer a SUBSCRIBE the UA cannot dispatch to an existing dialog,
 	 * invoking the callback when it is one a notifier could serve.
@@ -215,7 +215,7 @@ export class Notifier extends EnhancedEventEmitter<NotifierEventMap> {
 		if (expires) {
 			const parsedExpires = parseInt(expires);
 
-			if (!Utils.isDecimal(parsedExpires) || parsedExpires < 0) {
+			if (!utils.isDecimal(parsedExpires) || parsedExpires < 0) {
 				throw new TypeError(
 					'Invalid Expires header field in subscribe request'
 				);
@@ -280,7 +280,7 @@ export class Notifier extends EnhancedEventEmitter<NotifierEventMap> {
 		this.#state = pending ? State.PENDING : State.ACTIVE;
 
 		this.#contentType = contentType;
-		this.#headers = Utils.cloneArray(extraHeaders);
+		this.#headers = utils.cloneArray(extraHeaders);
 		this.#headers.push(`Event: ${eventName}`);
 
 		// Use contact from extraHeaders or create it.
@@ -298,7 +298,7 @@ export class Notifier extends EnhancedEventEmitter<NotifierEventMap> {
 			this.#headers.push(`Allow-Events: ${allowEvents}`);
 		}
 
-		subscribe.to_tag = Utils.newTag();
+		subscribe.to_tag = utils.newTag();
 	}
 
 	/**
@@ -563,7 +563,7 @@ export class Notifier extends EnhancedEventEmitter<NotifierEventMap> {
 			subsState += param;
 		}
 
-		let headers = Utils.cloneArray(this.#headers);
+		let headers = utils.cloneArray(this.#headers);
 
 		headers.push(subsState);
 

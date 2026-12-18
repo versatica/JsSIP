@@ -16,13 +16,13 @@
 			"types": "./lib/JsSIP.d.ts",
 			"default": "./lib/JsSIP.js"
 		},
-		"./Constants": {
-			"types": "./lib/Constants.d.ts",
-			"default": "./lib/Constants.js"
+		"./constants": {
+			"types": "./lib/constants.d.ts",
+			"default": "./lib/constants.js"
 		},
-		"./Exceptions": {
-			"types": "./lib/Exceptions.d.ts",
-			"default": "./lib/Exceptions.js"
+		"./exceptions": {
+			"types": "./lib/exceptions.d.ts",
+			"default": "./lib/exceptions.js"
 		},
 		"./Message": {
 			"types": "./lib/Message.d.ts",
@@ -92,21 +92,21 @@
 			"types": "./lib/WebSocketHandler.d.ts",
 			"default": "./lib/WebSocketHandler.js"
 		},
-		"./lib/Constants": {
-			"types": "./lib/Constants.d.ts",
-			"default": "./lib/Constants.js"
+		"./lib/constants": {
+			"types": "./lib/constants.d.ts",
+			"default": "./lib/constants.js"
 		},
-		"./lib/Constants.js": {
-			"types": "./lib/Constants.d.ts",
-			"default": "./lib/Constants.js"
+		"./lib/constants.js": {
+			"types": "./lib/constants.d.ts",
+			"default": "./lib/constants.js"
 		},
-		"./lib/Exceptions": {
-			"types": "./lib/Exceptions.d.ts",
-			"default": "./lib/Exceptions.js"
+		"./lib/exceptions": {
+			"types": "./lib/exceptions.d.ts",
+			"default": "./lib/exceptions.js"
 		},
-		"./lib/Exceptions.js": {
-			"types": "./lib/Exceptions.d.ts",
-			"default": "./lib/Exceptions.js"
+		"./lib/exceptions.js": {
+			"types": "./lib/exceptions.d.ts",
+			"default": "./lib/exceptions.js"
 		},
 		"./lib/Message": {
 			"types": "./lib/Message.d.ts",

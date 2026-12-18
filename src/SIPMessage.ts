@@ -9,10 +9,10 @@
  */
 
 import * as sdpTransform from 'sdp-transform';
-import * as JsSIP_C from './Constants';
-import { Method } from './Constants';
+import * as JsSIP_C from './constants';
+import { Method } from './constants';
 import type { EnhancedEventEmitter } from './enhancedEvents';
-import * as Grammar from './Grammar';
+import * as grammar from './grammar';
 import { Logger } from './Logger';
 import { NameAddrHeader } from './NameAddrHeader';
 import type { Status as TransactionStatus } from './Transactions';
@@ -25,7 +25,7 @@ import {
 	headerize,
 	newTag,
 	str_utf8_length,
-} from './Utils';
+} from './utils';
 
 const logger = new Logger('SIPMessage');
 
@@ -56,7 +56,7 @@ export type IncomingHeader = {
 	 * Parsed value, only set once the header field has been read through
 	 * {@link IncomingMessage.parseHeader}.
 	 */
-	parsed?: Grammar.Grammar;
+	parsed?: grammar.Grammar;
 };
 
 /**
@@ -626,7 +626,7 @@ export type IncomingMessageParams = {
 	/**
 	 * Value of the topmost Via header field.
 	 */
-	via?: Grammar.ViaHeader;
+	via?: grammar.ViaHeader;
 	/**
 	 * Branch parameter of the topmost Via header field.
 	 */
@@ -675,15 +675,15 @@ export type IncomingMessageParams = {
 	/**
 	 * Value of the Refer-To header field.
 	 */
-	refer_to?: Grammar.ReferToHeader;
+	refer_to?: grammar.ReferToHeader;
 	/**
 	 * Value of the Replaces header field.
 	 */
-	replaces?: Grammar.ReplacesHeader;
+	replaces?: grammar.ReplacesHeader;
 	/**
 	 * Value of the Event header field.
 	 */
-	event?: Grammar.EventHeader;
+	event?: grammar.EventHeader;
 };
 
 /**
@@ -843,7 +843,7 @@ export class IncomingMessage {
 		}
 
 		// Substitute '-' by '_' for grammar rule matching.
-		const parsed = Grammar.parse(value, name.replace(/-/g, '_'));
+		const parsed = grammar.parse(value, name.replace(/-/g, '_'));
 
 		if (parsed === -1) {
 			found.splice(idx, 1); // delete from headers
@@ -880,7 +880,7 @@ export class IncomingMessage {
 	/**
 	 * Value of the topmost Via header field.
 	 */
-	via?: Grammar.ViaHeader;
+	via?: grammar.ViaHeader;
 	/**
 	 * Branch parameter of the topmost Via header field, which identifies the
 	 * transaction.
@@ -935,16 +935,16 @@ export class IncomingMessage {
 	 * Value of the Refer-To header field, only set when the message carries
 	 * one.
 	 */
-	refer_to?: Grammar.ReferToHeader;
+	refer_to?: grammar.ReferToHeader;
 	/**
 	 * Value of the Replaces header field, only set when the message carries
 	 * one.
 	 */
-	replaces?: Grammar.ReplacesHeader;
+	replaces?: grammar.ReplacesHeader;
 	/**
 	 * Value of the Event header field, only set when the message carries one.
 	 */
-	event?: Grammar.EventHeader;
+	event?: grammar.EventHeader;
 
 	constructor({
 		data,

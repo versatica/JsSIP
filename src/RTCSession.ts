@@ -5,8 +5,8 @@
  */
 
 import { AwaitQueue } from 'awaitqueue';
-import * as JsSIP_C from './Constants';
-import { Cause, type Direction, Method, type Originator } from './Constants';
+import * as JsSIP_C from './constants';
+import { Cause, type Direction, Method, type Originator } from './constants';
 import {
 	Dialog,
 	DialogId,
@@ -19,7 +19,7 @@ import type {
 	GetRequestSender,
 } from './Dialog/RequestSender';
 import { EnhancedEventEmitter } from './enhancedEvents';
-import { InvalidStateError, NotSupportedError } from './Exceptions';
+import { InvalidStateError, NotSupportedError } from './exceptions';
 import { Logger } from './Logger';
 import { NameAddrHeader } from './NameAddrHeader';
 import { RequestSender } from './RequestSender';
@@ -53,12 +53,12 @@ import {
 	type OutgoingRequest,
 	type OutgoingRequestParams,
 } from './SIPMessage';
-import * as Timers from './Timers';
+import * as timers from './timers';
 import { Status as TransactionStatus } from './Transactions';
 import type { CallOptions, RTCSessionEvent } from './UA';
 import type { UACore } from './UACore';
 import { URI } from './URI';
-import * as Utils from './Utils';
+import * as utils from './utils';
 
 const logger = new Logger('RTCSession');
 
@@ -154,7 +154,7 @@ export type TerminateOptions = RejectOptions & {
 	/**
 	 * Why the call is being ended, as the `ended` event reports it.
 	 *
-	 * @defaultValue {@link Constants.causes.BYE}
+	 * @defaultValue {@link Constants.Cause.BYE}
 	 */
 	cause?: Cause | string;
 };
@@ -518,7 +518,7 @@ type ReofferOptions = {
 /**
  * The events a {@link RTCSession} emits.
  */
-export type RTCSessionEventMap = {
+export type RTCSessionEvents = {
 	/**
 	 * The local media is in and the ICE gathering is about to start, so just
 	 * before the initial INVITE or its 2xx goes out.
@@ -625,7 +625,7 @@ export type RTCSessionEventMap = {
  * of `UA.call()`.
  */
 export type RTCSessionEventHandlers = {
-	[K in keyof RTCSessionEventMap]: (...args: RTCSessionEventMap[K]) => void;
+	[K in keyof RTCSessionEvents]: (...args: RTCSessionEvents[K]) => void;
 };
 
 /**
@@ -645,7 +645,7 @@ export type RTCSessionEventHandlers = {
  * session.on('ended', ({ cause }) => console.log('call ended', cause));
  * ```
  */
-export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
+export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 	#ua: UACore;
 	#id?: string;
 	#status = Status.INIT;
@@ -678,7 +678,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 	#lateSdp = false;
 	// Whether a session description has answered our initial offer already.
 	#answered = false;
-	// SIP Timers.
+	// SIP timers.
 	#timers: {
 		ackTimer: ReturnType<typeof setTimeout> | undefined;
 		expiresTimer: ReturnType<typeof setTimeout> | undefined;
@@ -749,14 +749,6 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 	/**
 	 * User API
 	 */
-
-	// Expose session failed/ended causes as a property of the RTCSession instance.
-	//
-	// NOTE: Typed with the public name rather than `Cause`, so that it
-	// reads the same way in the declarations as in the documentation.
-	get causes(): typeof JsSIP_C.causes {
-		return JsSIP_C.causes;
-	}
 
 	/**
 	 * Identifier of the call, which is its Call-ID and its local tag.
@@ -922,23 +914,23 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		}
 
 		const originalTarget = target;
-		const eventHandlers = Utils.cloneObject(options.eventHandlers);
-		const extraHeaders = Utils.cloneArray(options.extraHeaders);
+		const eventHandlers = utils.cloneObject(options.eventHandlers);
+		const extraHeaders = utils.cloneArray(options.extraHeaders);
 
 		this.#useMediaHandler(options.mediaHandler);
 
 		this.#data = options.data || this.#data;
 
 		// Check target validity.
-		const targetUri = Utils.normalizeTarget(target, this.#ua.hostPortParams);
+		const targetUri = utils.normalizeTarget(target, this.#ua.hostPortParams);
 
 		if (!targetUri) {
 			throw new TypeError(`Invalid target: ${originalTarget}`);
 		}
 
-		// Session Timers.
+		// Session timers.
 		if (this.#sessionTimers.enabled) {
-			if (Utils.isDecimal(options.sessionTimersExpires)) {
+			if (utils.isDecimal(options.sessionTimersExpires)) {
 				if (options.sessionTimersExpires! >= JsSIP_C.MIN_SESSION_EXPIRES_SEC) {
 					this.#sessionTimers.defaultExpires = options.sessionTimersExpires!;
 				} else {
@@ -956,7 +948,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		}
 
 		// Session parameter initialization.
-		this.#fromTag = Utils.newTag();
+		this.#fromTag = utils.newTag();
 
 		// Set anonymous property.
 		const anonymous = options.anonymous || false;
@@ -1071,7 +1063,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 
 		// Set the to_tag before
 		// replying a response code that will create a dialog.
-		request.to_tag = Utils.newTag();
+		request.to_tag = utils.newTag();
 
 		/**
 		 * A dialog creation error can only be caused by the received request,
@@ -1154,15 +1146,15 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		}
 
 		const request = this.#incoming;
-		const extraHeaders = Utils.cloneArray(options.extraHeaders);
+		const extraHeaders = utils.cloneArray(options.extraHeaders);
 
 		this.#useMediaHandler(options.mediaHandler);
 
 		this.#data = options.data || this.#data;
 
-		// Session Timers.
+		// Session timers.
 		if (this.#sessionTimers.enabled) {
-			if (Utils.isDecimal(options.sessionTimersExpires)) {
+			if (utils.isDecimal(options.sessionTimersExpires)) {
 				if (options.sessionTimersExpires! >= JsSIP_C.MIN_SESSION_EXPIRES_SEC) {
 					this.#sessionTimers.defaultExpires = options.sessionTimersExpires!;
 				} else {
@@ -1206,7 +1198,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		}
 
 		const cause = options.cause || Cause.BYE;
-		const extraHeaders = Utils.cloneArray(options.extraHeaders);
+		const extraHeaders = utils.cloneArray(options.extraHeaders);
 		const body = options.body;
 
 		let cancelReason;
@@ -1390,7 +1382,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		}
 
 		// Check duration.
-		if (duration && !Utils.isDecimal(duration)) {
+		if (duration && !utils.isDecimal(duration)) {
 			throw new TypeError(`Invalid tone duration: ${duration}`);
 		} else if (!duration) {
 			duration = DTMF_DEFAULT_DURATION_MS;
@@ -1411,7 +1403,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		options.duration = duration;
 
 		// Check interToneGap.
-		if (interToneGap && !Utils.isDecimal(interToneGap)) {
+		if (interToneGap && !utils.isDecimal(interToneGap)) {
 			throw new TypeError(`Invalid interToneGap: ${interToneGap}`);
 		} else if (!interToneGap) {
 			interToneGap = DTMF_DEFAULT_INTER_TONE_GAP_MS;
@@ -1846,7 +1838,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		}
 
 		// Check target validity.
-		const targetUri = Utils.normalizeTarget(target, this.#ua.hostPortParams);
+		const targetUri = utils.normalizeTarget(target, this.#ua.hostPortParams);
 
 		if (!targetUri) {
 			throw new TypeError(`Invalid target: ${originalTarget}`);
@@ -2270,7 +2262,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 			clearTimeout(timer);
 		}
 
-		// Clear Session Timers.
+		// Clear Session timers.
 		clearTimeout(this.#sessionTimers.timer);
 
 		// Terminate confirmed dialog, unless the BYE is being held back:
@@ -2311,7 +2303,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 	 *  since it is destroyed when receiving the first 2xx answer
 	 */
 	#setInvite2xxTimer(request: IncomingRequest, body?: string): void {
-		let timeout = Timers.T1;
+		let timeout = timers.T1;
 
 		function invite2xxRetransmission(this: RTCSession): void {
 			if (this.#status !== Status.WAITING_FOR_ACK) {
@@ -2320,11 +2312,11 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 
 			request.reply(200, null, [`Contact: ${this.#contact}`], body);
 
-			if (timeout < Timers.T2) {
+			if (timeout < timers.T2) {
 				timeout = timeout * 2;
 
-				if (timeout > Timers.T2) {
-					timeout = Timers.T2;
+				if (timeout > timers.T2) {
+					timeout = timers.T2;
 				}
 			}
 
@@ -2354,7 +2346,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 				this.sendRequest(Method.BYE);
 				this.#ended('remote', null, Cause.NO_ACK);
 			}
-		}, Timers.TIMER_H);
+		}, timers.TIMER_H);
 	}
 
 	/**
@@ -2620,7 +2612,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 
 			const statusCode = options.status_code || 403;
 			const reasonPhrase = options.reason_phrase || '';
-			const extraHeaders = Utils.cloneArray(options.extraHeaders);
+			const extraHeaders = utils.cloneArray(options.extraHeaders);
 
 			if (this.#status !== Status.CONFIRMED) {
 				return false;
@@ -2724,7 +2716,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 
 			const statusCode = options.status_code || 403;
 			const reasonPhrase = options.reason_phrase || '';
-			const extraHeaders = Utils.cloneArray(options.extraHeaders);
+			const extraHeaders = utils.cloneArray(options.extraHeaders);
 
 			if (this.#status !== Status.CONFIRMED) {
 				return false;
@@ -2856,7 +2848,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		let replaces: string | undefined;
 
 		if (request.refer_to.uri.hasHeader('replaces')) {
-			replaces = Utils.validateReplaces(request.refer_to.uri);
+			replaces = utils.validateReplaces(request.refer_to.uri);
 
 			if (replaces === undefined) {
 				logger.debug('Refer-To header field carries an unusable Replaces');
@@ -2940,7 +2932,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 
 			// Consider the Replaces header present in the Refer-To URI.
 			if (replaces !== undefined) {
-				options.extraHeaders = Utils.cloneArray(options.extraHeaders);
+				options.extraHeaders = utils.cloneArray(options.extraHeaders);
 				options.extraHeaders.push(`Replaces: ${replaces}`);
 			}
 
@@ -3289,7 +3281,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 				void this.#mediaAwaitQueue
 					.push(() => this.#mediaHandler!.setRemoteDescription('answer', e.sdp))
 					.then(() => {
-						// Handle Session Timers.
+						// Handle Session timers.
 						this.#handleSessionTimersInIncomingResponse(response);
 
 						this.#accepted('remote', response);
@@ -3309,7 +3301,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 			}
 
 			default: {
-				const cause = Utils.sipErrorCause(response.status_code);
+				const cause = utils.sipErrorCause(response.status_code);
 
 				this.#failed('remote', response, cause);
 			}
@@ -3319,14 +3311,14 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 	async #sendReinvite(options: ReofferOptions = {}): Promise<void> {
 		logger.debug('sendReinvite()');
 
-		const extraHeaders = Utils.cloneArray(options.extraHeaders);
+		const extraHeaders = utils.cloneArray(options.extraHeaders);
 
 		let succeeded = false;
 
 		extraHeaders.push(`Contact: ${this.#contact}`);
 		extraHeaders.push('Content-Type: application/sdp');
 
-		// Session Timers.
+		// Session timers.
 		if (this.#sessionTimers.running) {
 			extraHeaders.push(
 				`Session-Expires: ${this.#sessionTimers.currentExpires};refresher=${this.#sessionTimers.refresher ? 'uac' : 'uas'}`
@@ -3386,7 +3378,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 				return;
 			}
 
-			// Handle Session Timers.
+			// Handle Session timers.
 			this.#handleSessionTimersInIncomingResponse(response);
 
 			// Must have SDP answer.
@@ -3437,14 +3429,14 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 	async #sendUpdate(options: ReofferOptions = {}): Promise<void> {
 		logger.debug('sendUpdate()');
 
-		const extraHeaders = Utils.cloneArray(options.extraHeaders);
+		const extraHeaders = utils.cloneArray(options.extraHeaders);
 		const sdpOffer = options.sdpOffer || false;
 
 		let succeeded = false;
 
 		extraHeaders.push(`Contact: ${this.#contact}`);
 
-		// Session Timers.
+		// Session timers.
 		if (this.#sessionTimers.running) {
 			extraHeaders.push(
 				`Session-Expires: ${this.#sessionTimers.currentExpires};refresher=${this.#sessionTimers.refresher ? 'uac' : 'uas'}`
@@ -3540,7 +3532,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 				return;
 			}
 
-			// Handle Session Timers.
+			// Handle Session timers.
 			this.#handleSessionTimersInIncomingResponse(response);
 
 			// Must have SDP answer.

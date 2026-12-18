@@ -1,7 +1,7 @@
 import {
 	CONNECTION_RECOVERY_MAX_INTERVAL_SEC,
 	CONNECTION_RECOVERY_MIN_INTERVAL_SEC,
-} from './Constants';
+} from './constants';
 import { EnhancedEventEmitter } from './enhancedEvents';
 import { Logger } from './Logger';
 import {
@@ -9,7 +9,7 @@ import {
 	type SocketHandler,
 	type WeightedSocket,
 } from './SocketHandler';
-import { noop } from './Utils';
+import { noop } from './utils';
 
 const logger = new Logger('Transport');
 

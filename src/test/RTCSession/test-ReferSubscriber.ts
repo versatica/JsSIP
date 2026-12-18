@@ -1,4 +1,4 @@
-import { causes } from '../../Constants';
+import { Cause } from '../../constants';
 import type {
 	DialogRequestSender,
 	DialogRequestSenderEvents,
@@ -188,12 +188,12 @@ describe('the outcome of the REFER', () => {
 		});
 
 		expect(reported).toEqual([
-			['requestFailed', { response: RESPONSE, cause: causes.REJECTED }],
-			['requestFailed', { response: null, cause: causes.CONNECTION_ERROR }],
-			['requestFailed', { response: null, cause: causes.REQUEST_TIMEOUT }],
+			['requestFailed', { response: RESPONSE, cause: Cause.REJECTED }],
+			['requestFailed', { response: null, cause: Cause.CONNECTION_ERROR }],
+			['requestFailed', { response: null, cause: Cause.REQUEST_TIMEOUT }],
 			// Only a response the peer sent is reported, so a dialog error
 			// carries none even though one went into it.
-			['requestFailed', { response: null, cause: causes.DIALOG_ERROR }],
+			['requestFailed', { response: null, cause: Cause.DIALOG_ERROR }],
 		]);
 	});
 

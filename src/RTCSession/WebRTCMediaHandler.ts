@@ -9,7 +9,7 @@
  */
 
 import { EnhancedEventEmitter } from '../enhancedEvents';
-import { NotSupportedError } from '../Exceptions';
+import { NotSupportedError } from '../exceptions';
 import { Logger } from '../Logger';
 import {
 	MEDIA_KINDS,

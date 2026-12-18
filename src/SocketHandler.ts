@@ -4,9 +4,9 @@
  * @module SocketHandler
  */
 
-import * as Grammar from './Grammar';
+import * as grammar from './grammar';
 import { Logger } from './Logger';
-import { isFunction, isString } from './Utils';
+import { isFunction, isString } from './utils';
 
 const logger = new Logger('SocketHandler');
 
@@ -177,7 +177,7 @@ export const isSocketHandler = (socket: unknown): socket is SocketHandler => {
 			);
 		}
 
-		if (Grammar.parse(candidate.sip_uri!, 'SIP_URI') === -1) {
+		if (grammar.parse(candidate.sip_uri!, 'SIP_URI') === -1) {
 			logger.warn('missing or invalid JsSIP.SocketHandler sip_uri property');
 
 			throw new Error(
