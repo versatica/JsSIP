@@ -1,5 +1,5 @@
 import { setTimeout as delay } from 'timers/promises';
-import { C, Exceptions, UA, WebSocketInterface } from '../JsSIP';
+import { constants, exceptions, UA, WebSocketHandler } from '../JsSIP';
 import type { UAContactOptions } from '../UA';
 import * as consts from './include/consts';
 import RegistrarSocket from './include/RegistrarSocket';
@@ -12,14 +12,14 @@ import './include/common';
 describe('UA', () => {
 	test('UA wrong configuration', () => {
 		expect(() => new UA({ lalala: 'lololo' } as never)).toThrow(
-			Exceptions.ConfigurationError
+			exceptions.ConfigurationError
 		);
 	});
 
 	test('UA no WS connection', () => {
 		const ua = new UA(
 			consts.uaConfiguration({
-				sockets: new WebSocketInterface(consts.SOCKET_DESCRIPTION.url),
+				sockets: new WebSocketHandler(consts.SOCKET_DESCRIPTION.url),
 			})
 		);
 
@@ -77,7 +77,7 @@ describe('UA', () => {
 		ua.sendMessage('test', 'FAIL WITH CONNECTION_ERROR PLEASE', {
 			eventHandlers: {
 				failed: e => {
-					expect(e.cause).toEqual(C.causes.CONNECTION_ERROR);
+					expect(e.cause).toEqual(constants.Cause.CONNECTION_ERROR);
 				},
 			},
 		});
@@ -216,18 +216,6 @@ describe('configuration parameters', () => {
 
 		expect(ua.ha1).toBe('hash');
 		expect(ua.password).toBeUndefined();
-	});
-
-	test('the deprecated get() and set() reach the same ones', () => {
-		const ua = build();
-
-		expect(ua.set('realm', 'example.com')).toBe(true);
-		expect(ua.realm).toBe('example.com');
-		expect(ua.get('realm')).toBe('example.com');
-
-		// A parameter that cannot be changed while the UA runs.
-		expect(ua.set('register', false)).toBe(false);
-		expect(ua.get('register')).toBeUndefined();
 	});
 
 	test('the rest are sealed', () => {

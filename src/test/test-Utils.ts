@@ -1,4 +1,4 @@
-import { URI, Utils } from '../JsSIP';
+import { URI, utils } from '../JsSIP';
 
 import './include/common';
 
@@ -7,7 +7,7 @@ describe('Utils', () => {
 		const domain = 'jssip.net';
 
 		function test_ok(given_data: string, expected: string): void {
-			const uri = Utils.normalizeTarget(given_data, domain);
+			const uri = utils.normalizeTarget(given_data, domain);
 
 			expect(uri instanceof URI).toBeTruthy();
 			expect(uri!.toString()).toEqual(expected);
@@ -41,7 +41,7 @@ describe('Utils', () => {
 		const domain = 'jssip.net';
 
 		function test_error(given_data: unknown): void {
-			expect(Utils.normalizeTarget(given_data as string, domain)).toBe(
+			expect(utils.normalizeTarget(given_data as string, domain)).toBe(
 				undefined
 			);
 		}
@@ -55,19 +55,19 @@ describe('Utils', () => {
 		test_error('ibc@iñaki.com');
 		test_error('ibc@aliax.net;;;;;');
 
-		expect(Utils.normalizeTarget('alice')).toBe(undefined);
+		expect(utils.normalizeTarget('alice')).toBe(undefined);
 	});
 
 	test('headerize()', () => {
-		expect(Utils.headerize('content-type')).toBe('Content-Type');
-		expect(Utils.headerize('CONTENT-TYPE')).toBe('Content-Type');
-		expect(Utils.headerize('call-id')).toBe('Call-ID');
-		expect(Utils.headerize('cseq')).toBe('CSeq');
-		expect(Utils.headerize('www-authenticate')).toBe('WWW-Authenticate');
+		expect(utils.headerize('content-type')).toBe('Content-Type');
+		expect(utils.headerize('CONTENT-TYPE')).toBe('Content-Type');
+		expect(utils.headerize('call-id')).toBe('Call-ID');
+		expect(utils.headerize('cseq')).toBe('CSeq');
+		expect(utils.headerize('www-authenticate')).toBe('WWW-Authenticate');
 
 		// `_` is part of the name rather than a separator. RFC 3261
 		// section 25.1.
-		expect(Utils.headerize('X_Foo')).toBe('X_foo');
-		expect(Utils.headerize('__proto__')).toBe('__proto__');
+		expect(utils.headerize('X_Foo')).toBe('X_foo');
+		expect(utils.headerize('__proto__')).toBe('__proto__');
 	});
 });

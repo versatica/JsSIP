@@ -4,7 +4,7 @@
  * @module Registrator
  */
 
-import { Cause, Method } from './Constants';
+import { Cause, Method } from './constants';
 import { EnhancedEventEmitter } from './enhancedEvents';
 import { Logger } from './Logger';
 import { NameAddrHeader } from './NameAddrHeader';
@@ -12,7 +12,7 @@ import { RequestSender } from './RequestSender';
 import { type IncomingResponse, OutgoingRequest } from './SIPMessage';
 import type { UACore } from './UACore';
 import { URI } from './URI';
-import * as Utils from './Utils';
+import * as utils from './utils';
 
 const logger = new Logger('Registrator');
 
@@ -146,7 +146,7 @@ export class Registrator extends EnhancedEventEmitter<RegistratorEvents> {
 		this.#expires = ua.configuration.registerExpires;
 
 		// Call-ID and CSeq values RFC3261 10.2.
-		this.#callId = Utils.createRandomToken(22);
+		this.#callId = utils.createRandomToken(22);
 		this.#cseq = 0;
 
 		this.#toUri = ua.configuration.uri;
@@ -241,7 +241,7 @@ export class Registrator extends EnhancedEventEmitter<RegistratorEvents> {
 			return;
 		}
 
-		const extraHeaders = Utils.cloneArray(this.#extraHeaders);
+		const extraHeaders = utils.cloneArray(this.#extraHeaders);
 
 		let contactValue;
 
@@ -254,7 +254,7 @@ export class Registrator extends EnhancedEventEmitter<RegistratorEvents> {
 
 		extraHeaders.push(`Contact: ${contactValue}`);
 
-		let fromTag = Utils.newTag();
+		let fromTag = utils.newTag();
 
 		if (this.#ua.configuration.registerFromTagTrail) {
 			if (typeof this.#ua.configuration.registerFromTagTrail === 'function') {
@@ -440,7 +440,7 @@ export class Registrator extends EnhancedEventEmitter<RegistratorEvents> {
 				}
 
 				default: {
-					const cause = Utils.sipErrorCause(response.status_code);
+					const cause = utils.sipErrorCause(response.status_code);
 
 					this.#registrationFailure(response, cause);
 				}
@@ -477,7 +477,7 @@ export class Registrator extends EnhancedEventEmitter<RegistratorEvents> {
 			this.#registrationTimer = undefined;
 		}
 
-		const extraHeaders = Utils.cloneArray(this.#extraHeaders);
+		const extraHeaders = utils.cloneArray(this.#extraHeaders);
 
 		if (options.all) {
 			extraHeaders.push(`Contact: *${this.#extraContactParams}`);
@@ -530,7 +530,7 @@ export class Registrator extends EnhancedEventEmitter<RegistratorEvents> {
 				}
 
 				default: {
-					const cause = Utils.sipErrorCause(response.status_code);
+					const cause = utils.sipErrorCause(response.status_code);
 
 					this.#unregistered(response, cause);
 				}

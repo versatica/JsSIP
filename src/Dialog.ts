@@ -1,4 +1,4 @@
-import { Method } from './Constants';
+import { Method } from './constants';
 import { DialogRequestSender } from './Dialog/RequestSender';
 import { EnhancedEventEmitter } from './enhancedEvents';
 import { Logger } from './Logger';
@@ -12,7 +12,7 @@ import {
 import { Status as TransactionStatus } from './Transactions';
 import type { UACore } from './UACore';
 import { URI } from './URI';
-import { cloneArray } from './Utils';
+import { cloneArray } from './utils';
 
 const logger = new Logger('Dialog');
 

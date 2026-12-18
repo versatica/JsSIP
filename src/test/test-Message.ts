@@ -1,6 +1,6 @@
 import { setTimeout as delay } from 'timers/promises';
-import { Cause } from '../Constants';
-import { NotSupportedError } from '../Exceptions';
+import { Cause } from '../constants';
+import { NotSupportedError } from '../exceptions';
 import { UA } from '../JsSIP';
 import type { Message, MessageFailedEvent } from '../Message';
 import {

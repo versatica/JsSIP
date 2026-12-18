@@ -4,9 +4,9 @@
  * @module Message
  */
 
-import { Cause, type Direction, Method, type Originator } from './Constants';
+import { Cause, type Direction, Method, type Originator } from './constants';
 import { EnhancedEventEmitter } from './enhancedEvents';
-import { NotSupportedError } from './Exceptions';
+import { NotSupportedError } from './exceptions';
 import { Logger } from './Logger';
 import { NameAddrHeader } from './NameAddrHeader';
 import { RequestSender } from './RequestSender';
@@ -18,7 +18,7 @@ import {
 } from './SIPMessage';
 import type { UACore } from './UACore';
 import { URI } from './URI';
-import * as Utils from './Utils';
+import * as utils from './utils';
 
 const logger = new Logger('Message');
 
@@ -58,7 +58,7 @@ export type MessageFailedEvent = {
 /**
  * The events a {@link Message} emits.
  */
-export type MessageEventMap = {
+export type MessageEvents = {
 	/**
 	 * The MESSAGE got a final positive response.
 	 */
@@ -95,7 +95,7 @@ export type NewMessageData = {
  * of `send()`.
  */
 export type MessageEventHandlers = {
-	[K in keyof MessageEventMap]: (...args: MessageEventMap[K]) => void;
+	[K in keyof MessageEvents]: (...args: MessageEvents[K]) => void;
 };
 
 /**
@@ -190,7 +190,7 @@ export type RejectOptions = {
  * message.data = { conversation: 42 };
  * ```
  */
-export class Message extends EnhancedEventEmitter<MessageEventMap> {
+export class Message extends EnhancedEventEmitter<MessageEvents> {
 	#ua: UACore;
 	#request?: OutgoingRequest | IncomingRequest;
 	#closed = false;
@@ -279,15 +279,15 @@ export class Message extends EnhancedEventEmitter<MessageEventMap> {
 		}
 
 		// Check target validity.
-		const uri = Utils.normalizeTarget(target, this.#ua.hostPortParams);
+		const uri = utils.normalizeTarget(target, this.#ua.hostPortParams);
 
 		if (!uri) {
 			throw new TypeError(`Invalid target: ${originalTarget.toString()}`);
 		}
 
 		// Get call options.
-		const extraHeaders = Utils.cloneArray(options.extraHeaders);
-		const eventHandlers = Utils.cloneObject(options.eventHandlers);
+		const extraHeaders = utils.cloneArray(options.extraHeaders);
+		const eventHandlers = utils.cloneObject(options.eventHandlers);
 		const contentType = options.contentType || 'text/plain';
 
 		const requestParams: OutgoingRequestParams = {};
@@ -396,7 +396,7 @@ export class Message extends EnhancedEventEmitter<MessageEventMap> {
 			throw new Error('incoming Message already replied');
 		}
 
-		const extraHeaders = Utils.cloneArray(options.extraHeaders);
+		const extraHeaders = utils.cloneArray(options.extraHeaders);
 		const body = options.body;
 
 		this.#isReplied = true;
@@ -432,7 +432,7 @@ export class Message extends EnhancedEventEmitter<MessageEventMap> {
 		}
 
 		const reasonPhrase = options.reason_phrase;
-		const extraHeaders = Utils.cloneArray(options.extraHeaders);
+		const extraHeaders = utils.cloneArray(options.extraHeaders);
 		const body = options.body;
 
 		this.#isReplied = true;
@@ -465,7 +465,7 @@ export class Message extends EnhancedEventEmitter<MessageEventMap> {
 			}
 
 			default: {
-				const cause = Utils.sipErrorCause(response.status_code);
+				const cause = utils.sipErrorCause(response.status_code);
 
 				this.#failed('remote', response, cause);
 

@@ -144,8 +144,8 @@ export class EnhancedEventEmitter<
 	/**
 	 * @internal
 	 */
-	override eventNames(): (keyof E & string)[] {
-		return super.eventNames() as (keyof E & string)[];
+	override eventNames(): string[] {
+		return super.eventNames() as string[];
 	}
 
 	/**

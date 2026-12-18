@@ -4,9 +4,9 @@
  * @module URI
  */
 
-import { SIP } from './Constants';
-import * as Grammar from './Grammar';
-import { escapeUser, headerize } from './Utils';
+import { SIP } from './constants';
+import * as grammar from './grammar';
+import { escapeUser, headerize } from './utils';
 
 /**
  * Scheme of a SIP URI. `sip` and `sips` are the ones SIP defines, but the
@@ -93,7 +93,7 @@ export class URI {
 	 * ```
 	 */
 	static parse(uri: string): URI | undefined {
-		const parsed = Grammar.parse(uri, 'SIP_URI') as URI | -1;
+		const parsed = grammar.parse(uri, 'SIP_URI') as URI | -1;
 
 		if (parsed !== -1) {
 			return parsed;

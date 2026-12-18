@@ -1,5 +1,5 @@
-import { Grammar, NameAddrHeader, UA, URI, WebSocketInterface } from '../JsSIP';
-import { parseMessage } from '../Parser';
+import { grammar, NameAddrHeader, UA, URI, WebSocketHandler } from '../JsSIP';
+import { parseMessage } from '../parser';
 import type { IncomingRequest, IncomingResponse } from '../SIPMessage';
 import * as consts from './include/consts';
 import { expectDefined } from './include/expect';
@@ -27,7 +27,7 @@ function response(...headers: string[]): string {
 function parse(data: string): IncomingRequest | IncomingResponse {
 	const ua = new UA(
 		consts.uaConfiguration({
-			sockets: new WebSocketInterface(consts.SOCKET_DESCRIPTION.url),
+			sockets: new WebSocketHandler(consts.SOCKET_DESCRIPTION.url),
 		})
 	);
 
@@ -187,7 +187,7 @@ describe('parser', () => {
 	test('parse multiple Contact', () => {
 		const data =
 			'"Iñaki @ł€" <SIP:+1234@ALIAX.net;Transport=WS>;+sip.Instance="abCD", sip:bob@biloxi.COM;headerParam, <sip:DOMAIN.com:5>';
-		const contacts = Grammar.parse(data, 'Contact');
+		const contacts = grammar.parse(data, 'Contact');
 
 		expect(contacts instanceof Array).toBeTruthy();
 		expect(contacts.length).toBe(3);
@@ -266,7 +266,7 @@ describe('parser', () => {
 	test('parse Via', () => {
 		let data =
 			'SIP /  3.0 \r\n / UDP [1:ab::FF]:6060 ;\r\n  BRanch=1234;Param1=Foo;paRAM2;param3=Bar';
-		let via = Grammar.parse(data, 'Via');
+		let via = grammar.parse(data, 'Via');
 
 		expect(via.protocol).toBe('SIP');
 		expect(via.transport).toBe('UDP');
@@ -284,7 +284,7 @@ describe('parser', () => {
 
 		data =
 			'SIP /  3.0 \r\n / UDP [1:ab::FF]:6060 ;\r\n  BRanch=1234;rport=1111;Param1=Foo;paRAM2;param3=Bar';
-		via = Grammar.parse(data, 'Via');
+		via = grammar.parse(data, 'Via');
 
 		expect(via.protocol).toBe('SIP');
 		expect(via.transport).toBe('UDP');
@@ -303,7 +303,7 @@ describe('parser', () => {
 
 		data =
 			'SIP /  3.0 \r\n / UDP [1:ab::FF]:6060 ;\r\n  BRanch=1234;rport;Param1=Foo;paRAM2;param3=Bar';
-		via = Grammar.parse(data, 'Via');
+		via = grammar.parse(data, 'Via');
 
 		expect(via.protocol).toBe('SIP');
 		expect(via.transport).toBe('UDP');
@@ -323,7 +323,7 @@ describe('parser', () => {
 
 	test('parse CSeq', () => {
 		const data = '123456  CHICKEN';
-		const cseq = Grammar.parse(data, 'CSeq');
+		const cseq = grammar.parse(data, 'CSeq');
 
 		expect(cseq.value).toBe(123456);
 		expect(cseq.method).toBe('CHICKEN');
@@ -332,7 +332,7 @@ describe('parser', () => {
 	test('parse authentication challenge', () => {
 		const data =
 			'Digest realm =  "[1:ABCD::abc]", nonce =  "31d0a89ed7781ce6877de5cb032bf114", qop="AUTH,autH-INt", algorithm =  md5  ,  stale =  TRUE , opaque = "00000188"';
-		const auth = Grammar.parse(data, 'challenge');
+		const auth = grammar.parse(data, 'challenge');
 
 		expect(auth.realm).toBe('[1:ABCD::abc]');
 		expect(auth.nonce).toBe('31d0a89ed7781ce6877de5cb032bf114');
@@ -344,7 +344,7 @@ describe('parser', () => {
 
 	test('parse Event', () => {
 		const data = 'Presence;Param1=QWe;paraM2';
-		const event = Grammar.parse(data, 'Event');
+		const event = grammar.parse(data, 'Event');
 
 		expect(event.event).toBe('presence');
 		expect(event.params).toEqual(
@@ -359,13 +359,13 @@ describe('parser', () => {
 		let data, sessionExpires;
 
 		data = '180;refresher=uac';
-		sessionExpires = Grammar.parse(data, 'Session_Expires');
+		sessionExpires = grammar.parse(data, 'Session_Expires');
 
 		expect(sessionExpires.expires).toBe(180);
 		expect(sessionExpires.refresher).toBe('uac');
 
 		data = '210  ;   refresher  =  UAS ; foo  =  bar';
-		sessionExpires = Grammar.parse(data, 'Session_Expires');
+		sessionExpires = grammar.parse(data, 'Session_Expires');
 
 		expect(sessionExpires.expires).toBe(210);
 		expect(sessionExpires.refresher).toBe('uas');
@@ -375,20 +375,20 @@ describe('parser', () => {
 		let data, state;
 
 		data = 'active;expires=600';
-		state = Grammar.parse(data, 'Subscription_State');
+		state = grammar.parse(data, 'Subscription_State');
 
 		expect(state.state).toBe('active');
 		expect(state.expires).toBe(600);
 
 		data = 'terminated;reason=Timeout;retry_after=30';
-		state = Grammar.parse(data, 'Subscription_State');
+		state = grammar.parse(data, 'Subscription_State');
 
 		expect(state.state).toBe('terminated');
 		expect(state.reason).toBe('Timeout');
 		expect(state.retry_after).toBe(30);
 
 		data = 'pending';
-		state = Grammar.parse(data, 'Subscription_State');
+		state = grammar.parse(data, 'Subscription_State');
 
 		expect(state.state).toBe('pending');
 		expect(state.expires).toBe(undefined);
@@ -398,7 +398,7 @@ describe('parser', () => {
 		let data, uri;
 
 		data = 'wss://example.com:8443/ws';
-		uri = Grammar.parse(data, 'absoluteURI');
+		uri = grammar.parse(data, 'absoluteURI');
 
 		expect(uri.scheme).toBe('wss');
 		expect(uri.host).toBe('example.com');
@@ -408,34 +408,34 @@ describe('parser', () => {
 		expect(uri.password).toBe(undefined);
 
 		data = 'ws://user@host/ws';
-		uri = Grammar.parse(data, 'absoluteURI');
+		uri = grammar.parse(data, 'absoluteURI');
 
 		expect(uri.user).toBe('user');
 		expect(uri.host).toBe('host');
 
 		data = 'ws://user:pass@host/ws';
-		uri = Grammar.parse(data, 'absoluteURI');
+		uri = grammar.parse(data, 'absoluteURI');
 
 		expect(uri.password).toBe('pass');
 		expect(uri.host).toBe('host');
 
 		// The "@" belongs to the `userinfo` rule, so a second one is not an
 		// authority.
-		expect(Grammar.parse('ws://user@@host/ws', 'absoluteURI')).toBe(-1);
+		expect(grammar.parse('ws://user@@host/ws', 'absoluteURI')).toBe(-1);
 	});
 
 	test('parse Reason', () => {
 		let data, reason;
 
 		data = 'SIP  ; cause = 488 ; text = "Wrong SDP"';
-		reason = Grammar.parse(data, 'Reason');
+		reason = grammar.parse(data, 'Reason');
 
 		expect(reason.protocol).toBe('sip');
 		expect(reason.cause).toBe(488);
 		expect(reason.text).toBe('Wrong SDP');
 
 		data = 'ISUP; cause=500 ; LALA = foo';
-		reason = Grammar.parse(data, 'Reason');
+		reason = grammar.parse(data, 'Reason');
 
 		expect(reason.protocol).toBe('isup');
 		expect(reason.cause).toBe(500);
@@ -447,33 +447,33 @@ describe('parser', () => {
 		let data, parsed;
 
 		data = 'versatica.com';
-		expect((parsed = Grammar.parse(data, 'host'))).not.toBe(-1);
+		expect((parsed = grammar.parse(data, 'host'))).not.toBe(-1);
 		expect(parsed.host_type).toBe('domain');
 
 		data = 'myhost123';
-		expect((parsed = Grammar.parse(data, 'host'))).not.toBe(-1);
+		expect((parsed = grammar.parse(data, 'host'))).not.toBe(-1);
 		expect(parsed.host_type).toBe('domain');
 
 		data = '1.2.3.4';
-		expect((parsed = Grammar.parse(data, 'host'))).not.toBe(-1);
+		expect((parsed = grammar.parse(data, 'host'))).not.toBe(-1);
 		expect(parsed.host_type).toBe('IPv4');
 
 		data = '[1:0:fF::432]';
-		expect((parsed = Grammar.parse(data, 'host'))).not.toBe(-1);
+		expect((parsed = grammar.parse(data, 'host'))).not.toBe(-1);
 		expect(parsed.host_type).toBe('IPv6');
 
 		data = '1.2.3.444';
-		expect(Grammar.parse(data, 'host')).toBe(-1);
+		expect(grammar.parse(data, 'host')).toBe(-1);
 
 		data = 'iñaki.com';
-		expect(Grammar.parse(data, 'host')).toBe(-1);
+		expect(grammar.parse(data, 'host')).toBe(-1);
 
 		data = '1.2.3.bar.qwe-asd.foo';
-		expect((parsed = Grammar.parse(data, 'host'))).not.toBe(-1);
+		expect((parsed = grammar.parse(data, 'host'))).not.toBe(-1);
 		expect(parsed.host_type).toBe('domain');
 
 		data = '1.2.3.4.bar.qwe-asd.foo';
-		expect((parsed = Grammar.parse(data, 'host'))).not.toBe(-1);
+		expect((parsed = grammar.parse(data, 'host'))).not.toBe(-1);
 		expect(parsed.host_type).toBe('domain');
 	});
 
@@ -481,13 +481,13 @@ describe('parser', () => {
 		let data, parsed;
 
 		data = 'sip:alice@versatica.com';
-		expect((parsed = Grammar.parse(data, 'Refer_To'))).not.toBe(-1);
+		expect((parsed = grammar.parse(data, 'Refer_To'))).not.toBe(-1);
 		expect(parsed.uri.scheme).toBe('sip');
 		expect(parsed.uri.user).toBe('alice');
 		expect(parsed.uri.host).toBe('versatica.com');
 
 		data = '<sip:bob@versatica.com?Accept-Contact=sip:bobsdesk.versatica.com>';
-		expect((parsed = Grammar.parse(data, 'Refer_To'))).not.toBe(-1);
+		expect((parsed = grammar.parse(data, 'Refer_To'))).not.toBe(-1);
 		expect(parsed.uri.scheme).toBe('sip');
 		expect(parsed.uri.user).toBe('bob');
 		expect(parsed.uri.host).toBe('versatica.com');
@@ -499,7 +499,7 @@ describe('parser', () => {
 
 		const data = '5t2gpbrbi72v79p1i8mr;to-tag=03aq91cl9n;from-tag=kun98clbf7';
 
-		expect((parsed = Grammar.parse(data, 'Replaces'))).not.toBe(-1);
+		expect((parsed = grammar.parse(data, 'Replaces'))).not.toBe(-1);
 		expect(parsed.call_id).toBe('5t2gpbrbi72v79p1i8mr');
 		expect(parsed.to_tag).toBe('03aq91cl9n');
 		expect(parsed.from_tag).toBe('kun98clbf7');
@@ -509,7 +509,7 @@ describe('parser', () => {
 		const data = 'SIP/2.0 420 Bad Extension';
 		let parsed;
 
-		expect((parsed = Grammar.parse(data, 'Status_Line'))).not.toBe(-1);
+		expect((parsed = grammar.parse(data, 'Status_Line'))).not.toBe(-1);
 		expect(parsed.status_code).toBe(420);
 	});
 
@@ -528,7 +528,7 @@ P-Preferred-Identity: "Cullen Jennings" <sip:fluffy@cisco.com>\r\n\r\n';
 
 		const ua = new UA(
 			consts.uaConfiguration({
-				sockets: new WebSocketInterface(consts.SOCKET_DESCRIPTION.url),
+				sockets: new WebSocketHandler(consts.SOCKET_DESCRIPTION.url),
 			})
 		);
 

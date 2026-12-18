@@ -38,10 +38,10 @@ $ npm install jssip
   is given:
 
   ```ts
-  import { UA, WebSocketInterface } from 'jssip';
+  import { UA, WebSocketHandler } from 'jssip';
 
   const ua = new UA({
-    sockets: [new WebSocketInterface('wss://sip.example.com')],
+    sockets: [new WebSocketHandler('wss://sip.example.com')],
     uri: 'sip:alice@example.com',
     password: 'superpassword',
   });
@@ -49,11 +49,26 @@ $ npm install jssip
   ua.start();
   ```
 
+- The media of a call is a handler the application builds and gives to the
+  session. `WebRTCMediaHandler` is the one that ships, and an application that
+  carries its media another way writes its own.
+
+  ```ts
+  import { WebRTCMediaHandler } from 'jssip/RTCSession/WebRTCMediaHandler';
+
+  const stream = await navigator.mediaDevices.getUserMedia({
+    audio: true,
+    video: true,
+  });
+
+  const mediaHandler = new WebRTCMediaHandler({ tracks: stream.getTracks() });
+  ```
+
 - A call is placed with `call()`, which returns the session it runs in.
 
   ```ts
   const session = ua.call('sip:bob@example.com', {
-    mediaConstraints: { audio: true, video: true },
+    mediaHandler,
     eventHandlers: {
       progress: () => console.log('ringing'),
       confirmed: () => console.log('answered'),
@@ -69,7 +84,7 @@ $ npm install jssip
   ```ts
   ua.on('newRTCSession', ({ originator, session }) => {
     if (originator === 'remote') {
-      session.answer({ mediaConstraints: { audio: true, video: true } });
+      session.answer({ mediaHandler });
     }
   });
   ```

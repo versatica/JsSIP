@@ -35,8 +35,8 @@
 /** @type {Partial<import('typedoc').TypeDocOptions>} */
 const config = {
 	entryPoints: [
-		'src/Constants.ts',
-		'src/Exceptions.ts',
+		'src/constants.ts',
+		'src/exceptions.ts',
 		'src/Message.ts',
 		'src/NameAddrHeader.ts',
 		'src/Notifier.ts',
@@ -45,13 +45,15 @@ const config = {
 		'src/RTCSession.ts',
 		'src/RTCSession/DTMF.ts',
 		'src/RTCSession/Info.ts',
+		'src/RTCSession/MediaHandler.ts',
 		'src/RTCSession/ReferSubscriber.ts',
+		'src/RTCSession/WebRTCMediaHandler.ts',
 		'src/SIPMessage.ts',
-		'src/Socket.ts',
+		'src/SocketHandler.ts',
 		'src/Subscriber.ts',
 		'src/UA.ts',
 		'src/URI.ts',
-		'src/WebSocketInterface.ts',
+		'src/WebSocketHandler.ts',
 	],
 	out: 'docs',
 	skipErrorChecking: false,

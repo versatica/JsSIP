@@ -5,7 +5,7 @@
  * @module NameAddrHeader
  */
 
-import * as Grammar from './Grammar';
+import * as grammar from './grammar';
 import { entriesOf, type Parameters, type ParametersInit, URI } from './URI';
 
 /**
@@ -43,7 +43,7 @@ export class NameAddrHeader {
 	 * ```
 	 */
 	static parse(name_addr_header: string): NameAddrHeader | undefined {
-		const parsed = Grammar.parse(name_addr_header, 'Name_Addr_Header') as
+		const parsed = grammar.parse(name_addr_header, 'Name_Addr_Header') as
 			NameAddrHeader | -1;
 
 		if (parsed !== -1) {

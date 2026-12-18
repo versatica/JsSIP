@@ -1,4 +1,5 @@
 import { type RTCSession, UA } from '../../src/JsSIP';
+import { WebRTCMediaHandler } from '../../src/RTCSession/WebRTCMediaHandler';
 import { loopbackPair } from './loopback';
 
 const ALICE = 'sip:alice@example.com';
@@ -32,12 +33,40 @@ function speaker(name: 'alice' | 'bob'): void {
 }
 
 /** What the side is up to, kept out of its log so as not to fill it. */
-function rate(
+function readout(
 	name: 'alice' | 'bob',
-	which: 'Receiving' | 'Sending',
+	which: 'Receiving' | 'Sending' | 'Directions',
 	text: string
 ): void {
 	element<HTMLInputElement>(`${name}${which}`).value = text;
+}
+
+/** Whether a box is ticked. */
+function checked(id: string): boolean {
+	return element<HTMLInputElement>(id).checked;
+}
+
+/**
+ * State of each transceiver of the peer connection. The SDP on the wire
+ * must say the same.
+ */
+function directions(name: 'alice' | 'bob'): void {
+	const connection = handlers[name]?.connection;
+
+	readout(
+		name,
+		'Directions',
+		connection
+			? connection
+					.getTransceivers()
+					.map(
+						transceiver =>
+							`${transceiver.receiver.track.kind} ${transceiver.direction}` +
+							`/${transceiver.currentDirection ?? '-'}`
+					)
+					.join('  ')
+			: ''
+	);
 }
 
 const [aliceSocket, bobSocket] = loopbackPair();
@@ -50,12 +79,35 @@ bob.start();
 
 /** What each side is up to, as the buttons need to know it. */
 const sessions: { alice?: RTCSession; bob?: RTCSession } = {};
+// The media of each side. The application builds it and keeps it.
+const handlers: {
+	alice?: WebRTCMediaHandler;
+	bob?: WebRTCMediaHandler;
+} = {};
+
+/** The media for one side, and the video it shows. */
+function useMediaHandler(name: 'alice' | 'bob'): WebRTCMediaHandler {
+	// NOTE: A clone of its own for each side. `track.enabled`, which is what
+	// mute sets, belongs to the track rather than to the sender, so sharing
+	// one capture between the two of them would have either side mute both.
+	const handler = new WebRTCMediaHandler({
+		tracks: mediaStream?.clone().getTracks() ?? [],
+	});
+
+	handlers[name] = handler;
+
+	handler.connection.addEventListener('track', ({ streams }) => {
+		element<HTMLVideoElement>(`${name}Video`).srcObject = streams[0] ?? null;
+	});
+
+	return handler;
+}
 
 let mediaStream: MediaStream | undefined;
 let ringing = false;
 
 // In global scope, so that a console can reach them.
-Object.assign(window, { alice, bob, sessions, mediaStream });
+Object.assign(window, { alice, bob, sessions, handlers, mediaStream });
 
 function updateButtons(): void {
 	const enable = (id: string, enabled: boolean): void => {
@@ -78,6 +130,7 @@ function updateButtons(): void {
 		enable(`${name}Unhold`, held);
 		enable(`${name}Mute`, established && !muted);
 		enable(`${name}Unmute`, muted);
+		enable(`${name}Renegotiate`, established);
 		enable(`${name}Hangup`, established);
 	}
 }
@@ -93,13 +146,29 @@ function follow(name: 'alice' | 'bob', session: RTCSession): void {
 		'progress',
 		'accepted',
 		'confirmed',
-		'hold',
-		'unhold',
-		'muted',
-		'unmuted',
 	] as const) {
 		session.on(event, () => {
 			log(name, event);
+			updateButtons();
+		});
+	}
+
+	// Show which side asked for the hold.
+	for (const event of ['hold', 'unhold'] as const) {
+		session.on(event, ({ originator }) => {
+			log(name, event, `(${originator})`);
+			updateButtons();
+		});
+	}
+
+	// A mute names the kinds, not a side. Only the local side mutes.
+	for (const event of ['muted', 'unmuted'] as const) {
+		session.on(event, ({ audio, video: videoMuted }) => {
+			log(
+				name,
+				event,
+				`(${[audio && 'audio', videoMuted && 'video'].filter(Boolean).join(' ')})`
+			);
 			updateButtons();
 		});
 	}
@@ -108,6 +177,7 @@ function follow(name: 'alice' | 'bob', session: RTCSession): void {
 		session.on(event, ({ cause }) => {
 			log(name, event, cause);
 			sessions[name] = undefined;
+			handlers[name] = undefined;
 			video.srcObject = null;
 			updateButtons();
 		});
@@ -115,27 +185,13 @@ function follow(name: 'alice' | 'bob', session: RTCSession): void {
 
 	// The directions of the last SDP each way, which is what hold is about.
 	session.on('sdp', ({ originator, type, sdp }) => {
-		const directions = sdp
+		const signalled = sdp
 			.split(/\r?\n/)
 			.filter(line => /^a=(sendrecv|sendonly|recvonly|inactive)$/.test(line))
 			.map(line => line.slice(2));
 
-		log(name, originator, type, directions.join(' '));
+		log(name, originator, type, signalled.join(' '));
 	});
-
-	const show = (peerconnection: RTCPeerConnection): void => {
-		peerconnection.addEventListener('track', ({ streams }) => {
-			video.srcObject = streams[0] ?? null;
-		});
-	};
-
-	// An outgoing call already has its connection by the time it is followed,
-	// since `call()` creates it before returning.
-	if (session.connection) {
-		show(session.connection);
-	} else {
-		session.on('peerconnection', ({ peerconnection }) => show(peerconnection));
-	}
 
 	video.addEventListener('resize', () =>
 		log(name, `video ${video.videoWidth}x${video.videoHeight}`)
@@ -150,13 +206,15 @@ function follow(name: 'alice' | 'bob', session: RTCSession): void {
  */
 async function reportRates(counted: Map<string, number>): Promise<void> {
 	for (const name of ['alice', 'bob'] as const) {
-		const connection = sessions[name]?.connection;
+		const connection = handlers[name]?.connection;
+
+		directions(name);
 
 		if (!connection) {
 			counted.delete(`${name}Receiving`);
 			counted.delete(`${name}Sending`);
-			rate(name, 'Receiving', '');
-			rate(name, 'Sending', '');
+			readout(name, 'Receiving', '');
+			readout(name, 'Sending', '');
 
 			continue;
 		}
@@ -188,7 +246,7 @@ async function reportRates(counted: Map<string, number>): Promise<void> {
 			counted.set(key, bytes);
 
 			if (previous !== undefined) {
-				rate(
+				readout(
 					name,
 					which,
 					`${which.toLowerCase()} ${Math.round((bytes - previous) / 1024)} kB/s`
@@ -219,7 +277,7 @@ function on(id: string, handler: () => void): void {
 
 on('start', () => {
 	void navigator.mediaDevices
-		.getUserMedia({ audio: true, video: true })
+		.getUserMedia({ audio: true, video: checked('video') })
 		.then(stream => {
 			mediaStream = stream;
 			Object.assign(window, { mediaStream });
@@ -228,24 +286,29 @@ on('start', () => {
 		.catch((error: Error) => status(`media failed: ${error.message}`));
 });
 
-// NOTE: A clone of its own for each side. `track.enabled`, which is what
-// mute sets, belongs to the track rather than to the sender, so sharing one
-// capture between the two of them would have either side mute both.
 on('aliceCall', () => {
-	follow('alice', alice.call(BOB, { mediaStream: mediaStream?.clone() }));
+	follow('alice', alice.call(BOB, { mediaHandler: useMediaHandler('alice') }));
 	updateButtons();
 });
 
 on('bobAnswer', () => {
 	ringing = false;
-	sessions.bob?.answer({ mediaStream: mediaStream?.clone() });
+	sessions.bob?.answer({ mediaHandler: useMediaHandler('bob') });
 	updateButtons();
 });
 
 for (const name of ['alice', 'bob'] as const) {
 	element(`${name}Speaker`).addEventListener('change', () => speaker(name));
-	on(`${name}Hold`, () => sessions[name]?.hold());
-	on(`${name}Unhold`, () => sessions[name]?.unhold());
+
+	// A re-offer is sent as a re-INVITE or as an UPDATE. They are two
+	// different paths in the session.
+	const reoffer = (): { useUpdate: boolean } => ({
+		useUpdate: checked('useUpdate'),
+	});
+
+	on(`${name}Hold`, () => sessions[name]?.hold(reoffer()));
+	on(`${name}Unhold`, () => sessions[name]?.unhold(reoffer()));
+	on(`${name}Renegotiate`, () => sessions[name]?.renegotiate(reoffer()));
 	// Audio alone, as `mute()` itself defaults to. Video is a console away:
 	// `sessions.alice.mute({ video: true })`.
 	on(`${name}Mute`, () => sessions[name]?.mute({ audio: true }));

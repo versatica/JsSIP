@@ -9,13 +9,13 @@ import {
 	CONNECTION_RECOVERY_MIN_INTERVAL_SEC,
 	Method,
 	SIP,
-} from './Constants';
+} from './constants';
 import { Credentials } from './Credentials';
-import { ConfigurationError } from './Exceptions';
-import * as Grammar from './Grammar';
-import { isSocket, type WeightedSocket } from './Socket';
+import { ConfigurationError } from './exceptions';
+import * as grammar from './grammar';
+import { isSocketHandler, type WeightedSocket } from './SocketHandler';
 import { URI } from './URI';
-import { createRandomToken, isDecimal, isEmpty, newUUID } from './Utils';
+import { createRandomToken, isDecimal, isEmpty, newUUID } from './utils';
 
 /**
  * What a UA is configured with, once every parameter has been validated, the
@@ -117,7 +117,7 @@ const toNonNegativeNumber: Parse<number> = value => {
  * weight. The three forms can be mixed.
  */
 const toWeightedSockets: Parse<WeightedSocket[]> = value => {
-	if (isSocket(value)) {
+	if (isSocketHandler(value)) {
 		return [{ socket: value }];
 	}
 
@@ -130,10 +130,10 @@ const toWeightedSockets: Parse<WeightedSocket[]> = value => {
 	for (const socket of value) {
 		if (
 			Object.prototype.hasOwnProperty.call(socket, 'socket') &&
-			isSocket(socket.socket)
+			isSocketHandler(socket.socket)
 		) {
 			sockets.push(socket);
-		} else if (isSocket(socket)) {
+		} else if (isSocketHandler(socket)) {
 			sockets.push({ socket });
 		}
 	}
@@ -164,7 +164,7 @@ const toContactUri: Parse<URI> = value => {
 		return undefined;
 	}
 
-	const uri = Grammar.parse(value, 'SIP_URI');
+	const uri = grammar.parse(value, 'SIP_URI');
 
 	return uri === -1 ? undefined : uri;
 };
@@ -172,7 +172,7 @@ const toContactUri: Parse<URI> = value => {
 const toAuthorizationUser: Parse<string> = value => {
 	const user = String(value);
 
-	return Grammar.parse(`"${user}"`, 'quoted_string') === -1 ? undefined : user;
+	return grammar.parse(`"${user}"`, 'quoted_string') === -1 ? undefined : user;
 };
 
 const toInstanceId: Parse<string> = value => {
@@ -182,7 +182,7 @@ const toInstanceId: Parse<string> = value => {
 		instanceId = instanceId.slice(5);
 	}
 
-	return Grammar.parse(instanceId, 'uuid') === -1 ? undefined : instanceId;
+	return grammar.parse(instanceId, 'uuid') === -1 ? undefined : instanceId;
 };
 
 // A number is accepted so that a `0` is usable as a display name.

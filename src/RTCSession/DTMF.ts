@@ -4,12 +4,12 @@
  * @module RTCSession/DTMF
  */
 
-import { type Direction, Method, type Originator } from '../Constants';
+import { type Direction, Method, type Originator } from '../constants';
 import type { GetRequestSender } from '../Dialog/RequestSender';
 import { EnhancedEventEmitter } from '../enhancedEvents';
 import { Logger } from '../Logger';
 import type { IncomingRequest, IncomingResponse } from '../SIPMessage';
-import { cloneArray } from '../Utils';
+import { cloneArray } from '../utils';
 
 const logger = new Logger('RTCSession:DTMF');
 
@@ -60,7 +60,7 @@ export type DTMFEvent = {
 /**
  * The events a {@link DTMF} emits.
  */
-export type DTMFEventMap = {
+export type DTMFEvents = {
 	/**
 	 * The INFO carrying the tone got a positive final response.
 	 */
@@ -118,7 +118,7 @@ export type SendDTMFOptions = {
  * - Applications get one from the session's `newDTMF` event, and send one
  *   with `RTCSession.sendDTMF()`.
  * - This is the `INFO` transport of
- *   {@link Constants.DTMF_TRANSPORT}. The `RFC2833` one travels in the media
+ *   {@link RTCSession.DTMF_TRANSPORT}. The `RFC2833` one travels in the media
  *   stream instead and never reaches this class.
  *
  * @example
@@ -126,7 +126,7 @@ export type SendDTMFOptions = {
  * session.on('newDTMF', ({ dtmf }) => console.log(dtmf.tone));
  * ```
  */
-export class DTMF extends EnhancedEventEmitter<DTMFEventMap> {
+export class DTMF extends EnhancedEventEmitter<DTMFEvents> {
 	#direction?: Direction;
 	#tone?: string;
 	#duration?: number;

@@ -10,17 +10,17 @@ describe('the JsSIP module', () => {
 	 */
 	test('exposes everything an application reaches for', () => {
 		expect(Object.keys(JsSIP).sort()).toEqual([
-			'C',
-			'Exceptions',
-			'Grammar',
 			'NameAddrHeader',
 			'RTCSession',
 			'UA',
 			'URI',
-			'Utils',
-			'WebSocketInterface',
+			'WebSocketHandler',
+			'constants',
 			'debug',
+			'exceptions',
+			'grammar',
 			'name',
+			'utils',
 			'version',
 		]);
 	});
@@ -28,16 +28,16 @@ describe('the JsSIP module', () => {
 	test('the classes are constructible and the namespaces filled', () => {
 		expect(typeof JsSIP.UA).toBe('function');
 		expect(typeof JsSIP.RTCSession).toBe('function');
-		expect(typeof JsSIP.WebSocketInterface).toBe('function');
+		expect(typeof JsSIP.WebSocketHandler).toBe('function');
 
 		expect(new JsSIP.URI('sip', 'alice', 'example.com').toString()).toBe(
 			'sip:alice@example.com'
 		);
 
-		expect(JsSIP.C.causes.BUSY).toBe('Busy');
-		expect(typeof JsSIP.Grammar.parse).toBe('function');
-		expect(typeof JsSIP.Utils.newTag).toBe('function');
-		expect(typeof JsSIP.Exceptions.InvalidStateError).toBe('function');
+		expect(JsSIP.constants.Cause.BUSY).toBe('Busy');
+		expect(typeof JsSIP.grammar.parse).toBe('function');
+		expect(typeof JsSIP.utils.newTag).toBe('function');
+		expect(typeof JsSIP.exceptions.InvalidStateError).toBe('function');
 
 		// The `debug` factory itself, so that an application can turn the
 		// logging on.

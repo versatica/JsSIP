@@ -2,7 +2,7 @@
  * The errors we throw.
  *
  * @remarks
- * - Reachable as `JsSIP.Exceptions` at runtime.
+ * - Reachable as `JsSIP.exceptions` at runtime.
  *
  * @module Exceptions
  */
@@ -15,7 +15,7 @@
  * try {
  *   const ua = new JsSIP.UA({ sockets: socket, uri: 'not a sip uri' });
  * } catch (error) {
- *   if (error instanceof JsSIP.Exceptions.ConfigurationError) {
+ *   if (error instanceof JsSIP.exceptions.ConfigurationError) {
  *     console.error(error.parameter, error.value);
  *   }
  * }

@@ -1,4 +1,4 @@
-import { Method, REASON_PHRASE } from '../Constants';
+import { Method, REASON_PHRASE } from '../constants';
 import type { GetRequestSender } from '../Dialog/RequestSender';
 import { EnhancedEventEmitter } from '../enhancedEvents';
 import { Logger } from '../Logger';

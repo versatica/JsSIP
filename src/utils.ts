@@ -1,5 +1,5 @@
-import { Cause, SIP, SIP_ERROR_CAUSES } from './Constants';
-import * as Grammar from './Grammar';
+import { Cause, SIP, SIP_ERROR_CAUSES } from './constants';
+import * as grammar from './grammar';
 import { URI } from './URI';
 
 export const noop = (): void => {};
@@ -89,7 +89,7 @@ export const hostType = (host?: string): string | undefined => {
 	if (!host) {
 		return undefined;
 	} else {
-		const parsed = Grammar.parse(host, 'host');
+		const parsed = grammar.parse(host, 'host');
 
 		if (parsed !== -1) {
 			return parsed.host_type;
@@ -142,7 +142,7 @@ export const validateReplaces = (uri: URI): string | undefined => {
 		return undefined;
 	}
 
-	return Grammar.parse(replaces, 'Replaces') === -1 ? undefined : replaces;
+	return grammar.parse(replaces, 'Replaces') === -1 ? undefined : replaces;
 };
 
 /**
@@ -555,49 +555,6 @@ export const calculateMD5 = (string: string): string => {
 	const temp = wordToHex(a) + wordToHex(b) + wordToHex(c) + wordToHex(d);
 
 	return temp.toLowerCase();
-};
-
-export const closeMediaStream = (stream?: MediaStream): void => {
-	if (!stream) {
-		return;
-	}
-
-	// Latest spec states that MediaStream has no stop() method and instead must
-	// call stop() on every MediaStreamTrack.
-	try {
-		let tracks;
-
-		if (stream.getTracks) {
-			tracks = stream.getTracks();
-
-			for (const track of tracks) {
-				track.stop();
-			}
-		} else {
-			tracks = stream.getAudioTracks();
-
-			for (const track of tracks) {
-				track.stop();
-			}
-
-			tracks = stream.getVideoTracks();
-
-			for (const track of tracks) {
-				track.stop();
-			}
-		}
-	} catch (error) {
-		// Deprecated by the spec, but still in use.
-		// NOTE: In Temasys IE plugin stream.stop is a callable 'object'.
-		const legacyStream = stream as MediaStream & { stop?: unknown };
-
-		if (
-			typeof legacyStream.stop === 'function' ||
-			typeof legacyStream.stop === 'object'
-		) {
-			(legacyStream.stop as () => void)();
-		}
-	}
 };
 
 export const cloneArray = <T = unknown>(array?: T[] | null): T[] => {

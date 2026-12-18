@@ -1,4 +1,4 @@
-import { Method } from './Constants';
+import { Method } from './constants';
 import { EnhancedEventEmitter } from './enhancedEvents';
 import { Logger } from './Logger';
 import {
@@ -6,7 +6,7 @@ import {
 	type IncomingResponse,
 	OutgoingRequest,
 } from './SIPMessage';
-import * as Timers from './Timers';
+import * as timers from './timers';
 import type { Transport } from './Transport';
 import type { UAContext } from './UACore';
 
@@ -140,7 +140,7 @@ export class NonInviteClientTransaction extends EnhancedEventEmitter<ClientTrans
 		this.stateChanged(Status.TRYING);
 		this.F = setTimeout(() => {
 			this.timer_F();
-		}, Timers.TIMER_F);
+		}, timers.TIMER_F);
 
 		if (!this.transport.send(this.request)) {
 			this.onTransportError();
@@ -195,7 +195,7 @@ export class NonInviteClientTransaction extends EnhancedEventEmitter<ClientTrans
 
 					this.K = setTimeout(() => {
 						this.timer_K();
-					}, Timers.TIMER_K);
+					}, timers.TIMER_K);
 
 					break;
 				}
@@ -253,7 +253,7 @@ export class InviteClientTransaction extends EnhancedEventEmitter<ClientTransact
 		this.stateChanged(Status.CALLING);
 		this.B = setTimeout(() => {
 			this.timer_B();
-		}, Timers.TIMER_B);
+		}, timers.TIMER_B);
 
 		if (!this.transport.send(this.request)) {
 			this.onTransportError();
@@ -321,7 +321,7 @@ export class InviteClientTransaction extends EnhancedEventEmitter<ClientTransact
 
 		this.D = setTimeout(() => {
 			this.timer_D();
-		}, Timers.TIMER_D);
+		}, timers.TIMER_D);
 
 		this.transport.send(ack);
 	}
@@ -379,7 +379,7 @@ export class InviteClientTransaction extends EnhancedEventEmitter<ClientTransact
 					this.stateChanged(Status.ACCEPTED);
 					this.M = setTimeout(() => {
 						this.timer_M();
-					}, Timers.TIMER_M);
+					}, timers.TIMER_M);
 					this.emit('@receiveresponse', response);
 
 					break;
@@ -541,7 +541,7 @@ export class NonInviteServerTransaction extends EnhancedEventEmitter<ServerTrans
 					this.last_response = response;
 					this.J = setTimeout(() => {
 						this.timer_J();
-					}, Timers.TIMER_J);
+					}, timers.TIMER_J);
 
 					if (!this.transport.send(response)) {
 						this.onTransportError();
@@ -687,7 +687,7 @@ export class InviteServerTransaction extends EnhancedEventEmitter<ServerTransact
 			if (!this.resendProvisionalTimer) {
 				this.resendProvisionalTimer = setInterval(() => {
 					this.resend_provisional();
-				}, Timers.PROVISIONAL_RESPONSE_INTERVAL_MS);
+				}, timers.PROVISIONAL_RESPONSE_INTERVAL_MS);
 			}
 		} else if (status_code >= 200 && status_code <= 299) {
 			// NOTE: `noFallthroughCasesInSwitch` forbids falling from the
@@ -704,7 +704,7 @@ export class InviteServerTransaction extends EnhancedEventEmitter<ServerTransact
 						this.last_response = response;
 						this.L = setTimeout(() => {
 							this.timer_L();
-						}, Timers.TIMER_L);
+						}, timers.TIMER_L);
 
 						if (this.resendProvisionalTimer) {
 							clearInterval(this.resendProvisionalTimer);
@@ -744,7 +744,7 @@ export class InviteServerTransaction extends EnhancedEventEmitter<ServerTransact
 						this.stateChanged(Status.COMPLETED);
 						this.H = setTimeout(() => {
 							this.timer_H();
-						}, Timers.TIMER_H);
+						}, timers.TIMER_H);
 
 						if (onSuccess) {
 							onSuccess();
@@ -850,7 +850,7 @@ export function checkTransaction(
 					tr.state = Status.CONFIRMED;
 					tr.I = setTimeout(() => {
 						tr.timer_I();
-					}, Timers.TIMER_I);
+					}, timers.TIMER_I);
 
 					return true;
 				}

@@ -1,14 +1,14 @@
 /**
  * The interface an application implements to give us a transport.
  *
- * @module Socket
+ * @module SocketHandler
  */
 
-import * as Grammar from './Grammar';
+import * as grammar from './grammar';
 import { Logger } from './Logger';
-import { isFunction, isString } from './Utils';
+import { isFunction, isString } from './utils';
 
-const logger = new Logger('Socket');
+const logger = new Logger('SocketHandler');
 
 /**
  * Abstracts us from the mechanism used to send and receive SIP traffic.
@@ -18,16 +18,16 @@ const logger = new Logger('Socket');
  * configuration parameter.
  *
  * @remarks
- * - {@link WebSocketInterface} is the implementation shipped for browser
+ * - {@link WebSocketHandler} is the implementation shipped for browser
  *   environments.
  *
  * @example
  * ```ts
- * const socket = new JsSIP.WebSocketInterface('wss://sip.example.com');
+ * const socket = new JsSIP.WebSocketHandler('wss://sip.example.com');
  * const ua = new JsSIP.UA({ sockets: socket, uri: 'sip:alice@example.com' });
  * ```
  */
-export interface Socket {
+export interface SocketHandler {
 	/**
 	 * URI of the remote peer, as given to the implementation. Only used for
 	 * logging.
@@ -50,8 +50,8 @@ export interface Socket {
 	 * receiving data is required.
 	 *
 	 * @remarks
-	 * - {@link Socket.onconnect} must be called as soon as the socket is ready,
-	 *   or {@link Socket.ondisconnect} if it fails to connect or is not usable.
+	 * - {@link SocketHandler.onconnect} must be called as soon as the socket is ready,
+	 *   or {@link SocketHandler.ondisconnect} if it fails to connect or is not usable.
 	 */
 	connect(): void;
 
@@ -86,7 +86,7 @@ export interface Socket {
 
 	/**
 	 * Must be called when the socket becomes usable for sending and receiving
-	 * data, after {@link Socket.connect} was called or an unsolicited
+	 * data, after {@link SocketHandler.connect} was called or an unsolicited
 	 * disconnection occurred.
 	 *
 	 * @remarks
@@ -118,7 +118,7 @@ export interface Socket {
 }
 
 /**
- * A {@link Socket} together with the preference the UA gives it. Accepted in
+ * A {@link SocketHandler} together with the preference the UA gives it. Accepted in
  * the `sockets` configuration parameter to run several transports, so that the
  * UA falls back to another one when a connection attempt fails.
  */
@@ -126,7 +126,7 @@ export interface WeightedSocket {
 	/**
 	 * The socket itself.
 	 */
-	socket: Socket;
+	socket: SocketHandler;
 	/**
 	 * How much the UA prefers this socket over the others. The highest weight
 	 * is tried first and sockets of equal weight are tried in random order.
@@ -137,7 +137,7 @@ export interface WeightedSocket {
 }
 
 /**
- * Whether the given value implements {@link Socket}.
+ * Whether the given value implements {@link SocketHandler}.
  *
  * @param socket - The value to check.
  *
@@ -145,38 +145,44 @@ export interface WeightedSocket {
  *
  * @internal
  */
-export const isSocket = (socket: unknown): socket is Socket => {
+export const isSocketHandler = (socket: unknown): socket is SocketHandler => {
 	// Ignore if an array is given.
 	if (Array.isArray(socket)) {
 		return false;
 	}
 
 	if (typeof socket === 'undefined') {
-		logger.warn('undefined JsSIP.Socket instance');
+		logger.warn('undefined JsSIP.SocketHandler instance');
 
 		return false;
 	}
 
-	const candidate = socket as Partial<Socket> & Record<string, unknown>;
+	const candidate = socket as Partial<SocketHandler> & Record<string, unknown>;
 
 	// Check Properties.
 	try {
 		if (!isString(candidate.url)) {
-			logger.warn('missing or invalid JsSIP.Socket url property');
+			logger.warn('missing or invalid JsSIP.SocketHandler url property');
 
-			throw new Error('Missing or invalid JsSIP.Socket url property');
+			throw new Error('Missing or invalid JsSIP.SocketHandler url property');
 		}
 
 		if (!isString(candidate.via_transport)) {
-			logger.warn('missing or invalid JsSIP.Socket via_transport property');
+			logger.warn(
+				'missing or invalid JsSIP.SocketHandler via_transport property'
+			);
 
-			throw new Error('Missing or invalid JsSIP.Socket via_transport property');
+			throw new Error(
+				'Missing or invalid JsSIP.SocketHandler via_transport property'
+			);
 		}
 
-		if (Grammar.parse(candidate.sip_uri!, 'SIP_URI') === -1) {
-			logger.warn('missing or invalid JsSIP.Socket sip_uri property');
+		if (grammar.parse(candidate.sip_uri!, 'SIP_URI') === -1) {
+			logger.warn('missing or invalid JsSIP.SocketHandler sip_uri property');
 
-			throw new Error('missing or invalid JsSIP.Socket sip_uri property');
+			throw new Error(
+				'missing or invalid JsSIP.SocketHandler sip_uri property'
+			);
 		}
 	} catch (error) {
 		return false;
@@ -186,9 +192,11 @@ export const isSocket = (socket: unknown): socket is Socket => {
 	try {
 		['connect', 'disconnect', 'send'].forEach(method => {
 			if (!isFunction(candidate[method])) {
-				logger.warn(`missing or invalid JsSIP.Socket method: ${method}`);
+				logger.warn(`missing or invalid JsSIP.SocketHandler method: ${method}`);
 
-				throw new Error(`Missing or invalid JsSIP.Socket method: ${method}`);
+				throw new Error(
+					`Missing or invalid JsSIP.SocketHandler method: ${method}`
+				);
 			}
 		});
 	} catch (error) {

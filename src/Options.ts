@@ -4,9 +4,9 @@
  * @module Options
  */
 
-import { Cause, type Direction, Method, type Originator } from './Constants';
+import { Cause, type Direction, Method, type Originator } from './constants';
 import { EnhancedEventEmitter } from './enhancedEvents';
-import { NotSupportedError } from './Exceptions';
+import { NotSupportedError } from './exceptions';
 import { Logger } from './Logger';
 import { NameAddrHeader } from './NameAddrHeader';
 import { RequestSender } from './RequestSender';
@@ -17,7 +17,7 @@ import {
 } from './SIPMessage';
 import type { UACore } from './UACore';
 import { URI } from './URI';
-import * as Utils from './Utils';
+import * as utils from './utils';
 
 const logger = new Logger('Options');
 
@@ -58,7 +58,7 @@ export type OptionsFailedEvent = {
 /**
  * The events an {@link Options} emits.
  */
-export type OptionsEventMap = {
+export type OptionsEvents = {
 	/**
 	 * The OPTIONS got a final positive response.
 	 */
@@ -95,7 +95,7 @@ export type NewOptionsData = {
  * of `send()`.
  */
 export type OptionsEventHandlers = {
-	[K in keyof OptionsEventMap]: (...args: OptionsEventMap[K]) => void;
+	[K in keyof OptionsEvents]: (...args: OptionsEvents[K]) => void;
 };
 
 /**
@@ -180,7 +180,7 @@ export type RejectOptions = {
  * options.data = { probe: 'keepalive' };
  * ```
  */
-export class Options extends EnhancedEventEmitter<OptionsEventMap> {
+export class Options extends EnhancedEventEmitter<OptionsEvents> {
 	#ua: UACore;
 	#request?: OutgoingRequest | IncomingRequest;
 	#closed = false;
@@ -272,15 +272,15 @@ export class Options extends EnhancedEventEmitter<OptionsEventMap> {
 		}
 
 		// Check target validity.
-		const uri = Utils.normalizeTarget(target, this.#ua.hostPortParams);
+		const uri = utils.normalizeTarget(target, this.#ua.hostPortParams);
 
 		if (!uri) {
 			throw new TypeError(`Invalid target: ${originalTarget.toString()}`);
 		}
 
 		// Get call options.
-		const extraHeaders = Utils.cloneArray(options.extraHeaders);
-		const eventHandlers = Utils.cloneObject(options.eventHandlers);
+		const extraHeaders = utils.cloneArray(options.extraHeaders);
+		const eventHandlers = utils.cloneObject(options.eventHandlers);
 		const contentType = options.contentType || 'application/sdp';
 
 		// Set event handlers. They are registered one by one, rather than by
@@ -371,7 +371,7 @@ export class Options extends EnhancedEventEmitter<OptionsEventMap> {
 			throw new Error('incoming Options already replied');
 		}
 
-		const extraHeaders = Utils.cloneArray(options.extraHeaders);
+		const extraHeaders = utils.cloneArray(options.extraHeaders);
 		const body = options.body;
 
 		this.#isReplied = true;
@@ -407,7 +407,7 @@ export class Options extends EnhancedEventEmitter<OptionsEventMap> {
 		}
 
 		const reasonPhrase = options.reason_phrase;
-		const extraHeaders = Utils.cloneArray(options.extraHeaders);
+		const extraHeaders = utils.cloneArray(options.extraHeaders);
 		const body = options.body;
 
 		this.#isReplied = true;
@@ -440,7 +440,7 @@ export class Options extends EnhancedEventEmitter<OptionsEventMap> {
 			}
 
 			default: {
-				const cause = Utils.sipErrorCause(response.status_code);
+				const cause = utils.sipErrorCause(response.status_code);
 
 				this.#failed('remote', response, cause);
 

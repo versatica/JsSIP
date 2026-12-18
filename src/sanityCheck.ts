@@ -1,4 +1,4 @@
-import { Method, REASON_PHRASE } from './Constants';
+import { Method, REASON_PHRASE } from './constants';
 import { Logger } from './Logger';
 import {
 	type IncomingMessage,
@@ -7,7 +7,7 @@ import {
 } from './SIPMessage';
 import type { TransactionRegistry } from './Transactions';
 import type { Transport } from './Transport';
-import * as Utils from './Utils';
+import * as utils from './utils';
 
 /**
  * What the checks need of the UA that received the message.
@@ -133,7 +133,7 @@ function rfc3261_18_3_request(
 	message: IncomingRequest,
 	transport: Transport
 ): boolean {
-	const len = Utils.str_utf8_length(message.body);
+	const len = utils.str_utf8_length(message.body);
 	const contentLength = Number(message.getHeader('content-length'));
 
 	if (len < contentLength) {
@@ -227,7 +227,7 @@ function rfc3261_8_1_3_3(message: IncomingResponse): boolean {
 }
 
 function rfc3261_18_3_response(message: IncomingResponse): boolean {
-	const len = Utils.str_utf8_length(message.body),
+	const len = utils.str_utf8_length(message.body),
 		contentLength = Number(message.getHeader('content-length'));
 
 	if (len < contentLength) {
@@ -273,7 +273,7 @@ function reply(
 	}
 
 	const to = message.getHeader('To');
-	const toTag = message.to_tag ? '' : `;tag=${Utils.newTag()}`;
+	const toTag = message.to_tag ? '' : `;tag=${utils.newTag()}`;
 
 	response += `To: ${to}${toTag}\r\n`;
 	response += `From: ${message.getHeader('From')}\r\n`;

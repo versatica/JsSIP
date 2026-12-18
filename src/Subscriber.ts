@@ -4,11 +4,11 @@
  * @module Subscriber
  */
 
-import { Method } from './Constants';
+import { Method } from './constants';
 import { Dialog, type DialogId } from './Dialog';
 import { EnhancedEventEmitter } from './enhancedEvents';
-import { InvalidStateError } from './Exceptions';
-import * as Grammar from './Grammar';
+import { InvalidStateError } from './exceptions';
+import * as grammar from './grammar';
 import { Logger } from './Logger';
 import { RequestSender } from './RequestSender';
 import {
@@ -20,7 +20,7 @@ import {
 import { Status as UAStatus } from './UA';
 import type { UACore } from './UACore';
 import { URI } from './URI';
-import * as Utils from './Utils';
+import * as utils from './utils';
 
 export type { DialogId } from './Dialog';
 
@@ -116,7 +116,7 @@ const FINAL_NOTIFY_TIMEOUT_SEC = 32;
 /**
  * The events a {@link Subscriber} emits.
  */
-export type SubscriberEventMap = {
+export type SubscriberEvents = {
 	/**
 	 * The notifier has not accepted the subscription yet.
 	 */
@@ -221,7 +221,7 @@ type QueuedSubscribe = {
  * subscriber.subscribe();
  * ```
  */
-export class Subscriber extends EnhancedEventEmitter<SubscriberEventMap> {
+export class Subscriber extends EnhancedEventEmitter<SubscriberEvents> {
 	#ua: UACore;
 	#target: URI;
 	#expires: number;
@@ -292,7 +292,7 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEventMap> {
 			throw new TypeError('Not enough arguments: Missing accept');
 		}
 
-		const eventHeader: Grammar.EventHeader | -1 = Grammar.parse(
+		const eventHeader: grammar.EventHeader | -1 = grammar.parse(
 			eventName,
 			'Event'
 		);
@@ -303,7 +303,7 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEventMap> {
 
 		this.#ua = ua;
 
-		const normalized = Utils.normalizeTarget(target, this.#ua.hostPortParams);
+		const normalized = utils.normalizeTarget(target, this.#ua.hostPortParams);
 
 		if (!normalized) {
 			throw new TypeError(`Invalid target: ${target.toString()}`);
@@ -311,7 +311,7 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEventMap> {
 
 		this.#target = normalized;
 
-		if (expires === undefined || !Utils.isDecimal(expires) || expires <= 0) {
+		if (expires === undefined || !utils.isDecimal(expires) || expires <= 0) {
 			expires = DEFAULT_EXPIRES_SEC;
 		}
 
@@ -321,15 +321,15 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEventMap> {
 		this.#contentType = contentType;
 
 		// Set initial subscribe parameters.
-		this.#params = Utils.cloneObject(params);
+		this.#params = utils.cloneObject(params);
 
 		if (!this.#params.from_uri) {
 			this.#params.from_uri = this.#ua.configuration.uri;
 		}
 
-		this.#params.from_tag = Utils.newTag();
+		this.#params.from_tag = utils.newTag();
 		this.#params.to_tag = undefined;
-		this.#params.call_id = Utils.createRandomToken(20);
+		this.#params.call_id = utils.createRandomToken(20);
 
 		// Create subscribe cseq if not defined custom cseq.
 		if (this.#params.cseq === undefined) {
@@ -345,7 +345,7 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEventMap> {
 			eventValue += `;id=${this.#eventId}`;
 		}
 
-		this.#headers = Utils.cloneArray(extraHeaders);
+		this.#headers = utils.cloneArray(extraHeaders);
 		this.#headers = this.#headers.concat([
 			`Event: ${eventValue}`,
 			`Expires: ${this.#expires}`,
@@ -489,7 +489,7 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEventMap> {
 		}
 
 		// RFC 6665 8.2.1. Check if event header matches.
-		const eventHeader = request.parseHeader<Grammar.EventHeader>('Event');
+		const eventHeader = request.parseHeader<grammar.EventHeader>('Event');
 
 		if (!eventHeader) {
 			logger.warn('missing Event header');
@@ -512,7 +512,7 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEventMap> {
 
 		// Process Subscription-State header.
 		const subsState =
-			request.parseHeader<Grammar.SubscriptionStateHeader>(
+			request.parseHeader<grammar.SubscriptionStateHeader>(
 				'subscription-state'
 			);
 
@@ -694,7 +694,7 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEventMap> {
 				throw new TypeError('content_type is undefined');
 			}
 
-			headers = Utils.cloneArray(headers);
+			headers = utils.cloneArray(headers);
 			headers.push(`Content-Type: ${this.#contentType}`);
 		}
 
@@ -749,7 +749,7 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEventMap> {
 		if (!this.#dialog) {
 			logger.debug('enqueue subscribe');
 
-			this.#queue.push({ body, headers: Utils.cloneArray(headers) });
+			this.#queue.push({ body, headers: utils.cloneArray(headers) });
 
 			return;
 		}
@@ -759,7 +759,7 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEventMap> {
 				throw new TypeError('content_type is undefined');
 			}
 
-			headers = Utils.cloneArray(headers);
+			headers = utils.cloneArray(headers);
 			headers.push(`Content-Type: ${this.#contentType}`);
 		}
 
@@ -863,7 +863,7 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEventMap> {
 
 			let expires = Number(expiresValue);
 
-			if (!Utils.isDecimal(expiresValue) || expires <= 0) {
+			if (!utils.isDecimal(expiresValue) || expires <= 0) {
 				logger.warn(
 					`response with no usable Expires header field, setting a default value of ${DEFAULT_EXPIRES_SEC}`
 				);

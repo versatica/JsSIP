@@ -4,11 +4,11 @@
  * @module RTCSession/Info
  */
 
-import { type Direction, Method, type Originator } from '../Constants';
+import { type Direction, Method, type Originator } from '../constants';
 import type { GetRequestSender } from '../Dialog/RequestSender';
 import { EnhancedEventEmitter } from '../enhancedEvents';
 import type { IncomingRequest, IncomingResponse } from '../SIPMessage';
-import { cloneArray } from '../Utils';
+import { cloneArray } from '../utils';
 
 /**
  * Reported when the INFO got a final response.
@@ -27,7 +27,7 @@ export type InfoEvent = {
 /**
  * The events an {@link Info} emits.
  */
-export type InfoEventMap = {
+export type InfoEvents = {
 	/**
 	 * The INFO got a positive final response.
 	 */
@@ -84,7 +84,7 @@ export type SendInfoOptions = {
  * });
  * ```
  */
-export class Info extends EnhancedEventEmitter<InfoEventMap> {
+export class Info extends EnhancedEventEmitter<InfoEvents> {
 	#direction?: Direction;
 	#contentType?: string;
 	#body?: string;

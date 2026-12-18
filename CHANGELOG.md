@@ -2,7 +2,61 @@
 
 ### NEXT
 
-- Each public module is importable by its own name ([PR #1016](https://github.com/versatica/JsSIP/issues/1016))
+The media of a call is carried by a `MediaHandler` the application builds and gives to the session ([#427](https://github.com/versatica/JsSIP/issues/427)). `WebRTCMediaHandler` is the one that ships. See the [API documentation](https://versatica.github.io/JsSIP/).
+
+**Breaking changes**
+
+- RTCSession: `call()` and `answer()` take a required `mediaHandler`.
+- RTCSession: JsSIP no longer calls `getUserMedia()`.
+- RTCSession: `mediaConstraints` and `mediaStream` are removed. Use the `tracks` option of `WebRTCMediaHandler`.
+- RTCSession: `pcConfig` is removed. It is an option of `WebRTCMediaHandler`.
+- RTCSession: `rtcOfferConstraints` is removed. Use `WebRTCMediaHandler.setDirection()`.
+- RTCSession: `rtcAnswerConstraints` is removed. It had no effect.
+- RTCSession: `rtcConstraints` is removed. `RTCPeerConnection` deprecated it long ago. Use `pcConfig`.
+- RTCSession: `session.connection` is removed. Use `WebRTCMediaHandler.connection`.
+- RTCSession: The `peerconnection`, `icecandidate`, `getusermediafailed` and `peerconnection:*failed` events are removed. `WebRTCMediaHandler` reports them.
+- RTCSession: `renegotiate()` no longer takes `restartIce`. Use `WebRTCMediaHandler.restartIce()`.
+- RTCSession: The `accept` of the `refer` event takes the options first: `accept(options, initCallback)`.
+- RTCSession: The `MediaStreamTypes` type is renamed `MediaKinds`.
+- RTCSession: `isReadyToReOffer()` is `false` from the moment a re-offer is asked for, not from the moment its SDP starts being built.
+- RTCSession: `connect()` no longer throws `NotSupportedError`. `WebRTCMediaHandler` throws it when it is built.
+- UA: A call is not rejected if `RTCPeerConnection` is missing, since we are agnostic to media now.
+- UA: The deprecated `get()` and `set()` are removed. Each parameter that can be changed while the UA runs has an accessor of its own.
+- Constants: The `USER_DENIED_MEDIA_ACCESS` cause is removed.
+- Constants: The `WEBRTC_ERROR` cause is renamed `MEDIA_ERROR`, and its value goes from `'WebRTC Error'` to `'Media Error'`. The media handler the application builds may carry no WebRTC at all.
+- Constants: The `BYE` cause is renamed `TERMINATED`, after the outcome it reports. Its value is `'Terminated'` as before.
+- The event map of each class is renamed from `<Thing>EventMap` to `<Thing>Events`, which is how mediasoup-client and rtp.js name theirs: `UAEvents`, `RTCSessionEvents`, `MessageEvents`, `OptionsEvents`, `SubscriberEvents`, `NotifierEvents`, `DTMFEvents`, `InfoEvents` and `ReferSubscriberEvents`.
+- Constants: The `causes` enum is renamed `Cause`. Use `JsSIP.C.Cause`.
+- RTCSession: The `DTMF_TRANSPORT` enum moves to `RTCSession`, next to the `transportType` option of `sendDTMF()` that takes it. It is no longer on `JsSIP.constants`.
+- The namespaces of the entry point are named in lowercase, the way mediasoup-client and rtp.js name theirs: `JsSIP.C` is `JsSIP.constants`, `JsSIP.Exceptions` is `JsSIP.exceptions`, `JsSIP.Grammar` is `JsSIP.grammar` and `JsSIP.Utils` is `JsSIP.utils`. The modules follow: `jssip/Constants` is `jssip/constants` and `jssip/Exceptions` is `jssip/exceptions`.
+- `JsSIP.constants` carries only `Cause` and `DTMF_TRANSPORT`. `JsSIP.C` used to be the whole `Constants` module, so names of our own like `MAX_FORWARDS` and `REASON_PHRASE` were reachable through it. Import `jssip/Constants` where one of those is really needed. The `Originator` and `Direction` types are named by `JsSIP` itself.
+- RTCSession: The `causes` getter is removed. Use `JsSIP.C.Cause`.
+- The `Socket` interface is renamed `SocketHandler`, and `isSocket()` is renamed `isSocketHandler()`. The module is `jssip/SocketHandler`.
+- The `WebSocketInterface` class is renamed `WebSocketHandler`. The module is `jssip/WebSocketHandler`.
+- WebRTCMediaHandler: `close()` does not stop the tracks. They belong to the application.
+
+**Fixes**
+
+- RTCSession: A held call no longer sends media.
+- RTCSession: Holding no longer disables the tracks of the local stream, which stopped the application's own preview.
+- RTCSession: A re-INVITE or an UPDATE that re-offers the call while we hold is answered holding (#977). Thanks to @jschwinn for reporting.
+- RTCSession: A peer holding us no longer narrows the offers we build to `recvonly`.
+- RTCSession: A peer that takes the call back up in the answer to a re-offer of ours is reported.
+- RTCSession: Resuming a call muted while it was held no longer starts sending the muted media.
+- RTCSession: `mute()` on a call that has not been answered yet no longer throws, and no longer leaves the call unmuteable (#685). Thanks to @KraftyKraft for reporting.
+- RTCSession: `session.connection` says what the wire says.
+- RTCSession: The session description of a 183 is taken as the answer, and the one of the 200 that follows is ignored. RFC 3261 section 13.2.1.
+- RTCSession: A re-offer that restarts ICE waits for the new candidates.
+- RTCSession: The answer in the 200 of an outgoing INVITE is applied before anything else is asked of the media.
+- RTCSession: A media operation that fails no longer stops every later one.
+- RTCSession: A re-INVITE or an UPDATE whose SDP cannot be applied is answered once.
+- RTCSession: A call hung up while a re-offer is still being built ends once.
+- RTCSession: The `sdp` event is emitted once per local description.
+
+**Other**
+
+- Each public module is importable by its own name ([PR #1016](https://github.com/versatica/JsSIP/issues/1016)).
+- `awaitqueue` is a new runtime dependency.
 
 ### 3.15.1
 

@@ -3,7 +3,7 @@
  * other events and the options are typed with.
  *
  * @remarks
- * - Reachable as `JsSIP.C` at runtime, which also carries the SIP constants we
+ * - Reachable as `JsSIP.constants` at runtime, which also carries the SIP constants we
  *   work with internally.
  *
  * @module Constants
@@ -56,13 +56,13 @@ export type Direction = 'incoming' | 'outgoing';
  * @example
  * ```ts
  * session.on('failed', ({ cause }) => {
- *   if (cause === JsSIP.C.causes.BUSY) {
+ *   if (cause === JsSIP.constants.Cause.BUSY) {
  *     console.log('the callee is busy');
  *   }
  * });
  * ```
  */
-export enum causes {
+export enum Cause {
 	/**
 	 * The transport could not be established or was lost.
 	 */
@@ -122,12 +122,12 @@ export enum causes {
 	/**
 	 * The session was ended with a BYE.
 	 */
-	BYE = 'Terminated',
+	TERMINATED = 'Terminated',
 	/**
-	 * The WebRTC stack failed, for instance while negotiating or while
-	 * applying a session description.
+	 * The media handler failed, for instance while building a session
+	 * description or while applying the one of the peer.
 	 */
-	WEBRTC_ERROR = 'WebRTC Error',
+	MEDIA_ERROR = 'Media Error',
 	/**
 	 * The session was cancelled by the local or the remote peer.
 	 */
@@ -152,10 +152,6 @@ export enum causes {
 	 */
 	DIALOG_ERROR = 'Dialog Error',
 	/**
-	 * The user refused to grant access to the camera or the microphone.
-	 */
-	USER_DENIED_MEDIA_ACCESS = 'User Denied Media Access',
-	/**
 	 * The session description could not be parsed or applied.
 	 */
 	BAD_MEDIA_DESCRIPTION = 'Bad Media Description',
@@ -166,17 +162,7 @@ export enum causes {
 }
 
 /**
- * {@link causes} under the name used internally, singular since each value is
- * one cause, and named after the `cause` field it is read from.
- *
- * @remarks
- * - The same enum, so a value of either is a value of the other. The one an
- *   application reaches through `JsSIP.C` is `causes`.
- */
-export { causes as Cause };
-
-/**
- * The SIP response codes each {@link causes} member is reported for, indexed
+ * The SIP response codes each {@link Cause} member is reported for, indexed
  * by the name of the cause.
  *
  * @internal
@@ -218,26 +204,6 @@ export const Method = {
  * @internal
  */
 export type Method = (typeof Method)[keyof typeof Method];
-
-/**
- * How DTMF tones are sent within a session.
- *
- * @example
- * ```ts
- * session.sendDTMF('1234', { transportType: JsSIP.C.DTMF_TRANSPORT.RFC2833 });
- * ```
- */
-export enum DTMF_TRANSPORT {
-	/**
-	 * In an INFO request carrying an `application/dtmf-relay` body.
-	 */
-	INFO = 'INFO',
-	/**
-	 * In the media stream, as the RTP payload defined by
-	 * [RFC 2833](https://datatracker.ietf.org/doc/html/rfc2833).
-	 */
-	RFC2833 = 'RFC2833',
-}
 
 /**
  * The reason phrase we put in a response, indexed by status code.

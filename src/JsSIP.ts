@@ -1,17 +1,23 @@
 import debug from 'debug';
-import * as C from './Constants';
-import * as Exceptions from './Exceptions';
-import * as Grammar from './Grammar';
+import { Cause } from './constants';
+import * as exceptions from './exceptions';
+import * as grammar from './grammar';
 import { NameAddrHeader } from './NameAddrHeader';
 import { RTCSession } from './RTCSession';
 import { UA } from './UA';
 import { URI } from './URI';
-import * as Utils from './Utils';
-import { WebSocketInterface } from './WebSocketInterface';
+import * as utils from './utils';
+import { WebSocketHandler } from './WebSocketHandler';
 
-export { C, Exceptions, Grammar, Utils };
-export { NameAddrHeader, RTCSession, UA, URI, WebSocketInterface };
-export type { Socket, WeightedSocket } from './Socket';
+export { exceptions, grammar, utils };
+export { NameAddrHeader, RTCSession, UA, URI, WebSocketHandler };
+export type { Direction, Originator } from './constants';
+export type { SocketHandler, WeightedSocket } from './SocketHandler';
+
+/**
+ * The constants an application reads.
+ */
+export const constants = { Cause };
 
 /**
  * The `debug` module we log through, so that an application can turn the
