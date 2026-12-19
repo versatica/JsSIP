@@ -1,6 +1,6 @@
-import { URI, utils } from '../JsSIP';
+import { URI, utils } from '../JsSIP.js';
 
-import './include/common';
+import './include/common.js';
 
 describe('Utils', () => {
 	test('normalizeTarget() valid targets', () => {

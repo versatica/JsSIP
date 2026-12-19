@@ -2,7 +2,7 @@
 // each other. Unpaired, it talks to itself, with the Call-ID modified on each
 // leg so that the single UA sees two distinct dialogs.
 
-import TestSocket from './TestSocket';
+import TestSocket from './TestSocket.js';
 
 export default class LoopSocket extends TestSocket {
 	// LoopSocket.pair() links two sockets, so that two UAs talk to each other.

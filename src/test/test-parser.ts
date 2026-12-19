@@ -1,10 +1,16 @@
-import { grammar, NameAddrHeader, UA, URI, WebSocketHandler } from '../JsSIP';
-import { parseMessage } from '../parser';
-import type { IncomingRequest, IncomingResponse } from '../SIPMessage';
-import * as consts from './include/consts';
-import { expectDefined } from './include/expect';
+import {
+	grammar,
+	NameAddrHeader,
+	UA,
+	URI,
+	WebSocketHandler,
+} from '../JsSIP.js';
+import { parseMessage } from '../parser.js';
+import type { IncomingRequest, IncomingResponse } from '../SIPMessage.js';
+import * as consts from './include/consts.js';
+import { expectDefined } from './include/expect.js';
 
-import './include/common';
+import './include/common.js';
 
 /**
  * A response carrying the given header field lines, on the wire.

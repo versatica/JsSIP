@@ -5,8 +5,8 @@
  * @module NameAddrHeader
  */
 
-import * as grammar from './grammar';
-import { entriesOf, type Parameters, type ParametersInit, URI } from './URI';
+import * as grammar from './grammar.js';
+import { entriesOf, type Parameters, type ParametersInit, URI } from './URI.js';
 
 /**
  * Represents a `name-addr` or an `addr-spec` value as stated in the BNF

@@ -1,6 +1,6 @@
-import * as JsSIP from '../JsSIP';
+import * as JsSIP from '../JsSIP.js';
 
-import './include/common';
+import './include/common.js';
 
 describe('the JsSIP module', () => {
 	/* NOTE: `name` and `version` are placeholders in the sources, which the

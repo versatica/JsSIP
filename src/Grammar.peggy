@@ -1,7 +1,9 @@
-{
-  var URI = require('./URI').URI;
-  var NameAddrHeader = require('./NameAddrHeader').NameAddrHeader;
+{{
+  import { URI } from './URI.js';
+  import { NameAddrHeader } from './NameAddrHeader.js';
+}}
 
+{
   // The parser reports what it read through `data` rather than through the
   // value of the start rule, so `parse()` hands it back on the options
   // object it was given. Actions replacing it whole go through `setData()`,

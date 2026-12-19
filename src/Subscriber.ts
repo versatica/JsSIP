@@ -4,25 +4,25 @@
  * @module Subscriber
  */
 
-import { Method } from './constants';
-import { Dialog, type DialogId } from './Dialog';
-import { EnhancedEventEmitter } from './enhancedEvents';
-import { InvalidStateError } from './exceptions';
-import * as grammar from './grammar';
-import { Logger } from './Logger';
-import { RequestSender } from './RequestSender';
+import { Method } from './constants.js';
+import { Dialog, type DialogId } from './Dialog.js';
+import { EnhancedEventEmitter } from './enhancedEvents.js';
+import { InvalidStateError } from './exceptions.js';
+import * as grammar from './grammar.js';
+import { Logger } from './Logger.js';
+import { RequestSender } from './RequestSender.js';
 import {
 	type IncomingRequest,
 	type IncomingResponse,
 	OutgoingRequest,
 	type OutgoingRequestParams,
-} from './SIPMessage';
-import { Status as UAStatus } from './UA';
-import type { UACore } from './UACore';
-import { URI } from './URI';
-import * as utils from './utils';
+} from './SIPMessage.js';
+import { Status as UAStatus } from './UA.js';
+import type { UACore } from './UACore.js';
+import { URI } from './URI.js';
+import * as utils from './utils.js';
 
-export type { DialogId } from './Dialog';
+export type { DialogId } from './Dialog.js';
 
 const logger = new Logger('Subscriber');
 

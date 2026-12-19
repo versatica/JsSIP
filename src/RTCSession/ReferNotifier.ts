@@ -1,6 +1,6 @@
-import { Method, REASON_PHRASE } from '../constants';
-import type { CreateRequestSender } from '../Dialog/RequestSender';
-import { Logger } from '../Logger';
+import { Method, REASON_PHRASE } from '../constants.js';
+import type { CreateRequestSender } from '../Dialog/RequestSender.js';
+import { Logger } from '../Logger.js';
 
 const logger = new Logger('RTCSession:ReferNotifier');
 

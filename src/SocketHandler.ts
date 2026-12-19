@@ -4,9 +4,9 @@
  * @module SocketHandler
  */
 
-import * as grammar from './grammar';
-import { Logger } from './Logger';
-import { isFunction, isString } from './utils';
+import * as grammar from './grammar.js';
+import { Logger } from './Logger.js';
+import { isFunction, isString } from './utils.js';
 
 const logger = new Logger('SocketHandler');
 

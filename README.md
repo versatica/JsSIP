@@ -121,8 +121,6 @@ TypeScript projects importing them must have `moduleResolution` set to
 "node16", "nodenext" or "bundler". `import ... from 'jssip'` works whatever
 it is set to.
 
-The `jssip/lib/RTCSession` form still works and is deprecated.
-
 ## Support
 
 - For questions or usage problems please use [GitHub discussions](https://github.com/versatica/JsSIP/discussions).

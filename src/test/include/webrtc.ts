@@ -11,7 +11,7 @@
 // browser here would let a test pass where a real call fails.
 
 import { FakeMediaStreamTrack } from 'fake-mediastreamtrack';
-import type { MediaKinds } from '../../RTCSession/MediaHandler';
+import type { MediaKinds } from '../../RTCSession/MediaHandler.js';
 
 export { FakeMediaStreamTrack };
 

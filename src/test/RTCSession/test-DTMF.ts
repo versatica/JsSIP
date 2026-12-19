@@ -1,22 +1,22 @@
 import { once } from 'events';
 import { setTimeout as delay } from 'timers/promises';
-import type { Originator } from '../../constants';
-import type { DialogRequestOptions } from '../../Dialog';
+import type { Originator } from '../../constants.js';
+import type { DialogRequestOptions } from '../../Dialog.js';
 import type {
 	DialogRequestSender,
 	DialogRequestSenderEvents,
-} from '../../Dialog/RequestSender';
-import { EnhancedEventEmitter } from '../../enhancedEvents';
-import { UA } from '../../JsSIP';
-import type { RTCSession } from '../../RTCSession';
+} from '../../Dialog/RequestSender.js';
+import { EnhancedEventEmitter } from '../../enhancedEvents.js';
+import { UA } from '../../JsSIP.js';
+import type { RTCSession } from '../../RTCSession.js';
 import {
 	DEFAULT_DURATION_MS,
 	DTMF,
 	MIN_DURATION_MS,
-} from '../../RTCSession/DTMF';
-import type { MediaKinds } from '../../RTCSession/MediaHandler';
-import { WebRTCMediaHandler } from '../../RTCSession/WebRTCMediaHandler';
-import type { IncomingRequest, IncomingResponse } from '../../SIPMessage';
+} from '../../RTCSession/DTMF.js';
+import type { MediaKinds } from '../../RTCSession/MediaHandler.js';
+import { WebRTCMediaHandler } from '../../RTCSession/WebRTCMediaHandler.js';
+import type { IncomingRequest, IncomingResponse } from '../../SIPMessage.js';
 import {
 	body,
 	buildRequest,
@@ -24,12 +24,12 @@ import {
 	header,
 	method,
 	status,
-} from '../include/sipMessage';
-import TestSocket from '../include/TestSocket';
-import { startUA, stopUA } from '../include/ua';
-import { fakeTracks, installWebRTC, sdp } from '../include/webrtc';
+} from '../include/sipMessage.js';
+import TestSocket from '../include/TestSocket.js';
+import { startUA, stopUA } from '../include/ua.js';
+import { fakeTracks, installWebRTC, sdp } from '../include/webrtc.js';
 
-import '../include/common';
+import '../include/common.js';
 
 const CONTENT_TYPE = 'application/dtmf-relay';
 

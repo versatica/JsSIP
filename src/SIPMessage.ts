@@ -9,23 +9,23 @@
  */
 
 import * as sdpTransform from 'sdp-transform';
-import * as JsSIP_C from './constants';
-import { Method } from './constants';
-import type { EnhancedEventEmitter } from './enhancedEvents';
-import * as grammar from './grammar';
-import { Logger } from './Logger';
-import { NameAddrHeader } from './NameAddrHeader';
-import type { Status as TransactionStatus } from './Transactions';
-import type { Transport } from './Transport';
-import type { UAContext } from './UACore';
-import { URI } from './URI';
+import * as JsSIP_C from './constants.js';
+import { Method } from './constants.js';
+import type { EnhancedEventEmitter } from './enhancedEvents.js';
+import * as grammar from './grammar.js';
+import { Logger } from './Logger.js';
+import { NameAddrHeader } from './NameAddrHeader.js';
+import type { Status as TransactionStatus } from './Transactions.js';
+import type { Transport } from './Transport.js';
+import type { UAContext } from './UACore.js';
+import { URI } from './URI.js';
 import {
 	cloneArray,
 	createRandomToken,
 	headerize,
 	newTag,
 	strUtf8Length,
-} from './utils';
+} from './utils.js';
 
 const logger = new Logger('SIPMessage');
 
@@ -126,7 +126,7 @@ export interface ClientTransactionLike {
  * The server transaction an incoming request is bound to.
  *
  * TODO: Replace with the `NonInviteServerTransaction | InviteServerTransaction`
- * union from './Transactions'. Only `state` is typed from there for now, since
+ * union from './Transactions.js'. Only `state` is typed from there for now, since
  * importing the classes themselves (and not just their types) would create a
  * runtime require cycle.
  *

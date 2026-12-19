@@ -4,12 +4,12 @@
  * @module RTCSession/Info
  */
 
-import { type Direction, Method, type Originator } from '../constants';
-import type { CreateRequestSender } from '../Dialog/RequestSender';
-import { EnhancedEventEmitter } from '../enhancedEvents';
-import { Logger } from '../Logger';
-import type { IncomingRequest, IncomingResponse } from '../SIPMessage';
-import { cloneArray } from '../utils';
+import { type Direction, Method, type Originator } from '../constants.js';
+import type { CreateRequestSender } from '../Dialog/RequestSender.js';
+import { EnhancedEventEmitter } from '../enhancedEvents.js';
+import { Logger } from '../Logger.js';
+import type { IncomingRequest, IncomingResponse } from '../SIPMessage.js';
+import { cloneArray } from '../utils.js';
 
 const logger = new Logger('RTCSession:Info');
 

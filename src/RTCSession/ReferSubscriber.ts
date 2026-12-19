@@ -4,15 +4,15 @@
  * @module RTCSession/ReferSubscriber
  */
 
-import { Cause, Method } from '../constants';
-import type { DialogId } from '../Dialog';
-import type { CreateRequestSender } from '../Dialog/RequestSender';
-import { EnhancedEventEmitter } from '../enhancedEvents';
-import * as grammar from '../grammar';
-import { Logger } from '../Logger';
-import type { IncomingRequest, IncomingResponse } from '../SIPMessage';
-import { URI } from '../URI';
-import * as utils from '../utils';
+import { Cause, Method } from '../constants.js';
+import type { DialogId } from '../Dialog.js';
+import type { CreateRequestSender } from '../Dialog/RequestSender.js';
+import { EnhancedEventEmitter } from '../enhancedEvents.js';
+import * as grammar from '../grammar.js';
+import { Logger } from '../Logger.js';
+import type { IncomingRequest, IncomingResponse } from '../SIPMessage.js';
+import { URI } from '../URI.js';
+import * as utils from '../utils.js';
 
 const logger = new Logger('RTCSession:ReferSubscriber');
 

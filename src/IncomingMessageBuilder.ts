@@ -1,15 +1,15 @@
-import * as grammar from './grammar';
-import { Logger } from './Logger';
-import { NameAddrHeader } from './NameAddrHeader';
+import * as grammar from './grammar.js';
+import { Logger } from './Logger.js';
+import { NameAddrHeader } from './NameAddrHeader.js';
 import {
 	type IncomingHeaders,
 	IncomingMessage,
-	IncomingMessageParams,
+	type IncomingMessageParams,
 	IncomingRequest,
 	IncomingResponse,
-} from './SIPMessage';
-import type { UAContext } from './UACore';
-import { URI } from './URI';
+} from './SIPMessage.js';
+import type { UAContext } from './UACore.js';
+import { URI } from './URI.js';
 
 const logger = new Logger('IncomingMessageBuilder');
 

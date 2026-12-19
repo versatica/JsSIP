@@ -1,7 +1,7 @@
 // Base for the sockets that play the remote peer in tests.
 
-import type { SocketHandler } from '../../SocketHandler';
-import { header, isRequest, method, status } from './sipMessage';
+import type { SocketHandler } from '../../SocketHandler.js';
+import { header, isRequest, method, status } from './sipMessage.js';
 
 /**
  * Implements the whole SocketHandler interface, records every message the UA writes

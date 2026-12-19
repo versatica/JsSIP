@@ -1,8 +1,8 @@
-import * as grammar from './grammar';
-import { IncomingMessageBuilder } from './IncomingMessageBuilder';
-import { Logger } from './Logger';
-import type { IncomingRequest, IncomingResponse } from './SIPMessage';
-import type { UAContext } from './UACore';
+import * as grammar from './grammar.js';
+import { IncomingMessageBuilder } from './IncomingMessageBuilder.js';
+import { Logger } from './Logger.js';
+import type { IncomingRequest, IncomingResponse } from './SIPMessage.js';
+import type { UAContext } from './UACore.js';
 
 const logger = new Logger('Parser');
 

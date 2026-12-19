@@ -1,22 +1,22 @@
-import { Cause } from '../../constants';
+import { Cause } from '../../constants.js';
 import type {
 	DialogRequestSender,
 	DialogRequestSenderEvents,
-} from '../../Dialog/RequestSender';
-import { EnhancedEventEmitter } from '../../enhancedEvents';
+} from '../../Dialog/RequestSender.js';
+import { EnhancedEventEmitter } from '../../enhancedEvents.js';
 import {
 	type ReferNotifyEvent,
 	ReferSubscriber,
 	type ReplacedSession,
-} from '../../RTCSession/ReferSubscriber';
+} from '../../RTCSession/ReferSubscriber.js';
 import type {
 	IncomingRequest,
 	IncomingResponse,
 	OutgoingRequest,
-} from '../../SIPMessage';
-import { URI } from '../../URI';
+} from '../../SIPMessage.js';
+import { URI } from '../../URI.js';
 
-import '../include/common';
+import '../include/common.js';
 
 const TARGET = 'sip:bob@example.com';
 const CALL_ID = 'a84b4c76e66710';

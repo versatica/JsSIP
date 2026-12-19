@@ -1,6 +1,6 @@
-import { DigestAuthentication } from '../DigestAuthentication';
+import { DigestAuthentication } from '../DigestAuthentication.js';
 
-import './include/common';
+import './include/common.js';
 
 // Results of this tests originally obtained from RFC 2617 and:
 // 'https://pernau.at/kd/sipdigest.php'

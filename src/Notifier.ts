@@ -4,16 +4,16 @@
  * @module Notifier
  */
 
-import { Method } from './constants';
-import { Dialog, type DialogId } from './Dialog';
-import { EnhancedEventEmitter } from './enhancedEvents';
-import { InvalidStateError } from './exceptions';
-import { Logger } from './Logger';
-import type { IncomingRequest } from './SIPMessage';
-import type { UACore } from './UACore';
-import * as utils from './utils';
+import { Method } from './constants.js';
+import { Dialog, type DialogId } from './Dialog.js';
+import { EnhancedEventEmitter } from './enhancedEvents.js';
+import { InvalidStateError } from './exceptions.js';
+import { Logger } from './Logger.js';
+import type { IncomingRequest } from './SIPMessage.js';
+import type { UACore } from './UACore.js';
+import * as utils from './utils.js';
 
-export type { DialogId } from './Dialog';
+export type { DialogId } from './Dialog.js';
 
 const logger = new Logger('Notifier');
 

@@ -1,14 +1,14 @@
-import { Method } from './constants';
+import { Method } from './constants.js';
 import {
 	DigestAuthentication,
 	type DigestChallenge,
-} from './DigestAuthentication';
-import { EnhancedEventEmitter } from './enhancedEvents';
-import { Logger } from './Logger';
-import type { IncomingResponse, OutgoingRequest } from './SIPMessage';
-import type { ClientTransaction } from './Transactions';
-import { Status as UAStatus } from './UA';
-import type { UACore } from './UACore';
+} from './DigestAuthentication.js';
+import { EnhancedEventEmitter } from './enhancedEvents.js';
+import { Logger } from './Logger.js';
+import type { IncomingResponse, OutgoingRequest } from './SIPMessage.js';
+import type { ClientTransaction } from './Transactions.js';
+import { Status as UAStatus } from './UA.js';
+import type { UACore } from './UACore.js';
 
 const logger = new Logger('RequestSender');
 

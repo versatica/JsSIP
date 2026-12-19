@@ -1,4 +1,4 @@
-import type { UAConfiguration } from '../../UA';
+import type { UAConfiguration } from '../../UA.js';
 
 export const SOCKET_DESCRIPTION = {
 	viaTransport: 'WS',

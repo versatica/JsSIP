@@ -1,52 +1,52 @@
-import type { Configuration } from './Configuration';
-import * as config from './Configuration';
-import { Method, SIPS } from './constants';
-import type { Credentials } from './Credentials';
+import type { Configuration } from './Configuration.js';
+import * as config from './Configuration.js';
+import { Method, SIPS } from './constants.js';
+import type { Credentials } from './Credentials.js';
 import {
 	Dialog,
 	DialogId,
 	type DialogType,
 	Status as DialogStatus,
-} from './Dialog';
-import { EnhancedEventEmitter } from './enhancedEvents';
-import { ConfigurationError } from './exceptions';
-import { Logger } from './Logger';
-import { Message, type SendMessageOptions } from './Message';
-import { Notifier, type NotifierOptions } from './Notifier';
-import { Options, type SendOptionsOptions } from './Options';
-import { parseMessage } from './parser';
+} from './Dialog.js';
+import { EnhancedEventEmitter } from './enhancedEvents.js';
+import { ConfigurationError } from './exceptions.js';
+import { Logger } from './Logger.js';
+import { Message, type SendMessageOptions } from './Message.js';
+import { Notifier, type NotifierOptions } from './Notifier.js';
+import { Options, type SendOptionsOptions } from './Options.js';
+import { parseMessage } from './parser.js';
 import {
 	type RegisteredEvent,
 	Registrator,
 	type UnregisteredEvent,
 	type UnregisterOptions,
-} from './Registrator';
+} from './Registrator.js';
 import {
 	type AnswerOptions,
 	RTCSession,
 	type RTCSessionEventHandlers,
 	type TerminateOptions,
-} from './RTCSession';
-import { sanityCheck } from './sanityCheck';
+} from './RTCSession.js';
+import { sanityCheck } from './sanityCheck.js';
 import {
 	type IncomingMessage,
 	IncomingRequest,
 	IncomingResponse,
 	type OutgoingRequest,
-} from './SIPMessage';
-import type { SocketHandler, WeightedSocket } from './SocketHandler';
-import { Subscriber, type SubscriberOptions } from './Subscriber';
-import * as Transactions from './Transactions';
+} from './SIPMessage.js';
+import type { SocketHandler, WeightedSocket } from './SocketHandler.js';
+import { Subscriber, type SubscriberOptions } from './Subscriber.js';
+import * as Transactions from './Transactions.js';
 import {
 	Transport,
 	type TransportConnectedEvent,
 	type TransportConnectingEvent,
 	type TransportDataEvent,
 	type TransportDisconnectedEvent,
-} from './Transport';
-import type { UACore } from './UACore';
-import { URI } from './URI';
-import { createRandomToken } from './utils';
+} from './Transport.js';
+import type { UACore } from './UACore.js';
+import { URI } from './URI.js';
+import { createRandomToken } from './utils.js';
 
 const logger = new Logger('UA');
 

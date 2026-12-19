@@ -4,9 +4,9 @@
  * @module URI
  */
 
-import { SIP } from './constants';
-import * as grammar from './grammar';
-import { escapeUser, headerize } from './utils';
+import { SIP } from './constants.js';
+import * as grammar from './grammar.js';
+import { escapeUser, headerize } from './utils.js';
 
 /**
  * Scheme of a SIP URI. `sip` and `sips` are the ones SIP defines, but the

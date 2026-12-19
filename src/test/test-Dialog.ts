@@ -1,22 +1,22 @@
 import { setTimeout as delay } from 'timers/promises';
-import { Dialog, DialogError, DialogErrorReason } from '../Dialog';
-import { UA, WebSocketHandler } from '../JsSIP';
-import type { Notifier } from '../Notifier';
-import { parseMessage } from '../parser';
-import type { RTCSession } from '../RTCSession';
-import type { IncomingMessage } from '../SIPMessage';
-import * as consts from './include/consts';
+import { Dialog, DialogError, DialogErrorReason } from '../Dialog.js';
+import { UA, WebSocketHandler } from '../JsSIP.js';
+import type { Notifier } from '../Notifier.js';
+import { parseMessage } from '../parser.js';
+import type { RTCSession } from '../RTCSession.js';
+import type { IncomingMessage } from '../SIPMessage.js';
+import * as consts from './include/consts.js';
 import {
 	buildRequest,
 	buildResponse,
 	header,
 	status,
-} from './include/sipMessage';
-import TestSocket from './include/TestSocket';
-import { startUA, stopUA } from './include/ua';
-import { installWebRTC } from './include/webrtc';
+} from './include/sipMessage.js';
+import TestSocket from './include/TestSocket.js';
+import { startUA, stopUA } from './include/ua.js';
+import { installWebRTC } from './include/webrtc.js';
 
-import './include/common';
+import './include/common.js';
 
 const AOR = 'sip:alice@example.com';
 const REMOTE = '<sip:bob@example.com>';

@@ -11,9 +11,9 @@
  */
 
 import * as sdpTransform from 'sdp-transform';
-import type { EnhancedEventEmitter } from '../enhancedEvents';
+import type { EnhancedEventEmitter } from '../enhancedEvents.js';
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
-import type { WebRTCMediaHandler } from './WebRTCMediaHandler';
+import type { WebRTCMediaHandler } from './WebRTCMediaHandler.js';
 
 /**
  * A kind of media a call can carry.

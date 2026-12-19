@@ -1,18 +1,18 @@
-import { Method } from './constants';
-import { DialogRequestSender } from './Dialog/RequestSender';
-import { EnhancedEventEmitter } from './enhancedEvents';
-import { Logger } from './Logger';
-import { NameAddrHeader } from './NameAddrHeader';
+import { Method } from './constants.js';
+import { DialogRequestSender } from './Dialog/RequestSender.js';
+import { EnhancedEventEmitter } from './enhancedEvents.js';
+import { Logger } from './Logger.js';
+import { NameAddrHeader } from './NameAddrHeader.js';
 import {
 	type IncomingMessage,
 	type IncomingRequest,
 	IncomingResponse,
 	OutgoingRequest,
-} from './SIPMessage';
-import { Status as TransactionStatus } from './Transactions';
-import type { UACore } from './UACore';
-import { URI } from './URI';
-import { cloneArray } from './utils';
+} from './SIPMessage.js';
+import { Status as TransactionStatus } from './Transactions.js';
+import type { UACore } from './UACore.js';
+import { URI } from './URI.js';
+import { cloneArray } from './utils.js';
 
 const logger = new Logger('Dialog');
 

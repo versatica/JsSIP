@@ -1,14 +1,14 @@
-import { Method } from './constants';
-import { EnhancedEventEmitter } from './enhancedEvents';
-import { Logger } from './Logger';
+import { Method } from './constants.js';
+import { EnhancedEventEmitter } from './enhancedEvents.js';
+import { Logger } from './Logger.js';
 import {
 	type IncomingRequest,
 	type IncomingResponse,
 	OutgoingRequest,
-} from './SIPMessage';
-import * as timers from './timers';
-import type { Transport } from './Transport';
-import type { UAContext } from './UACore';
+} from './SIPMessage.js';
+import * as timers from './timers.js';
+import type { Transport } from './Transport.js';
+import type { UAContext } from './UACore.js';
 
 const loggernict = new Logger('NonInviteClientTransaction');
 const loggerict = new Logger('InviteClientTransaction');

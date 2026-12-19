@@ -200,10 +200,7 @@ const config = tsEslint.config(
 			],
 			'@typescript-eslint/prefer-function-type': 0,
 			'@typescript-eslint/dot-notation': 0,
-			// `import X = require('./X')` is the only way to consume a module that
-			// uses `export =` while `esModuleInterop` is disabled. Bare `require()`
-			// calls remain forbidden.
-			'@typescript-eslint/no-require-imports': [2, { allowAsImport: true }],
+			'@typescript-eslint/no-require-imports': 2,
 			'@typescript-eslint/no-unused-vars': [
 				2,
 				{
@@ -249,6 +246,7 @@ const config = tsEslint.config(
 				'global',
 				'module',
 				'exports',
+				'require',
 				'__dirname',
 				'__filename',
 				'setImmediate',

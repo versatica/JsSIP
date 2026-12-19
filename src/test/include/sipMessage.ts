@@ -4,7 +4,7 @@
 // Our own `SIPMessage` covers the parsed form; these helpers work on
 // the text a socket carries.
 
-import { REASON_PHRASE } from '../../constants';
+import { REASON_PHRASE } from '../../constants.js';
 
 const CRLF = '\r\n';
 

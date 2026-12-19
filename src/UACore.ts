@@ -4,13 +4,13 @@
  * @module UACore
  */
 
-import type { Configuration } from './Configuration';
-import type { Credentials } from './Credentials';
-import type { Dialog, DialogType, Status as DialogStatus } from './Dialog';
-import type { IncomingMessage, OutgoingRequest } from './SIPMessage';
-import type * as Transactions from './Transactions';
-import type { Transport } from './Transport';
-import type { Status, UAContact } from './UA';
+import type { Configuration } from './Configuration.js';
+import type { Credentials } from './Credentials.js';
+import type { Dialog, DialogType, Status as DialogStatus } from './Dialog.js';
+import type { IncomingMessage, OutgoingRequest } from './SIPMessage.js';
+import type * as Transactions from './Transactions.js';
+import type { Transport } from './Transport.js';
+import type { Status, UAContact } from './UA.js';
 
 /**
  * What a SIP message is built in: the configuration of the UA, and what it

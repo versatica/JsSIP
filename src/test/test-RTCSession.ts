@@ -1,12 +1,12 @@
 import { once } from 'events';
 import { setTimeout as delay } from 'timers/promises';
-import { constants, UA } from '../JsSIP';
-import type { RTCSession, RTCSessionEventHandlers } from '../RTCSession';
-import type { MediaKinds } from '../RTCSession/MediaHandler';
+import { constants, UA } from '../JsSIP.js';
+import type { RTCSession, RTCSessionEventHandlers } from '../RTCSession.js';
+import type { MediaKinds } from '../RTCSession/MediaHandler.js';
 import {
 	WebRTCMediaHandler,
 	type WebRTCMediaHandlerEvents,
-} from '../RTCSession/WebRTCMediaHandler';
+} from '../RTCSession/WebRTCMediaHandler.js';
 import {
 	body,
 	buildRequest,
@@ -18,9 +18,9 @@ import {
 	ruri,
 	status,
 	tag,
-} from './include/sipMessage';
-import TestSocket from './include/TestSocket';
-import { startUA, stopUA } from './include/ua';
+} from './include/sipMessage.js';
+import TestSocket from './include/TestSocket.js';
+import { startUA, stopUA } from './include/ua.js';
 import {
 	type Direction,
 	type Failable,
@@ -29,9 +29,9 @@ import {
 	installWebRTC,
 	type MockRTCPeerConnection,
 	sdp,
-} from './include/webrtc';
+} from './include/webrtc.js';
 
-import './include/common';
+import './include/common.js';
 
 const LOCAL_URI = 'sip:alice@example.com';
 const LOCAL_CONTACT = 'sip:alice@abcdefabcdef.invalid;transport=ws';

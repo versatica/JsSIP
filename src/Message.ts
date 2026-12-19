@@ -4,21 +4,21 @@
  * @module Message
  */
 
-import { Cause, type Direction, Method, type Originator } from './constants';
-import { EnhancedEventEmitter } from './enhancedEvents';
-import { NotSupportedError } from './exceptions';
-import { Logger } from './Logger';
-import { NameAddrHeader } from './NameAddrHeader';
-import { RequestSender } from './RequestSender';
+import { Cause, type Direction, Method, type Originator } from './constants.js';
+import { EnhancedEventEmitter } from './enhancedEvents.js';
+import { NotSupportedError } from './exceptions.js';
+import { Logger } from './Logger.js';
+import { NameAddrHeader } from './NameAddrHeader.js';
+import { RequestSender } from './RequestSender.js';
 import {
 	type IncomingRequest,
 	type IncomingResponse,
 	OutgoingRequest,
 	type OutgoingRequestParams,
-} from './SIPMessage';
-import type { UACore } from './UACore';
-import { URI } from './URI';
-import * as utils from './utils';
+} from './SIPMessage.js';
+import type { UACore } from './UACore.js';
+import { URI } from './URI.js';
+import * as utils from './utils.js';
 
 const logger = new Logger('Message');
 

@@ -4,15 +4,15 @@
  * @module Registrator
  */
 
-import { Cause, Method } from './constants';
-import { EnhancedEventEmitter } from './enhancedEvents';
-import { Logger } from './Logger';
-import { NameAddrHeader } from './NameAddrHeader';
-import { RequestSender } from './RequestSender';
-import { type IncomingResponse, OutgoingRequest } from './SIPMessage';
-import type { UACore } from './UACore';
-import { URI } from './URI';
-import * as utils from './utils';
+import { Cause, Method } from './constants.js';
+import { EnhancedEventEmitter } from './enhancedEvents.js';
+import { Logger } from './Logger.js';
+import { NameAddrHeader } from './NameAddrHeader.js';
+import { RequestSender } from './RequestSender.js';
+import { type IncomingResponse, OutgoingRequest } from './SIPMessage.js';
+import type { UACore } from './UACore.js';
+import { URI } from './URI.js';
+import * as utils from './utils.js';
 
 const logger = new Logger('Registrator');
 

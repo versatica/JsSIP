@@ -1,13 +1,13 @@
 import { setTimeout as delay } from 'timers/promises';
-import { constants, exceptions, UA, WebSocketHandler } from '../JsSIP';
-import type { UAContactOptions } from '../UA';
-import * as consts from './include/consts';
-import RegistrarSocket from './include/RegistrarSocket';
-import { buildRequest, buildResponse, status } from './include/sipMessage';
-import TestSocket from './include/TestSocket';
-import { startUA, stopUA, untilRegistered } from './include/ua';
+import { constants, exceptions, UA, WebSocketHandler } from '../JsSIP.js';
+import type { UAContactOptions } from '../UA.js';
+import * as consts from './include/consts.js';
+import RegistrarSocket from './include/RegistrarSocket.js';
+import { buildRequest, buildResponse, status } from './include/sipMessage.js';
+import TestSocket from './include/TestSocket.js';
+import { startUA, stopUA, untilRegistered } from './include/ua.js';
 
-import './include/common';
+import './include/common.js';
 
 describe('UA', () => {
 	test('UA wrong configuration', () => {

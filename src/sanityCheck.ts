@@ -1,13 +1,13 @@
-import { Method, REASON_PHRASE } from './constants';
-import { Logger } from './Logger';
+import { Method, REASON_PHRASE } from './constants.js';
+import { Logger } from './Logger.js';
 import {
 	type IncomingMessage,
 	IncomingRequest,
 	IncomingResponse,
-} from './SIPMessage';
-import type { TransactionRegistry } from './Transactions';
-import type { Transport } from './Transport';
-import * as utils from './utils';
+} from './SIPMessage.js';
+import type { TransactionRegistry } from './Transactions.js';
+import type { Transport } from './Transport.js';
+import * as utils from './utils.js';
 
 /**
  * What the checks need of the UA that received the message.

@@ -1,8 +1,8 @@
 import { setTimeout as delay } from 'timers/promises';
-import type { EventHeader, SubscriptionStateHeader } from '../grammar';
-import { UA } from '../JsSIP';
-import { type Subscriber, TerminationCode } from '../Subscriber';
-import LoopSocket from './include/LoopSocket';
+import type { EventHeader, SubscriptionStateHeader } from '../grammar.js';
+import { UA } from '../JsSIP.js';
+import { type Subscriber, TerminationCode } from '../Subscriber.js';
+import LoopSocket from './include/LoopSocket.js';
 import {
 	buildRequest,
 	buildResponse,
@@ -12,11 +12,11 @@ import {
 	ruri,
 	startLine,
 	tag,
-} from './include/sipMessage';
-import TestSocket from './include/TestSocket';
-import { startUA, untilDisconnected } from './include/ua';
+} from './include/sipMessage.js';
+import TestSocket from './include/TestSocket.js';
+import { startUA, untilDisconnected } from './include/ua.js';
 
-import './include/common';
+import './include/common.js';
 
 /**
  * The values are strings so that a mismatch shows the names rather than the

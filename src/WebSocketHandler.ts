@@ -4,10 +4,10 @@
  * @module WebSocketHandler
  */
 
-import * as grammar from './grammar';
-import { Logger } from './Logger';
-import type { SocketHandler } from './SocketHandler';
-import { noop } from './utils';
+import * as grammar from './grammar.js';
+import { Logger } from './Logger.js';
+import type { SocketHandler } from './SocketHandler.js';
+import { noop } from './utils.js';
 
 const logger = new Logger('WebSocketHandler');
 

@@ -1,6 +1,6 @@
-import * as parser from './GrammarParser';
-import type { NameAddrHeader } from './NameAddrHeader';
-import type { URI } from './URI';
+import * as parser from './GrammarParser.js';
+import type { NameAddrHeader } from './NameAddrHeader.js';
+import type { URI } from './URI.js';
 
 /**
  * The result of `parse()`, whose shape depends on the start rule used.

@@ -1,10 +1,10 @@
-import { Method } from '../constants';
-import type { Dialog, DialogRequestOptions } from '../Dialog';
-import { EnhancedEventEmitter } from '../enhancedEvents';
-import { RequestSender } from '../RequestSender';
-import type { IncomingResponse, OutgoingRequest } from '../SIPMessage';
-import { Status as TransactionStatus } from '../Transactions';
-import type { UACore } from '../UACore';
+import { Method } from '../constants.js';
+import type { Dialog, DialogRequestOptions } from '../Dialog.js';
+import { EnhancedEventEmitter } from '../enhancedEvents.js';
+import { RequestSender } from '../RequestSender.js';
+import type { IncomingResponse, OutgoingRequest } from '../SIPMessage.js';
+import { Status as TransactionStatus } from '../Transactions.js';
+import type { UACore } from '../UACore.js';
 
 /**
  * Builds the sender a child uses to send an in-dialog request. The session

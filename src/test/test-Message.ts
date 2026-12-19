@@ -1,19 +1,19 @@
 import { setTimeout as delay } from 'timers/promises';
-import { Cause } from '../constants';
-import { NotSupportedError } from '../exceptions';
-import { UA } from '../JsSIP';
-import type { Message, MessageFailedEvent } from '../Message';
+import { Cause } from '../constants.js';
+import { NotSupportedError } from '../exceptions.js';
+import { UA } from '../JsSIP.js';
+import type { Message, MessageFailedEvent } from '../Message.js';
 import {
 	body,
 	buildRequest,
 	buildResponse,
 	header,
 	headers,
-} from './include/sipMessage';
-import TestSocket from './include/TestSocket';
-import { startUA, stopUA } from './include/ua';
+} from './include/sipMessage.js';
+import TestSocket from './include/TestSocket.js';
+import { startUA, stopUA } from './include/ua.js';
 
-import './include/common';
+import './include/common.js';
 
 const AOR = 'sip:alice@example.com';
 const TARGET = 'sip:bob@example.com';

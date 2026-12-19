@@ -9,13 +9,13 @@ import {
 	CONNECTION_RECOVERY_MIN_INTERVAL_SEC,
 	Method,
 	SIP,
-} from './constants';
-import { Credentials } from './Credentials';
-import { ConfigurationError } from './exceptions';
-import * as grammar from './grammar';
-import { isSocketHandler, type WeightedSocket } from './SocketHandler';
-import { URI } from './URI';
-import { createRandomToken, isDecimal, isEmpty, newUUID } from './utils';
+} from './constants.js';
+import { Credentials } from './Credentials.js';
+import { ConfigurationError } from './exceptions.js';
+import * as grammar from './grammar.js';
+import { isSocketHandler, type WeightedSocket } from './SocketHandler.js';
+import { URI } from './URI.js';
+import { createRandomToken, isDecimal, isEmpty, newUUID } from './utils.js';
 
 /**
  * What a UA is configured with, once every parameter has been validated, the

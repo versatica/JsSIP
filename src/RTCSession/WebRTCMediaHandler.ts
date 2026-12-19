@@ -8,18 +8,18 @@
  * @module RTCSession/WebRTCMediaHandler
  */
 
-import { EnhancedEventEmitter } from '../enhancedEvents';
-import { NotSupportedError } from '../exceptions';
-import { Logger } from '../Logger';
+import { EnhancedEventEmitter } from '../enhancedEvents.js';
+import { NotSupportedError } from '../exceptions.js';
+import { Logger } from '../Logger.js';
 import {
 	type InsertDTMFOptions,
 	MEDIA_KINDS,
 	type MediaDirection,
-	MediaHandler,
-	MediaHandlerEvents,
-	MediaKind,
-	MediaKinds,
-} from './MediaHandler';
+	type MediaHandler,
+	type MediaHandlerEvents,
+	type MediaKind,
+	type MediaKinds,
+} from './MediaHandler.js';
 
 const logger = new Logger('WebRTCMediaHandler');
 

@@ -9,6 +9,9 @@ const taskArgs = process.argv.slice(3).join(' ');
 
 // Branch a release is made from.
 const MAIN_BRANCH = 'master';
+// The sources are an ES module, so Jest needs its ESM support, which is
+// still behind a flag. Node 24.9 makes it unnecessary.
+const JEST_ENV = { NODE_OPTIONS: '--experimental-vm-modules' };
 
 // Where `release:notes` writes what the GitHub release is announced with.
 // NOTE: `.cache/` is gitignored.
@@ -211,11 +214,8 @@ async function checkPublicModules() {
 
 	const documented = [...typedocConfig.entryPoints].sort();
 	const exported = Object.keys(pkg.exports)
-		// The entry point, the manifest, and the deprecated `./lib/x` form of
-		// the modules below, are not modules of their own.
-		.filter(
-			entry => /^\.\/(?!lib\/)./.test(entry) && entry !== './package.json'
-		)
+		// Neither the entry point nor the manifest is a module of its own.
+		.filter(entry => entry !== '.' && entry !== './package.json')
 		.map(entry => `src/${entry.replace('./', '')}.ts`)
 		.sort();
 
@@ -246,13 +246,15 @@ function test({ args = '' } = {}) {
 	// NOTE: ts-jest does not type check (`isolatedModules`), so do it here.
 	executeCmd('tsc --noEmit');
 
-	executeCmd(`jest --silent false --detectOpenHandles ${args}`);
+	executeCmd(`jest --silent false --detectOpenHandles ${args}`, {
+		env: JEST_ENV,
+	});
 }
 
 function coverage({ args = '' } = {}) {
 	logInfo('coverage()');
 
-	executeCmd(`jest --coverage ${args}`);
+	executeCmd(`jest --coverage ${args}`, { env: JEST_ENV });
 	executeCmd('open-cli coverage/lcov-report/index.html');
 }
 
@@ -260,7 +262,7 @@ function grammar() {
 	logInfo('grammar()');
 
 	executeCmd(
-		"peggy --allowed-start-rules '*' -o src/GrammarParser.js src/Grammar.peggy"
+		"peggy --allowed-start-rules '*' --format es -o src/GrammarParser.js src/Grammar.peggy"
 	);
 
 	logInfo('grammar done');
@@ -602,11 +604,14 @@ function captureCmd(command) {
 	}
 }
 
-function executeCmd(command) {
+function executeCmd(command, { env = {} } = {}) {
 	logInfo(`executeCmd(): ${command}`);
 
 	try {
-		execSync(command, { stdio: ['ignore', process.stdout, process.stderr] });
+		execSync(command, {
+			stdio: ['ignore', process.stdout, process.stderr],
+			env: { ...process.env, ...env },
+		});
 	} catch (error) {
 		logError(`executeCmd() failed, exiting: ${error}`);
 

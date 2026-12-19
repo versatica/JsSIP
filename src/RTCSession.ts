@@ -5,24 +5,24 @@
  */
 
 import { AwaitQueue } from 'awaitqueue';
-import * as JsSIP_C from './constants';
-import { Cause, type Direction, Method, type Originator } from './constants';
+import * as JsSIP_C from './constants.js';
+import { Cause, type Direction, Method, type Originator } from './constants.js';
 import {
 	Dialog,
 	DialogId,
 	type DialogRequestOptions,
 	type DialogType,
 	Status as DialogStatus,
-} from './Dialog';
+} from './Dialog.js';
 import type {
 	CreateRequestSender,
 	DialogRequestSender,
-} from './Dialog/RequestSender';
-import { EnhancedEventEmitter } from './enhancedEvents';
-import { InvalidStateError, NotSupportedError } from './exceptions';
-import { Logger } from './Logger';
-import { NameAddrHeader } from './NameAddrHeader';
-import { RequestSender } from './RequestSender';
+} from './Dialog/RequestSender.js';
+import { EnhancedEventEmitter } from './enhancedEvents.js';
+import { InvalidStateError, NotSupportedError } from './exceptions.js';
+import { Logger } from './Logger.js';
+import { NameAddrHeader } from './NameAddrHeader.js';
+import { RequestSender } from './RequestSender.js';
 import {
 	DEFAULT_DURATION_MS as DTMF_DEFAULT_DURATION_MS,
 	DEFAULT_INTER_TONE_GAP_MS as DTMF_DEFAULT_INTER_TONE_GAP_MS,
@@ -30,11 +30,11 @@ import {
 	MAX_DURATION_MS as DTMF_MAX_DURATION_MS,
 	MIN_DURATION_MS as DTMF_MIN_DURATION_MS,
 	MIN_INTER_TONE_GAP_MS as DTMF_MIN_INTER_TONE_GAP_MS,
-} from './RTCSession/DTMF';
+} from './RTCSession/DTMF.js';
 import {
 	Info as RTCSession_Info,
 	type SendInfoOptions,
-} from './RTCSession/Info';
+} from './RTCSession/Info.js';
 import {
 	type MediaDirection,
 	type MediaDirections,
@@ -42,12 +42,12 @@ import {
 	type MediaKind,
 	type MediaKinds,
 	readDirections,
-} from './RTCSession/MediaHandler';
-import { ReferNotifier as RTCSession_ReferNotifier } from './RTCSession/ReferNotifier';
+} from './RTCSession/MediaHandler.js';
+import { ReferNotifier as RTCSession_ReferNotifier } from './RTCSession/ReferNotifier.js';
 import {
 	ReferSubscriber as RTCSession_ReferSubscriber,
 	type SendReferOptions,
-} from './RTCSession/ReferSubscriber';
+} from './RTCSession/ReferSubscriber.js';
 import {
 	type IncomingMessage,
 	type IncomingRequest,
@@ -55,13 +55,17 @@ import {
 	InitialOutgoingInviteRequest,
 	type OutgoingRequest,
 	type OutgoingRequestParams,
-} from './SIPMessage';
-import * as timers from './timers';
-import { Status as TransactionStatus } from './Transactions';
-import type { CallOptions, OutgoingCallOptions, RTCSessionEvent } from './UA';
-import type { UACore } from './UACore';
-import { URI } from './URI';
-import * as utils from './utils';
+} from './SIPMessage.js';
+import * as timers from './timers.js';
+import { Status as TransactionStatus } from './Transactions.js';
+import type {
+	CallOptions,
+	OutgoingCallOptions,
+	RTCSessionEvent,
+} from './UA.js';
+import type { UACore } from './UACore.js';
+import { URI } from './URI.js';
+import * as utils from './utils.js';
 
 const logger = new Logger('RTCSession');
 

@@ -1,6 +1,6 @@
-import { Cause, SIP, SIP_ERROR_CAUSES } from './constants';
-import * as grammar from './grammar';
-import { URI } from './URI';
+import { Cause, SIP, SIP_ERROR_CAUSES } from './constants.js';
+import * as grammar from './grammar.js';
+import { URI } from './URI.js';
 
 export const noop = (): void => {};
 

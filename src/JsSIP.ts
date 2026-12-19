@@ -1,18 +1,18 @@
 import debug from 'debug';
-import { Cause } from './constants';
-import * as exceptions from './exceptions';
-import * as grammar from './grammar';
-import { NameAddrHeader } from './NameAddrHeader';
-import { RTCSession } from './RTCSession';
-import { UA } from './UA';
-import { URI } from './URI';
-import * as utils from './utils';
-import { WebSocketHandler } from './WebSocketHandler';
+import { Cause } from './constants.js';
+import * as exceptions from './exceptions.js';
+import * as grammar from './grammar.js';
+import { NameAddrHeader } from './NameAddrHeader.js';
+import { RTCSession } from './RTCSession.js';
+import { UA } from './UA.js';
+import { URI } from './URI.js';
+import * as utils from './utils.js';
+import { WebSocketHandler } from './WebSocketHandler.js';
 
 export { exceptions, grammar, utils };
 export { NameAddrHeader, RTCSession, UA, URI, WebSocketHandler };
-export type { Direction, Originator } from './constants';
-export type { SocketHandler, WeightedSocket } from './SocketHandler';
+export type { Direction, Originator } from './constants.js';
+export type { SocketHandler, WeightedSocket } from './SocketHandler.js';
 
 /**
  * The constants an application reads.
