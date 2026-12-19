@@ -5,8 +5,16 @@
  */
 
 import { AwaitQueue } from 'awaitqueue';
-import * as JsSIP_C from './constants.js';
-import { Cause, type Direction, Method, type Originator } from './constants.js';
+import {
+	Cause,
+	type Direction,
+	Method,
+	MIN_SESSION_EXPIRES_SEC,
+	type Originator,
+	REASON_PHRASE,
+	SESSION_EXPIRES_SEC,
+	SIP,
+} from './constants.js';
 import {
 	Dialog,
 	DialogId,
@@ -777,7 +785,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 		this.#sessionTimers = {
 			enabled: this.#ua.configuration.sessionTimers,
 			refreshMethod: this.#ua.configuration.sessionTimersRefreshMethod,
-			defaultExpires: JsSIP_C.SESSION_EXPIRES_SEC,
+			defaultExpires: SESSION_EXPIRES_SEC,
 			currentExpires: undefined,
 			running: false,
 			refresher: false,
@@ -969,10 +977,10 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 		// Session timers.
 		if (this.#sessionTimers.enabled) {
 			if (utils.isDecimal(options.sessionTimersExpires)) {
-				if (options.sessionTimersExpires! >= JsSIP_C.MIN_SESSION_EXPIRES_SEC) {
+				if (options.sessionTimersExpires! >= MIN_SESSION_EXPIRES_SEC) {
 					this.#sessionTimers.defaultExpires = options.sessionTimersExpires!;
 				} else {
-					this.#sessionTimers.defaultExpires = JsSIP_C.SESSION_EXPIRES_SEC;
+					this.#sessionTimers.defaultExpires = SESSION_EXPIRES_SEC;
 				}
 			}
 		}
@@ -1194,10 +1202,10 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 		// Session timers.
 		if (this.#sessionTimers.enabled) {
 			if (utils.isDecimal(options.sessionTimersExpires)) {
-				if (options.sessionTimersExpires! >= JsSIP_C.MIN_SESSION_EXPIRES_SEC) {
+				if (options.sessionTimersExpires! >= MIN_SESSION_EXPIRES_SEC) {
 					this.#sessionTimers.defaultExpires = options.sessionTimersExpires!;
 				} else {
-					this.#sessionTimers.defaultExpires = JsSIP_C.SESSION_EXPIRES_SEC;
+					this.#sessionTimers.defaultExpires = SESSION_EXPIRES_SEC;
 				}
 			}
 		}
@@ -1254,8 +1262,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 				if (statusCode && (statusCode < 200 || statusCode >= 700)) {
 					throw new TypeError(`Invalid statusCode: ${statusCode}`);
 				} else if (statusCode) {
-					reasonPhrase =
-						reasonPhrase || JsSIP_C.REASON_PHRASE[statusCode] || '';
+					reasonPhrase = reasonPhrase || REASON_PHRASE[statusCode] || '';
 					cancelReason = `SIP ;cause=${statusCode} ;text="${reasonPhrase}"`;
 				}
 
@@ -1298,8 +1305,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 			case Status.CONFIRMED: {
 				logger.debug('terminating session');
 
-				reasonPhrase =
-					options.reasonPhrase || JsSIP_C.REASON_PHRASE[statusCode!] || '';
+				reasonPhrase = options.reasonPhrase || REASON_PHRASE[statusCode!] || '';
 
 				if (statusCode && (statusCode < 200 || statusCode >= 700)) {
 					throw new TypeError(`Invalid statusCode: ${statusCode}`);
@@ -2875,7 +2881,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 			return;
 		}
 
-		if (request.referTo.uri.scheme !== JsSIP_C.SIP) {
+		if (request.referTo.uri.scheme !== SIP) {
 			logger.debug('Refer-To header field points to a non-SIP URI scheme');
 			request.reply(416);
 
@@ -3645,7 +3651,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 		const extraHeaders = [];
 
 		if (statusCode) {
-			reasonPhrase = reasonPhrase || JsSIP_C.REASON_PHRASE[statusCode] || '';
+			reasonPhrase = reasonPhrase || REASON_PHRASE[statusCode] || '';
 			extraHeaders.push(
 				`Reason: SIP ;cause=${statusCode}; text="${reasonPhrase}"`
 			);
@@ -3734,7 +3740,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 
 		if (
 			request.sessionExpires &&
-			request.sessionExpires >= JsSIP_C.MIN_SESSION_EXPIRES_SEC
+			request.sessionExpires >= MIN_SESSION_EXPIRES_SEC
 		) {
 			this.#sessionTimers.currentExpires = request.sessionExpires;
 			sessionExpiresRefresher = request.sessionExpiresRefresher || 'uas';
@@ -3764,7 +3770,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 
 		if (
 			response.sessionExpires &&
-			response.sessionExpires >= JsSIP_C.MIN_SESSION_EXPIRES_SEC
+			response.sessionExpires >= MIN_SESSION_EXPIRES_SEC
 		) {
 			this.#sessionTimers.currentExpires = response.sessionExpires;
 			sessionExpiresRefresher = response.sessionExpiresRefresher || 'uac';

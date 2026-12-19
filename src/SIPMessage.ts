@@ -9,8 +9,14 @@
  */
 
 import * as sdpTransform from 'sdp-transform';
-import * as JsSIP_C from './constants.js';
-import { Method } from './constants.js';
+import {
+	ACCEPTED_BODY_TYPES,
+	ALLOWED_METHODS,
+	MAX_FORWARDS,
+	Method,
+	REASON_PHRASE,
+	USER_AGENT,
+} from './constants.js';
 import type { EnhancedEventEmitter } from './enhancedEvents.js';
 import * as grammar from './grammar.js';
 import { Logger } from './Logger.js';
@@ -268,7 +274,7 @@ export class OutgoingRequest {
 		this.setHeader('via', '');
 
 		// Max-Forwards.
-		this.setHeader('max-forwards', JsSIP_C.MAX_FORWARDS);
+		this.setHeader('max-forwards', MAX_FORWARDS);
 
 		// To
 		const toUri = params.toUri || ruri;
@@ -479,11 +485,10 @@ export class OutgoingRequest {
 
 		supported.push('outbound');
 
-		const userAgent =
-			this.context.configuration.userAgent || JsSIP_C.USER_AGENT;
+		const userAgent = this.context.configuration.userAgent || USER_AGENT;
 
 		// Allow.
-		msg += `Allow: ${JsSIP_C.ALLOWED_METHODS}\r\n`;
+		msg += `Allow: ${ALLOWED_METHODS}\r\n`;
 		msg += `Supported: ${supported}\r\n`;
 		msg += `User-Agent: ${userAgent}\r\n`;
 
@@ -1150,7 +1155,7 @@ export class IncomingRequest extends IncomingMessage {
 			throw new TypeError(`Invalid reasonPhrase: ${reason}`);
 		}
 
-		reason = reason || JsSIP_C.REASON_PHRASE[statusCode] || '';
+		reason = reason || REASON_PHRASE[statusCode] || '';
 		extraHeaders = cloneArray(extraHeaders);
 
 		if (this.context.configuration.extraHeaders) {
@@ -1227,12 +1232,12 @@ export class IncomingRequest extends IncomingMessage {
 
 		// Allow and Accept.
 		if (this.method === Method.OPTIONS) {
-			response += `Allow: ${JsSIP_C.ALLOWED_METHODS}\r\n`;
-			response += `Accept: ${JsSIP_C.ACCEPTED_BODY_TYPES}\r\n`;
+			response += `Allow: ${ALLOWED_METHODS}\r\n`;
+			response += `Accept: ${ACCEPTED_BODY_TYPES}\r\n`;
 		} else if (statusCode === 405) {
-			response += `Allow: ${JsSIP_C.ALLOWED_METHODS}\r\n`;
+			response += `Allow: ${ALLOWED_METHODS}\r\n`;
 		} else if (statusCode === 415) {
-			response += `Accept: ${JsSIP_C.ACCEPTED_BODY_TYPES}\r\n`;
+			response += `Accept: ${ACCEPTED_BODY_TYPES}\r\n`;
 		}
 
 		response += `Supported: ${supported}\r\n`;
@@ -1295,7 +1300,7 @@ export class IncomingRequest extends IncomingMessage {
 			throw new TypeError(`Invalid reasonPhrase: ${reason}`);
 		}
 
-		reason = reason || JsSIP_C.REASON_PHRASE[code] || '';
+		reason = reason || REASON_PHRASE[code] || '';
 
 		let response = `SIP/2.0 ${code} ${reason}\r\n`;
 
