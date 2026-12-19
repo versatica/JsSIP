@@ -4,7 +4,8 @@
  * @module Registrator
  */
 
-import { Cause, Method } from './constants.js';
+import { Cause } from './common.js';
+import { Method } from './constants.js';
 import { EnhancedEventEmitter } from './enhancedEvents.js';
 import { Logger } from './Logger.js';
 import { NameAddrHeader } from './NameAddrHeader.js';

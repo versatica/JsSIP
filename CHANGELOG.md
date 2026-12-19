@@ -34,14 +34,14 @@ The media of a call is carried by a `MediaHandler` the application builds and gi
 - Constants: The `WEBRTC_ERROR` cause is renamed `MEDIA_ERROR`, and its value goes from `'WebRTC Error'` to `'Media Error'`. The media handler the application builds may carry no WebRTC at all.
 - Constants: The `BYE` cause is renamed `TERMINATED`, after the outcome it reports. Its value is `'Terminated'` as before.
 - The event map of each class is renamed from `<Thing>EventMap` to `<Thing>Events`, which is how mediasoup-client and rtp.js name theirs: `UAEvents`, `RTCSessionEvents`, `MessageEvents`, `OptionsEvents`, `SubscriberEvents`, `NotifierEvents`, `DTMFEvents`, `InfoEvents` and `ReferSubscriberEvents`.
-- Constants: The `causes` enum is renamed `Cause`. Use `JsSIP.C.Cause`.
-- RTCSession: The `DTMF_TRANSPORT` enum moves to `RTCSession`, next to the `transportType` option of `sendDTMF()` that takes it. It is no longer on `JsSIP.constants`.
-- The namespaces of the entry point are named in lowercase, the way mediasoup-client and rtp.js name theirs: `JsSIP.C` is `JsSIP.constants`, `JsSIP.Exceptions` is `JsSIP.errors`, `JsSIP.Grammar` is `JsSIP.grammar` and `JsSIP.Utils` is `JsSIP.utils`. The modules follow: `jssip/Constants` is `jssip/constants` and `jssip/Exceptions` is `jssip/errors`.
+- The `causes` enum is renamed `Cause`. Use `JsSIP.common.Cause`.
+- RTCSession: The `DTMF_TRANSPORT` enum moves to `RTCSession`, next to the `transportType` option of `sendDTMF()` that takes it.
+- The namespaces of the entry point are named in lowercase, the way mediasoup-client and rtp.js name theirs: `JsSIP.C` is `JsSIP.common`, `JsSIP.Exceptions` is `JsSIP.errors` and `JsSIP.Grammar` is `JsSIP.grammar`. The modules follow: `jssip/Constants` is `jssip/common` and `jssip/Exceptions` is `jssip/errors`.
 - Errors: `NotSupportedError` is `UnsupportedError`, as in mediasoup-client. `NotReadyError` is gone, since nothing ever threw it.
 - Errors: an error no longer carries a numeric `code`, and its `name` is the name of its class: `'ConfigurationError'`, not `'CONFIGURATION_ERROR'`.
 - `JsSIP.utils` is gone. It held internal helpers only.
-- `JsSIP.constants` carries only `Cause` and `DTMF_TRANSPORT`. `JsSIP.C` used to be the whole `Constants` module, so names of our own like `MAX_FORWARDS` and `REASON_PHRASE` were reachable through it. Import `jssip/Constants` where one of those is really needed. The `Originator` and `Direction` types are named by `JsSIP` itself.
-- RTCSession: The `causes` getter is removed. Use `JsSIP.C.Cause`.
+- `JsSIP.common` carries the three names the API reports with: `Cause`, `Originator` and `Direction`. `JsSIP.C` used to be the whole `Constants` module, so names of our own like `MAX_FORWARDS` and `REASON_PHRASE` were reachable through it. They are ours alone now.
+- RTCSession: The `causes` getter is removed. Use `JsSIP.common.Cause`.
 - The `Socket` interface is renamed `SocketHandler`, and `isSocket()` is renamed `isSocketHandler()`. The module is `jssip/SocketHandler`.
 - The `WebSocketInterface` class is renamed `WebSocketHandler`. The module is `jssip/WebSocketHandler`.
 - WebRTCMediaHandler: `close()` does not stop the tracks. They belong to the application.

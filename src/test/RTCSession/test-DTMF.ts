@@ -1,6 +1,6 @@
 import { once } from 'events';
 import { setTimeout as delay } from 'timers/promises';
-import type { Originator } from '../../constants.js';
+import type { Originator } from '../../common.js';
 import type { DialogRequestOptions } from '../../Dialog.js';
 import type {
 	DialogRequestSender,

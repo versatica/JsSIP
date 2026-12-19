@@ -5,12 +5,10 @@
  */
 
 import { AwaitQueue } from 'awaitqueue';
+import { Cause, type Direction, type Originator } from './common.js';
 import {
-	Cause,
-	type Direction,
 	Method,
 	MIN_SESSION_EXPIRES_SEC,
-	type Originator,
 	REASON_PHRASE,
 	SESSION_EXPIRES_SEC,
 	SIP,
@@ -97,7 +95,7 @@ export enum Status {
  * Whether the call was placed or received.
  *
  * @remarks
- * - An alias of {@link Constants.Direction}.
+ * - An alias of {@link common.Direction}.
  */
 export type SessionDirection = Direction;
 
@@ -169,7 +167,7 @@ export type TerminateOptions = RejectOptions & {
 	/**
 	 * Why the call is being ended, as the `ended` event reports it.
 	 *
-	 * @defaultValue {@link Constants.Cause.TERMINATED}
+	 * @defaultValue {@link common.Cause.TERMINATED}
 	 */
 	cause?: Cause | string;
 };

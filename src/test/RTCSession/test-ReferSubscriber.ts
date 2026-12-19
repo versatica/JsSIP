@@ -1,4 +1,4 @@
-import { Cause } from '../../constants.js';
+import { Cause } from '../../common.js';
 import type {
 	DialogRequestSender,
 	DialogRequestSenderEvents,

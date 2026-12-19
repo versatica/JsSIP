@@ -15,7 +15,7 @@ describe('the JsSIP module', () => {
 			'UA',
 			'URI',
 			'WebSocketHandler',
-			'constants',
+			'common',
 			'debug',
 			'errors',
 			'grammar',
@@ -33,7 +33,7 @@ describe('the JsSIP module', () => {
 			'sip:alice@example.com'
 		);
 
-		expect(JsSIP.constants.Cause.BUSY).toBe('Busy');
+		expect(JsSIP.common.Cause.BUSY).toBe('Busy');
 		expect(typeof JsSIP.grammar.parse).toBe('function');
 		expect(typeof JsSIP.errors.InvalidStateError).toBe('function');
 

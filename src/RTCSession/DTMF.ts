@@ -4,7 +4,8 @@
  * @module RTCSession/DTMF
  */
 
-import { type Direction, Method, type Originator } from '../constants.js';
+import type { Direction, Originator } from '../common.js';
+import { Method } from '../constants.js';
 import type { CreateRequestSender } from '../Dialog/RequestSender.js';
 import { EnhancedEventEmitter } from '../enhancedEvents.js';
 import { Logger } from '../Logger.js';

@@ -1,5 +1,5 @@
 import { setTimeout as delay } from 'timers/promises';
-import { constants, errors, UA, WebSocketHandler } from '../JsSIP.js';
+import { common, errors, UA, WebSocketHandler } from '../JsSIP.js';
 import type { UAContactOptions } from '../UA.js';
 import * as consts from './include/consts.js';
 import RegistrarSocket from './include/RegistrarSocket.js';
@@ -79,7 +79,7 @@ describe('UA', () => {
 			body: 'FAIL WITH CONNECTION_ERROR PLEASE',
 			eventHandlers: {
 				failed: e => {
-					expect(e.cause).toEqual(constants.Cause.CONNECTION_ERROR);
+					expect(e.cause).toEqual(common.Cause.CONNECTION_ERROR);
 				},
 			},
 		});

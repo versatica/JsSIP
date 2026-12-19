@@ -1,5 +1,5 @@
 import debug from 'debug';
-import { Cause } from './constants.js';
+import * as common from './common.js';
 import * as errors from './errors.js';
 import * as grammar from './grammar.js';
 import { NameAddrHeader } from './NameAddrHeader.js';
@@ -8,15 +8,9 @@ import { UA } from './UA.js';
 import { URI } from './URI.js';
 import { WebSocketHandler } from './WebSocketHandler.js';
 
-export { errors, grammar };
+export { common, errors, grammar };
 export { NameAddrHeader, RTCSession, UA, URI, WebSocketHandler };
-export type { Direction, Originator } from './constants.js';
 export type { SocketHandler, WeightedSocket } from './SocketHandler.js';
-
-/**
- * The constants an application reads.
- */
-export const constants = { Cause };
 
 /**
  * The `debug` module we log through, so that an application can turn the

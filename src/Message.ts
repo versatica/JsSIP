@@ -4,7 +4,8 @@
  * @module Message
  */
 
-import { Cause, type Direction, Method, type Originator } from './constants.js';
+import { Cause, type Direction, type Originator } from './common.js';
+import { Method } from './constants.js';
 import { EnhancedEventEmitter } from './enhancedEvents.js';
 import { UnsupportedError } from './errors.js';
 import { Logger } from './Logger.js';

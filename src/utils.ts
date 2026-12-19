@@ -1,4 +1,5 @@
-import { Cause, SIP, SIP_ERROR_CAUSES } from './constants.js';
+import { Cause } from './common.js';
+import { SIP, SIP_ERROR_CAUSES } from './constants.js';
 import * as grammar from './grammar.js';
 import { URI } from './URI.js';
 

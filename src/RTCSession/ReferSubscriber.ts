@@ -4,7 +4,8 @@
  * @module RTCSession/ReferSubscriber
  */
 
-import { Cause, Method } from '../constants.js';
+import { Cause } from '../common.js';
+import { Method } from '../constants.js';
 import type { DialogId } from '../Dialog.js';
 import type { CreateRequestSender } from '../Dialog/RequestSender.js';
 import { EnhancedEventEmitter } from '../enhancedEvents.js';
