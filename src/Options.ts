@@ -104,6 +104,14 @@ export type OptionsEventHandlers = {
  */
 export type SendOptionsOptions = {
 	/**
+	 * Who to send the OPTIONS to.
+	 */
+	target: string | URI;
+	/**
+	 * Body of the OPTIONS.
+	 */
+	body?: string;
+	/**
 	 * Whole `Name: value` header field lines to add to the OPTIONS.
 	 */
 	extraHeaders?: string[];
@@ -171,7 +179,8 @@ export type RejectOptions = {
  *
  * @example
  * ```ts
- * const options = ua.sendOptions('sip:bob@example.com', undefined, {
+ * const options = ua.sendOptions({
+ *   target: 'sip:bob@example.com',
  *   eventHandlers: {
  *     succeeded: ({ response }) => console.log(response.getHeader('Allow')),
  *     failed: ({ cause }) => console.log('not answered', cause),
@@ -252,20 +261,12 @@ export class Options extends EnhancedEventEmitter<OptionsEvents> {
 	/**
 	 * Send an OPTIONS request to the given target.
 	 *
-	 * @param target - Address of the remote peer.
-	 * @param body - Content of the request, if any.
-	 * @param options - Content type and extra header fields of the OPTIONS,
-	 *   plus the listeners to register before it goes out.
-	 *
 	 * @throws
 	 * - `TypeError` if `target` is not given, or if it cannot be turned into a
 	 *   valid SIP URI.
 	 */
-	send(
-		target: string | URI,
-		body?: string,
-		options: SendOptionsOptions = {}
-	): void {
+	send(options: SendOptionsOptions): void {
+		const { target, body } = options;
 		const originalTarget = target;
 
 		if (target === undefined) {

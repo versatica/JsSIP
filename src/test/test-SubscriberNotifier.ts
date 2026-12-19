@@ -125,7 +125,11 @@ describe('subscriber/notifier communication', () => {
 				event: request.parseHeader<EventHeader>('event')?.event,
 			};
 
-			const notifier = ua.notify(request, CONTENT_TYPE, { pending: false });
+			const notifier = ua.notify({
+				subscribe: request,
+				contentType: CONTENT_TYPE,
+				pending: false,
+			});
 
 			notifier.on(
 				'subscribe',
@@ -162,7 +166,10 @@ describe('subscriber/notifier communication', () => {
 		events.push(EVENT.UA_CONNECTED);
 
 		// The subscriber side.
-		const subscriber = ua.subscribe(TARGET, EVENT_NAME, SUBSCRIBE_ACCEPT, {
+		const subscriber = ua.subscribe({
+			target: TARGET,
+			eventName: EVENT_NAME,
+			accept: SUBSCRIBE_ACCEPT,
 			expires: EXPIRES,
 			contentType: CONTENT_TYPE,
 		});
@@ -283,9 +290,13 @@ describe('subscriber/notifier communication', () => {
 			register: false,
 		});
 
-		expect(() => ua.subscribe('sip:', 'weather', 'text/plain', {})).toThrow(
-			TypeError
-		);
+		expect(() =>
+			ua.subscribe({
+				target: 'sip:',
+				eventName: 'weather',
+				accept: 'text/plain',
+			})
+		).toThrow(TypeError);
 	});
 
 	test('subscriber gets the final response with "terminated"', async () => {
@@ -301,7 +312,11 @@ describe('subscriber/notifier communication', () => {
 
 		await startUA(ua);
 
-		const subscriber = ua.subscribe('ikq', 'weather', 'text/plain', {});
+		const subscriber = ua.subscribe({
+			target: 'ikq',
+			eventName: 'weather',
+			accept: 'text/plain',
+		});
 
 		let termination!: {
 			code: number;
@@ -356,7 +371,9 @@ describe('subscriber/notifier communication', () => {
 		});
 
 		notifierUA.on('newSubscribe', e => {
-			const notifier = notifierUA.notify(e.request, 'text/plain', {
+			const notifier = notifierUA.notify({
+				subscribe: e.request,
+				contentType: 'text/plain',
 				pending: false,
 			});
 
@@ -373,12 +390,12 @@ describe('subscriber/notifier communication', () => {
 
 		await Promise.all([startUA(notifierUA), startUA(subscriberUA)]);
 
-		const subscriber = subscriberUA.subscribe(
-			'sip:ikq@example.com',
-			'weather',
-			'text/plain',
-			{ expires: EXPIRES }
-		);
+		const subscriber = subscriberUA.subscribe({
+			target: 'sip:ikq@example.com',
+			eventName: 'weather',
+			accept: 'text/plain',
+			expires: EXPIRES,
+		});
 
 		// What the subscriber had sent by the time its UA was stopped.
 		let sentOnStop: string[] = [];
@@ -525,7 +542,10 @@ describe('subscriber receiving the initial NOTIFY', () => {
 
 		await startUA(ua);
 
-		const subscriber = ua.subscribe(NOTIFIER_URI, EVENT_NAME, CONTENT_TYPE, {
+		const subscriber = ua.subscribe({
+			target: NOTIFIER_URI,
+			eventName: EVENT_NAME,
+			accept: CONTENT_TYPE,
 			expires: EXPIRES,
 		});
 

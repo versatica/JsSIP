@@ -81,6 +81,14 @@ export type InfoEvents = {
  */
 export type SendInfoOptions = {
 	/**
+	 * Value of the Content-Type header field.
+	 */
+	contentType: string;
+	/**
+	 * Body of the INFO.
+	 */
+	body?: string;
+	/**
 	 * Whole `Name: value` header field lines to add to the INFO.
 	 */
 	extraHeaders?: string[];
@@ -143,11 +151,9 @@ export class Info extends EnhancedEventEmitter<InfoEvents> {
 	 *
 	 * @internal
 	 */
-	send(
-		contentType: string,
-		body?: string,
-		options: SendInfoOptions = {}
-	): void {
+	send(options: SendInfoOptions): void {
+		const { contentType, body } = options;
+
 		this.#direction = 'outgoing';
 
 		if (contentType === undefined) {

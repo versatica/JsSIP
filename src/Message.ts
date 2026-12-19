@@ -104,6 +104,14 @@ export type MessageEventHandlers = {
  */
 export type SendMessageOptions = {
 	/**
+	 * Who to send the MESSAGE to.
+	 */
+	target: string | URI;
+	/**
+	 * Body of the MESSAGE.
+	 */
+	body: string;
+	/**
 	 * Whole `Name: value` header field lines to add to the MESSAGE.
 	 */
 	extraHeaders?: string[];
@@ -181,7 +189,9 @@ export type RejectOptions = {
  *
  * @example
  * ```ts
- * const message = ua.sendMessage('sip:bob@example.com', 'Hello there', {
+ * const message = ua.sendMessage({
+ *   target: 'sip:bob@example.com',
+ *   body: 'Hello there',
  *   eventHandlers: {
  *     succeeded: () => console.log('delivered'),
  *     failed: ({ cause }) => console.log('not delivered', cause),
@@ -259,20 +269,12 @@ export class Message extends EnhancedEventEmitter<MessageEvents> {
 	/**
 	 * Send a MESSAGE request to the given target.
 	 *
-	 * @param target - Address of the remote peer.
-	 * @param body - Content of the message.
-	 * @param options - Content type and extra header fields of the MESSAGE,
-	 *   plus the listeners to register before it goes out.
-	 *
 	 * @throws
 	 * - `TypeError` if `target` or `body` is not given, or if `target` cannot
 	 *   be turned into a valid SIP URI.
 	 */
-	send(
-		target: string | URI,
-		body: string,
-		options: SendMessageOptions = {}
-	): void {
+	send(options: SendMessageOptions): void {
+		const { target, body } = options;
 		const originalTarget = target;
 
 		if (target === undefined || body === undefined) {

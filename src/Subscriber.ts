@@ -198,6 +198,19 @@ export type SubscriberEvents = {
  */
 export type SubscriberOptions = {
 	/**
+	 * Who to subscribe to.
+	 */
+	target: string | URI;
+	/**
+	 * Value of the Event header field, so the event name optionally followed
+	 * by `;id=xxx`.
+	 */
+	eventName: string;
+	/**
+	 * Value of the Accept header field.
+	 */
+	accept: string;
+	/**
 	 * How long (in seconds) to ask the subscription to last.
 	 *
 	 * @defaultValue `900`
@@ -244,11 +257,11 @@ type QueuedSubscribe = {
  *
  * @example
  * ```ts
- * const subscriber = ua.subscribe(
- *   'sip:bob@example.com',
- *   'presence',
- *   'application/pidf+xml'
- * );
+ * const subscriber = ua.subscribe({
+ *   target: 'sip:bob@example.com',
+ *   eventName: 'presence',
+ *   accept: 'application/pidf+xml',
+ * });
  *
  * subscriber.on('notify', ({ body }) => console.log(body));
  * subscriber.subscribe();
@@ -298,19 +311,21 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEvents> {
 	 *
 	 * @internal
 	 */
-	constructor(
-		ua: UACore,
-		target: string | URI,
-		eventName: string,
-		accept: string,
-		options: SubscriberOptions = {}
-	) {
+	constructor(ua: UACore, options: SubscriberOptions) {
 		logger.debug('new');
 
 		super();
 
 		let { expires } = options;
-		const { contentType, allowEvents, params, extraHeaders } = options;
+		const {
+			target,
+			eventName,
+			accept,
+			contentType,
+			allowEvents,
+			params,
+			extraHeaders,
+		} = options;
 
 		// Check that arguments are defined.
 		if (!target) {

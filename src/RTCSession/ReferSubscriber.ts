@@ -127,6 +127,10 @@ export interface ReplacedSession {
  */
 export type SendReferOptions = {
 	/**
+	 * Who to transfer the call to.
+	 */
+	target: URI | string;
+	/**
 	 * Whole `Name: value` header field lines to add to the REFER.
 	 */
 	extraHeaders?: string[];
@@ -153,7 +157,8 @@ export type SendReferOptions = {
  *
  * @example
  * ```ts
- * session.refer('sip:carol@example.com', {
+ * session.refer({
+ *   target: 'sip:carol@example.com',
  *   eventHandlers: {
  *     accepted: () => console.log('transfer accepted'),
  *     failed: () => console.log('transfer failed'),
@@ -200,9 +205,10 @@ export class ReferSubscriber extends EnhancedEventEmitter<ReferSubscriberEvents>
 	 *
 	 * @internal
 	 */
-	sendRefer(target: URI | string, options: SendReferOptions = {}): void {
+	sendRefer(options: SendReferOptions): void {
 		logger.debug('sendRefer()');
 
+		const { target } = options;
 		const extraHeaders = utils.cloneArray(options.extraHeaders);
 		const eventHandlers = utils.cloneObject(options.eventHandlers);
 

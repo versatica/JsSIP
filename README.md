@@ -67,7 +67,8 @@ $ npm install jssip
 - A call is placed with `call()`, which returns the session it runs in.
 
   ```ts
-  const session = ua.call('sip:bob@example.com', {
+  const session = ua.call({
+    target: 'sip:bob@example.com',
     mediaHandler,
     eventHandlers: {
       progress: () => console.log('ringing'),
@@ -92,7 +93,7 @@ $ npm install jssip
 - Instant messages are sent out of dialog, and reported the same way:
 
   ```ts
-  ua.sendMessage('sip:bob@example.com', 'hello');
+  ua.sendMessage({ target: 'sip:bob@example.com', body: 'hello' });
 
   ua.on('newMessage', ({ originator, request }) => {
     if (originator === 'remote') {

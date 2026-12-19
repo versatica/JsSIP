@@ -31,7 +31,10 @@ import {
 	MIN_DURATION_MS as DTMF_MIN_DURATION_MS,
 	MIN_INTER_TONE_GAP_MS as DTMF_MIN_INTER_TONE_GAP_MS,
 } from './RTCSession/DTMF';
-import { Info as RTCSession_Info } from './RTCSession/Info';
+import {
+	Info as RTCSession_Info,
+	type SendInfoOptions,
+} from './RTCSession/Info';
 import {
 	type MediaDirection,
 	type MediaDirections,
@@ -55,7 +58,7 @@ import {
 } from './SIPMessage';
 import * as timers from './timers';
 import { Status as TransactionStatus } from './Transactions';
-import type { CallOptions, RTCSessionEvent } from './UA';
+import type { CallOptions, OutgoingCallOptions, RTCSessionEvent } from './UA';
 import type { UACore } from './UACore';
 import { URI } from './URI';
 import * as utils from './utils';
@@ -164,6 +167,10 @@ export type TerminateOptions = RejectOptions & {
  */
 export type ReferOptions = ExtraHeaders & {
 	/**
+	 * Who to transfer the call to.
+	 */
+	target: string | URI;
+	/**
 	 * Listeners registered on the {@link RTCSession_ReferSubscriber} before
 	 * the REFER is sent, so that no event is missed.
 	 */
@@ -193,7 +200,10 @@ export type OnHoldResult = {
  *
  * @example
  * ```ts
- * session.sendDTMF('1234', { transportType: DTMF_TRANSPORT.RFC2833 });
+ * session.sendDTMF({
+ *   tones: '1234',
+ *   transportType: DTMF_TRANSPORT.RFC2833,
+ * });
  * ```
  */
 export enum DTMF_TRANSPORT {
@@ -212,6 +222,10 @@ export enum DTMF_TRANSPORT {
  * Options accepted by `sendDTMF()`.
  */
 export type DTMFOptions = ExtraHeaders & {
+	/**
+	 * One or more of `0` to `9`, `A` to `D`, `R`, `#` and `*`.
+	 */
+	tones: string | number;
 	/**
 	 * How long (in milliseconds) each tone lasts.
 	 *
@@ -471,9 +485,10 @@ export type ReferEvent = {
 	 */
 	request: IncomingRequest;
 	/**
-	 * Takes the transfer on, which places a call to the target.
+	 * Takes the transfer on, which places a call to the target the REFER
+	 * names.
 	 */
-	accept: (options: CallOptions, initCallback?: InitCallback) => void;
+	accept: (options: OutgoingCallOptions, initCallback?: InitCallback) => void;
 	/**
 	 * Turns the transfer down.
 	 */
@@ -660,7 +675,7 @@ export type RTCSessionEventHandlers = {
  * ```ts
  * const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
  * const mediaHandler = new WebRTCMediaHandler({ tracks: stream.getTracks() });
- * const session = ua.call('sip:bob@example.com', { mediaHandler });
+ * const session = ua.call({ target: 'sip:bob@example.com', mediaHandler });
  *
  * session.on('confirmed', () => console.log('call established'));
  * session.on('ended', ({ cause }) => console.log('call ended', cause));
@@ -912,12 +927,10 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 	 *
 	 * @internal
 	 */
-	connect(
-		target: string | URI,
-		options: CallOptions,
-		initCallback?: InitCallback
-	): void {
+	connect(options: CallOptions, initCallback?: InitCallback): void {
 		logger.debug('connect()');
+
+		const { target } = options;
 
 		// Check target.
 		if (target === undefined) {
@@ -1351,15 +1364,15 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 	/**
 	 * Send one or more DTMF tones within the call.
 	 *
-	 * @param tones - One or more of `0` to `9`, `A` to `D`, `R`, `#` and `*`.
-	 *
 	 * @throws
 	 * - `TypeError` if a tone is not one of the accepted ones, or `duration`
 	 *   or `interToneGap` is not a number.
 	 * - {@link InvalidStateError} if the call is neither
 	 *   established, waiting for the ACK, nor ringing.
 	 */
-	sendDTMF(tones: string | number, options: DTMFOptions = {}): void {
+	sendDTMF(options: DTMFOptions): void {
+		let tones = options.tones;
+
 		logger.debug('sendDTMF() | tones: %s', tones);
 
 		let duration = options.duration;
@@ -1434,7 +1447,11 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 
 		// RFC2833. Let RTCDTMFSender enqueue the DTMFs.
 		if (transportType === DTMF_TRANSPORT.RFC2833) {
-			this.#mediaHandler!.insertDTMF(tones, duration, interToneGap);
+			this.#mediaHandler!.insertDTMF({
+				tones,
+				duration,
+				interToneGap,
+			});
 
 			return;
 		}
@@ -1485,7 +1502,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 					this.#tones = undefined;
 				});
 
-				dtmf.send(tone!, options);
+				dtmf.send({ ...options, tone: tone! });
 				timeout = duration! + interToneGap!;
 			}
 
@@ -1497,18 +1514,11 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 	/**
 	 * Send an INFO request within the call.
 	 *
-	 * @param contentType - Value of the Content-Type header field.
-	 * @param body - Body of the request.
-	 *
 	 * @throws
 	 * - {@link InvalidStateError} if the call is neither
 	 *   established, waiting for the ACK, nor ringing.
 	 */
-	sendInfo(
-		contentType: string,
-		body?: string,
-		options: ExtraHeaders = {}
-	): void {
+	sendInfo(options: SendInfoOptions): void {
 		logger.debug('sendInfo()');
 
 		// Check Session Status.
@@ -1520,7 +1530,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 			throw new InvalidStateError(this.#status);
 		}
 
-		this.#createInfo().send(contentType, body, options);
+		this.#createInfo().send(options);
 	}
 
 	/**
@@ -1838,12 +1848,10 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 	 *   requests the peer sends back are reported through. `false` if the call
 	 *   is not established.
 	 */
-	refer(
-		target: string | URI,
-		options?: ReferOptions
-	): RTCSession_ReferSubscriber | false {
+	refer(options: ReferOptions): RTCSession_ReferSubscriber | false {
 		logger.debug('refer()');
 
+		const { target } = options;
 		const originalTarget = target;
 
 		if (
@@ -1867,7 +1875,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 
 		this.#serveRequestSenders(referSubscriber);
 
-		referSubscriber.sendRefer(targetUri, options);
+		referSubscriber.sendRefer({ ...options, target: targetUri });
 
 		// Store in the map.
 		let id = referSubscriber.id;
@@ -2910,7 +2918,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 
 		function accept(
 			this: RTCSession,
-			options: CallOptions,
+			options: OutgoingCallOptions,
 			initCallback?: InitCallback
 		): false | void {
 			initCallback =
@@ -2967,7 +2975,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 			const targetUri = request.referTo!.uri.clone();
 
 			targetUri.clearHeaders();
-			session.connect(targetUri, options, initCallback);
+			session.connect({ ...options, target: targetUri }, initCallback);
 		}
 
 		function reject(this: RTCSession): void {

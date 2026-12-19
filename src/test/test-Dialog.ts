@@ -112,7 +112,11 @@ async function subscribeStatus(fields: string[]): Promise<number | undefined> {
 	let notifier: Notifier | undefined;
 
 	ua.on('newSubscribe', ({ request }) => {
-		notifier = ua.notify(request, 'text/plain', { pending: false });
+		notifier = ua.notify({
+			subscribe: request,
+			contentType: 'text/plain',
+			pending: false,
+		});
 		notifier.start();
 	});
 

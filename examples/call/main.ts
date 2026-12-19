@@ -287,7 +287,10 @@ on('start', () => {
 });
 
 on('aliceCall', () => {
-	follow('alice', alice.call(BOB, { mediaHandler: useMediaHandler('alice') }));
+	follow(
+		'alice',
+		alice.call({ target: BOB, mediaHandler: useMediaHandler('alice') })
+	);
 	updateButtons();
 });
 

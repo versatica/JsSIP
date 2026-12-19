@@ -12,6 +12,7 @@ import { EnhancedEventEmitter } from '../enhancedEvents';
 import { NotSupportedError } from '../exceptions';
 import { Logger } from '../Logger';
 import {
+	type InsertDTMFOptions,
 	MEDIA_KINDS,
 	type MediaDirection,
 	MediaHandler,
@@ -86,7 +87,7 @@ export type WebRTCMediaHandlerEvents = MediaHandlerEvents & {
  * const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
  * const mediaHandler = new WebRTCMediaHandler({ tracks: stream.getTracks() });
  *
- * const session = ua.call('sip:bob@example.com', { mediaHandler });
+ * const session = ua.call({ target: 'sip:bob@example.com', mediaHandler });
  *
  * mediaHandler.connection.addEventListener('track', ({ streams }) => {
  * 	video.srcObject = streams[0];
@@ -219,7 +220,7 @@ export class WebRTCMediaHandler
 		return { audio: this.#audioMuted, video: this.#videoMuted };
 	}
 
-	insertDTMF(tones: string, duration: number, interToneGap: number): void {
+	insertDTMF({ tones, duration, interToneGap }: InsertDTMFOptions): void {
 		const sender = this.#connection
 			.getSenders()
 			.find(rtpSender => rtpSender.track?.kind === 'audio');

@@ -48,7 +48,9 @@ async function sendMessage(status: number): Promise<Sent> {
 	await startUA(ua);
 
 	const outcome = await new Promise<Omit<Sent, 'request'>>(resolve => {
-		ua.sendMessage(TARGET, TEXT, {
+		ua.sendMessage({
+			target: TARGET,
+			body: TEXT,
 			eventHandlers: {
 				succeeded: () => resolve({ outcome: 'succeeded' }),
 				failed: ({ cause }: MessageFailedEvent) =>
@@ -96,7 +98,7 @@ describe('outgoing MESSAGE', () => {
 
 		await startUA(ua);
 
-		const message = ua.sendMessage(TARGET, TEXT);
+		const message = ua.sendMessage({ target: TARGET, body: TEXT });
 
 		expect(() => message.accept()).toThrow(NotSupportedError);
 		expect(() => message.reject()).toThrow(NotSupportedError);
@@ -114,8 +116,10 @@ describe('outgoing MESSAGE', () => {
 
 		await startUA(ua);
 
-		expect(() => ua.sendMessage('bob@', TEXT)).toThrow(TypeError);
-		expect(() => ua.sendMessage('', TEXT)).toThrow(TypeError);
+		expect(() => ua.sendMessage({ target: 'bob@', body: TEXT })).toThrow(
+			TypeError
+		);
+		expect(() => ua.sendMessage({ target: '', body: TEXT })).toThrow(TypeError);
 
 		await stopUA(ua);
 	});

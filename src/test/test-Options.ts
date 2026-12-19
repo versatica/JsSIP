@@ -43,7 +43,8 @@ describe('the applicants the UA holds', () => {
 
 		let succeeded = false;
 
-		ua.sendOptions(REMOTE, undefined, {
+		ua.sendOptions({
+			target: REMOTE,
 			eventHandlers: { succeeded: () => (succeeded = true) },
 		});
 
@@ -66,7 +67,8 @@ describe('the applicants the UA holds', () => {
 
 		let failed = false;
 
-		ua.sendOptions(REMOTE, undefined, {
+		ua.sendOptions({
+			target: REMOTE,
 			eventHandlers: { failed: () => (failed = true) },
 		});
 

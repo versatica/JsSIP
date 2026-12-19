@@ -114,6 +114,10 @@ export type DTMFEvents = {
  */
 export type SendDTMFOptions = {
 	/**
+	 * The tone to send, one of `0` to `9`, `A` to `D`, `R`, `#` and `*`.
+	 */
+	tone: string | number;
+	/**
 	 * Whole `Name: value` header field lines to add to the INFO.
 	 */
 	extraHeaders?: string[];
@@ -183,7 +187,9 @@ export class DTMF extends EnhancedEventEmitter<DTMFEvents> {
 	 *
 	 * @internal
 	 */
-	send(tone: string | number, options: SendDTMFOptions = {}): void {
+	send(options: SendDTMFOptions): void {
+		let tone = options.tone;
+
 		if (tone === undefined) {
 			throw new TypeError('Not enough arguments');
 		}

@@ -349,7 +349,7 @@ async function placeCall(
 	await startUA(ua);
 
 	const mediaHandler = handler();
-	const session = ua.call(PEER_URI, { mediaHandler });
+	const session = ua.call({ target: PEER_URI, mediaHandler });
 
 	await once(session, 'confirmed');
 
@@ -549,7 +549,8 @@ describe('RTCSession', () => {
 		const events: EVENT[] = [];
 
 		const mediaHandler = handler();
-		const session = ua.call(PEER_URI, {
+		const session = ua.call({
+			target: PEER_URI,
 			mediaHandler,
 			eventHandlers: logEvents(events),
 		});
@@ -612,7 +613,8 @@ describe('RTCSession', () => {
 
 		const events: string[] = [];
 
-		const session = ua.call(PEER_URI, {
+		const session = ua.call({
+			target: PEER_URI,
 			mediaHandler: handler(),
 			eventHandlers: {
 				// The first one is emitted from within `call()`, so a listener
@@ -645,7 +647,7 @@ describe('RTCSession', () => {
 		await startUA(ua);
 
 		const mediaHandler = handler();
-		const session = ua.call(PEER_URI, { mediaHandler });
+		const session = ua.call({ target: PEER_URI, mediaHandler });
 
 		await once(session, 'confirmed');
 
@@ -698,7 +700,8 @@ describe('RTCSession', () => {
 
 		const announced: string[] = [];
 
-		const session = ua.call(PEER_URI, {
+		const session = ua.call({
+			target: PEER_URI,
 			mediaHandler: handler(),
 			eventHandlers: {
 				// Registered here to see the initial offer too. It is sent from
@@ -742,7 +745,7 @@ describe('RTCSession', () => {
 
 		mediaHandler.setDirection('audio', 'recvonly');
 
-		const session = ua.call(PEER_URI, { mediaHandler });
+		const session = ua.call({ target: PEER_URI, mediaHandler });
 
 		await once(session, 'confirmed');
 
@@ -771,7 +774,7 @@ describe('RTCSession', () => {
 
 		mediaHandler.setDirection('audio', 'sendonly');
 
-		const session = ua.call(PEER_URI, { mediaHandler });
+		const session = ua.call({ target: PEER_URI, mediaHandler });
 
 		await once(session, 'confirmed');
 
@@ -804,7 +807,8 @@ describe('RTCSession', () => {
 		const announced: string[] = [];
 
 		const mediaHandler = handler();
-		const session = ua.call(PEER_URI, {
+		const session = ua.call({
+			target: PEER_URI,
 			mediaHandler,
 			eventHandlers: {
 				sdp: ({ originator, type }) => announced.push(`${originator} ${type}`),
@@ -846,7 +850,7 @@ describe('RTCSession', () => {
 			candidates.push(candidate.candidate)
 		);
 
-		const session = ua.call(PEER_URI, { mediaHandler });
+		const session = ua.call({ target: PEER_URI, mediaHandler });
 
 		await once(session, 'confirmed');
 
@@ -880,7 +884,7 @@ describe('RTCSession', () => {
 		gatherCandidates(2);
 
 		const mediaHandler = handler();
-		const session = ua.call(PEER_URI, { mediaHandler });
+		const session = ua.call({ target: PEER_URI, mediaHandler });
 
 		await once(session, 'confirmed');
 
@@ -915,7 +919,7 @@ describe('RTCSession', () => {
 		gatherCandidates(2);
 
 		const mediaHandler = handler();
-		const session = ua.call(PEER_URI, { mediaHandler });
+		const session = ua.call({ target: PEER_URI, mediaHandler });
 
 		await once(session, 'confirmed');
 
@@ -957,7 +961,7 @@ describe('RTCSession', () => {
 			candidates.push(candidate.candidate)
 		);
 
-		const session = ua.call(PEER_URI, { mediaHandler });
+		const session = ua.call({ target: PEER_URI, mediaHandler });
 
 		// No INVITE goes out while the candidates are still being gathered.
 		const beforeGathering = socket.requests('INVITE').length;
@@ -993,7 +997,7 @@ describe('RTCSession', () => {
 			ready();
 		});
 
-		const session = ua.call(PEER_URI, { mediaHandler });
+		const session = ua.call({ target: PEER_URI, mediaHandler });
 
 		await once(session, 'confirmed');
 		await hangUp(ua, session);
@@ -1016,7 +1020,8 @@ describe('RTCSession', () => {
 
 		const events: EVENT[] = [];
 
-		const session = ua.call(PEER_URI, {
+		const session = ua.call({
+			target: PEER_URI,
 			mediaHandler: handler(),
 			eventHandlers: logEvents(events),
 		});
@@ -1374,7 +1379,7 @@ describe('call transfer', () => {
 		const [ua, session] = await placeCall(socket);
 
 		const reported: string[] = [];
-		const subscriber = session.refer(TRANSFER_TARGET);
+		const subscriber = session.refer({ target: TRANSFER_TARGET });
 
 		if (!subscriber) {
 			throw new Error('the session refused to transfer');
@@ -1418,7 +1423,7 @@ describe('call transfer', () => {
 		const [ua, session] = await placeCall(socket);
 
 		const reported: string[] = [];
-		const subscriber = session.refer(TRANSFER_TARGET);
+		const subscriber = session.refer({ target: TRANSFER_TARGET });
 
 		if (!subscriber) {
 			throw new Error('the session refused to transfer');
@@ -1697,7 +1702,7 @@ describe('session timers', () => {
 
 		await startUA(ua);
 
-		const session = ua.call(PEER_URI, { mediaHandler: handler() });
+		const session = ua.call({ target: PEER_URI, mediaHandler: handler() });
 
 		await once(session, 'confirmed');
 		await hangUp(ua, session);
@@ -1737,7 +1742,7 @@ describe('a browser that refuses to set the call up', () => {
 		// The media handler is the one that reports what WebRTC refused.
 		mediaHandler.on(event, () => (reported = true));
 
-		const session = ua.call(PEER_URI, { mediaHandler });
+		const session = ua.call({ target: PEER_URI, mediaHandler });
 
 		const [failure] = await once(session, 'failed');
 
@@ -1829,7 +1834,7 @@ describe('in-dialog requests', () => {
 
 		const reported = collectInfo(session);
 
-		session.sendInfo(CONTENT_TYPE, 'hello there');
+		session.sendInfo({ contentType: CONTENT_TYPE, body: 'hello there' });
 
 		await delay(50);
 		await hangUp(ua, session);

@@ -74,7 +74,9 @@ describe('UA', () => {
 			recoveryOptions: transport.recoveryOptions,
 		}).toEqual(consts.UA_TRANSPORT_AFTER_START);
 
-		ua.sendMessage('test', 'FAIL WITH CONNECTION_ERROR PLEASE', {
+		ua.sendMessage({
+			target: 'test',
+			body: 'FAIL WITH CONNECTION_ERROR PLEASE',
 			eventHandlers: {
 				failed: e => {
 					expect(e.cause).toEqual(constants.Cause.CONNECTION_ERROR);
@@ -83,7 +85,10 @@ describe('UA', () => {
 		});
 
 		expect(() =>
-			ua.sendMessage('sip:ibc@iñaki.ðđß', 'FAIL WITH INVALID_TARGET PLEASE')
+			ua.sendMessage({
+				target: 'sip:ibc@iñaki.ðđß',
+				body: 'FAIL WITH INVALID_TARGET PLEASE',
+			})
 		).toThrow();
 
 		ua.stop();
@@ -391,7 +396,7 @@ describe('the transaction table', () => {
 			ua.on('transactionDestroyed', () => resolve());
 		});
 
-		ua.sendMessage('sip:bob@example.com', 'Hello there');
+		ua.sendMessage({ target: 'sip:bob@example.com', body: 'Hello there' });
 
 		await closed;
 

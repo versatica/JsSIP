@@ -74,7 +74,7 @@ function sendRefer(options: {
 		callback(new FakeRequestSender() as unknown as DialogRequestSender);
 	});
 
-	subscriber.sendRefer(TARGET, options);
+	subscriber.sendRefer({ ...options, target: TARGET });
 
 	return extraHeaders;
 }
@@ -96,7 +96,8 @@ function referOutcome(
 
 	const reported: [string, unknown][] = [];
 
-	subscriber.sendRefer(TARGET, {
+	subscriber.sendRefer({
+		target: TARGET,
 		eventHandlers: {
 			requestSucceeded: event => reported.push(['requestSucceeded', event]),
 			requestFailed: event => reported.push(['requestFailed', event]),

@@ -337,9 +337,10 @@ export type UAContact = {
 };
 
 /**
- * Options accepted by `call()`.
+ * Options accepted when placing a call whose target is already known, such
+ * as the one a REFER names. {@link CallOptions} is this plus the target.
  */
-export type CallOptions = AnswerOptions & {
+export type OutgoingCallOptions = AnswerOptions & {
 	/**
 	 * Listeners registered before the INVITE is sent, so that no event is
 	 * missed.
@@ -358,6 +359,16 @@ export type CallOptions = AnswerOptions & {
 	 * Display name of the From header field.
 	 */
 	fromDisplayName?: string;
+};
+
+/**
+ * Options accepted by `call()`.
+ */
+export type CallOptions = OutgoingCallOptions & {
+	/**
+	 * Who to call.
+	 */
+	target: string | URI;
 };
 
 /**
@@ -964,13 +975,13 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 	 * @throws
 	 * - `TypeError` if the target is not a valid one.
 	 */
-	call(target: string | URI, options: CallOptions): RTCSession {
+	call(options: CallOptions): RTCSession {
 		logger.debug('call()');
 
 		const session = new RTCSession(this);
 
 		this.#handleRTCSession(session);
-		session.connect(target, options);
+		session.connect(options);
 
 		return session;
 	}
@@ -981,17 +992,13 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 	 * @throws
 	 * - `TypeError` if the target is not a valid one.
 	 */
-	sendMessage(
-		target: string | URI,
-		body: string,
-		options?: SendMessageOptions
-	): Message {
+	sendMessage(options: SendMessageOptions): Message {
 		logger.debug('sendMessage()');
 
 		const message = new Message(this);
 
 		this.#handleMessage(message);
-		message.send(target, body, options);
+		message.send(options);
 
 		return message;
 	}
@@ -1000,27 +1007,16 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 	 * Subscribe to an event the peer reports. Nothing is sent until
 	 * `subscribe()` is called on the result.
 	 *
-	 * @param target - Who to subscribe to.
-	 * @param eventName - Value of the Event header field, so the event name
-	 *   optionally followed by `;id=xxx`.
-	 * @param accept - Value of the Accept header field.
-	 * @param options - What the subscriber sends the SUBSCRIBE with.
-	 *
 	 * @returns The subscriber, with no listener registered yet.
 	 *
 	 * @throws
-	 * - `TypeError` if an argument is missing or the target is not a valid
+	 * - `TypeError` if an option is missing or the target is not a valid
 	 *   one.
 	 */
-	subscribe(
-		target: string | URI,
-		eventName: string,
-		accept: string,
-		options?: SubscriberOptions
-	): Subscriber {
+	subscribe(options: SubscriberOptions): Subscriber {
 		logger.debug('subscribe()');
 
-		const subscriber = new Subscriber(this, target, eventName, accept, options);
+		const subscriber = new Subscriber(this, options);
 
 		this.#handleSubscriber(subscriber);
 
@@ -1031,26 +1027,16 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 	 * Accept a subscription the peer asked for. Nothing is sent until
 	 * `start()` is called on the result.
 	 *
-	 * @param subscribe - The SUBSCRIBE to accept, as the `newSubscribe` event
-	 *   reported it.
-	 * @param contentType - Value of the Content-Type header field of every
-	 *   NOTIFY that carries a body.
-	 * @param options - What the notifier answers the SUBSCRIBE with.
-	 *
 	 * @returns The notifier, with no listener registered yet.
 	 *
 	 * @throws
 	 * - `TypeError` if the content type is missing, or if the SUBSCRIBE does
 	 *   not pass {@link Notifier.checkSubscribe}.
 	 */
-	notify(
-		subscribe: IncomingRequest,
-		contentType: string,
-		options?: NotifierOptions
-	): Notifier {
+	notify(options: NotifierOptions): Notifier {
 		logger.debug('notify()');
 
-		return new Notifier(this, subscribe, contentType, options);
+		return new Notifier(this, options);
 	}
 
 	/**
@@ -1059,17 +1045,13 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 	 * @throws
 	 * - `TypeError` if the target is not a valid one.
 	 */
-	sendOptions(
-		target: string | URI,
-		body?: string,
-		options?: SendOptionsOptions
-	): Options {
+	sendOptions(options: SendOptionsOptions): Options {
 		logger.debug('sendOptions()');
 
 		const message = new Options(this);
 
 		this.#handleOptions(message);
-		message.send(target, body, options);
+		message.send(options);
 
 		return message;
 	}

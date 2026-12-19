@@ -125,6 +125,15 @@ export type NotifierEvents = {
  */
 export type NotifierOptions = {
 	/**
+	 * The SUBSCRIBE to accept, as the `newSubscribe` event reported it.
+	 */
+	subscribe: IncomingRequest;
+	/**
+	 * Value of the Content-Type header field of every NOTIFY that carries a
+	 * body.
+	 */
+	contentType: string;
+	/**
 	 * Whole `Name: value` header field lines to add to every NOTIFY. A
 	 * `Contact` among them replaces the one the UA would use.
 	 */
@@ -194,7 +203,10 @@ type SendNotifyOptions = {
  * @example
  * ```ts
  * ua.on('newSubscribe', ({ request }) => {
- *   const notifier = ua.notify(request, 'application/pidf+xml');
+ *   const notifier = ua.notify({
+ *     subscribe: request,
+ *     contentType: 'application/pidf+xml',
+ *   });
  *
  *   notifier.on('subscribe', ({ isUnsubscribe }) => {
  *     if (!isUnsubscribe) {
@@ -302,17 +314,19 @@ export class Notifier extends EnhancedEventEmitter<NotifierEvents> {
 	 *
 	 * @internal
 	 */
-	constructor(
-		ua: UACore,
-		subscribe: IncomingRequest,
-		contentType: string,
-		options: NotifierOptions = {}
-	) {
+	constructor(ua: UACore, options: NotifierOptions) {
 		logger.debug('new');
 
 		super();
 
-		const { extraHeaders, allowEvents, pending, defaultExpires } = options;
+		const {
+			subscribe,
+			contentType,
+			extraHeaders,
+			allowEvents,
+			pending,
+			defaultExpires,
+		} = options;
 
 		if (!contentType) {
 			throw new TypeError('Not enough arguments. Missing contentType');

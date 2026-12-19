@@ -73,6 +73,24 @@ export function readDirections(sdp: string): MediaDirections {
 }
 
 /**
+ * What {@link MediaHandler.insertDTMF} is given.
+ */
+export type InsertDTMFOptions = {
+	/**
+	 * The tones to send.
+	 */
+	tones: string;
+	/**
+	 * How long (in milliseconds) each tone lasts.
+	 */
+	duration: number;
+	/**
+	 * How long (in milliseconds) to wait between two tones.
+	 */
+	interToneGap: number;
+};
+
+/**
  * Events of any media handler, whatever it is built on. A handler can report
  * more of its own, as {@link WebRTCMediaHandler} does.
  */
@@ -169,7 +187,7 @@ export interface MediaHandler<
 	 * - The other way to send DTMF is a SIP INFO request. That is signalling
 	 *   and never comes here.
 	 */
-	insertDTMF(tones: string, duration: number, interToneGap: number): void;
+	insertDTMF(options: InsertDTMFOptions): void;
 
 	/**
 	 * Close the media. The call is over.

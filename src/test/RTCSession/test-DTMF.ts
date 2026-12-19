@@ -139,7 +139,7 @@ describe('DTMF.send()', () => {
 	test('the INFO carries the tone and the duration', () => {
 		const session = new FakeSession();
 
-		createDTMF(session).send('1', { duration: 250 });
+		createDTMF(session).send({ tone: '1', duration: 250 });
 
 		expect(session.sent).toHaveLength(1);
 		expect(session.sent[0]!.method).toBe('INFO');
@@ -152,7 +152,8 @@ describe('DTMF.send()', () => {
 	test('extra header fields are kept ahead of the content type', () => {
 		const session = new FakeSession();
 
-		createDTMF(session).send('1', {
+		createDTMF(session).send({
+			tone: '1',
 			duration: 100,
 			extraHeaders: ['X-Foo: bar'],
 		});
@@ -167,7 +168,7 @@ describe('DTMF.send()', () => {
 		const session = new FakeSession();
 		const dtmf = createDTMF(session);
 
-		dtmf.send('d', { duration: 100 });
+		dtmf.send({ tone: 'd', duration: 100 });
 
 		expect(dtmf.tone).toBe('D');
 		expect(session.info.body).toBe('Signal=D\r\nDuration=100');
@@ -177,7 +178,7 @@ describe('DTMF.send()', () => {
 		const session = new FakeSession();
 		const dtmf = createDTMF(session);
 
-		dtmf.send(7, { duration: 100 });
+		dtmf.send({ tone: 7, duration: 100 });
 
 		expect(dtmf.tone).toBe('7');
 	});
@@ -188,7 +189,7 @@ describe('DTMF.send()', () => {
 
 		expect(dtmf.direction).toBeUndefined();
 
-		dtmf.send('1', { duration: 100 });
+		dtmf.send({ tone: '1', duration: 100 });
 
 		expect(session.reported).toHaveLength(1);
 		expect(session.reported[0]!.originator).toBe('local');
@@ -200,13 +201,13 @@ describe('DTMF.send()', () => {
 		const session = new FakeSession();
 
 		for (const tone of ['X', '12', '', ' 1']) {
-			expect(() => createDTMF(session).send(tone)).toThrow(TypeError);
+			expect(() => createDTMF(session).send({ tone: tone })).toThrow(TypeError);
 		}
 
 		// Anything that is neither a string nor a number is refused outright.
-		expect(() => createDTMF(session).send(null as unknown as string)).toThrow(
-			TypeError
-		);
+		expect(() =>
+			createDTMF(session).send({ tone: null as unknown as string })
+		).toThrow(TypeError);
 
 		expect(session.sent).toHaveLength(0);
 	});
@@ -215,7 +216,7 @@ describe('DTMF.send()', () => {
 		const session = new FakeSession();
 
 		expect(() =>
-			createDTMF(session).send(undefined as unknown as string)
+			createDTMF(session).send({ tone: undefined as unknown as string })
 		).toThrow(TypeError);
 	});
 
@@ -228,7 +229,7 @@ describe('DTMF.send()', () => {
 		dtmf.on('succeeded', event => outcomes.push(event));
 		dtmf.on('failed', event => outcomes.push(event));
 
-		dtmf.send('1', { duration: 100 });
+		dtmf.send({ tone: '1', duration: 100 });
 		session.sender.emit('@successresponse', RESPONSE);
 
 		expect(outcomes).toEqual([{ originator: 'remote', response: RESPONSE }]);
@@ -242,7 +243,7 @@ describe('DTMF.send()', () => {
 
 		dtmf.on('failed', event => outcomes.push(event));
 
-		dtmf.send('1', { duration: 100 });
+		dtmf.send({ tone: '1', duration: 100 });
 
 		session.sender.emit('@errorresponse', RESPONSE);
 
@@ -252,7 +253,7 @@ describe('DTMF.send()', () => {
 	test('a failure of the request itself is handed back to the session', () => {
 		const session = new FakeSession();
 
-		createDTMF(session).send('1', { duration: 100 });
+		createDTMF(session).send({ tone: '1', duration: 100 });
 
 		session.sender.emit('@transporterror');
 		session.sender.emit('@requesttimeout');
@@ -404,7 +405,7 @@ async function establish(socket: PeerSocket): Promise<[UA, RTCSession]> {
 
 	await startUA(ua);
 
-	const session = ua.call(PEER_URI, { mediaHandler: handler() });
+	const session = ua.call({ target: PEER_URI, mediaHandler: handler() });
 
 	await once(session, 'confirmed');
 
@@ -461,7 +462,7 @@ describe('DTMF within a session', () => {
 
 		// A duration below the minimum, so that the clamping RTCSession does
 		// before handing the tone over shows up on the wire.
-		session.sendDTMF('1a#', { duration: 1, interToneGap: 50 });
+		session.sendDTMF({ tones: '1a#', duration: 1, interToneGap: 50 });
 
 		const infos = await untilSent(socket, 3);
 
@@ -488,7 +489,7 @@ describe('DTMF within a session', () => {
 		const socket = new PeerSocket();
 		const [ua, session] = await establish(socket);
 
-		session.sendDTMF('123', { duration: 70, interToneGap: 50 });
+		session.sendDTMF({ tones: '123', duration: 70, interToneGap: 50 });
 
 		await untilSent(socket, 1);
 
@@ -516,7 +517,7 @@ describe('DTMF within a session', () => {
 
 		const reported = collectDTMF(session);
 
-		session.sendDTMF('123', { duration: 70, interToneGap: 50 });
+		session.sendDTMF({ tones: '123', duration: 70, interToneGap: 50 });
 
 		const [outcome] = await once(reported[0]!.dtmf, 'failed');
 
