@@ -102,7 +102,7 @@ function createDTMF(session: FakeSession): DTMF {
 		callback(sender as unknown as DialogRequestSender);
 	});
 
-	dtmf.on('@newdtmf', originator => {
+	dtmf.on('@newdtmf', ({ originator }) => {
 		session.reported.push({ originator, dtmf });
 	});
 

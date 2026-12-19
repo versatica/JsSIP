@@ -114,6 +114,51 @@ const DEFAULT_EXPIRES_SEC = 900;
 const FINAL_NOTIFY_TIMEOUT_SEC = 32;
 
 /**
+ * Reported when the subscription ends, for whatever reason.
+ */
+export type SubscriberTerminatedEvent = {
+	/**
+	 * Why the subscription ended.
+	 */
+	terminationCode: TerminationCode;
+	/**
+	 * Reason parameter of the Subscription-State header field of the final
+	 * NOTIFY, when one carried it.
+	 */
+	reason?: string;
+	/**
+	 * Its `retry-after` parameter, in seconds.
+	 */
+	retryAfter?: number;
+	/**
+	 * The negative response that ended the subscription, when one did.
+	 */
+	response?: IncomingResponse;
+};
+
+/**
+ * Reported for each NOTIFY carrying a body.
+ */
+export type SubscriberNotifyEvent = {
+	/**
+	 * Whether this is the last NOTIFY of the subscription.
+	 */
+	isFinal: boolean;
+	/**
+	 * The NOTIFY request itself.
+	 */
+	request: IncomingRequest;
+	/**
+	 * Body of the NOTIFY.
+	 */
+	body: string;
+	/**
+	 * Value of its Content-Type header field.
+	 */
+	contentType?: string;
+};
+
+/**
  * The events a {@link Subscriber} emits.
  */
 export type SubscriberEvents = {
@@ -130,25 +175,13 @@ export type SubscriberEvents = {
 	 */
 	active: [];
 	/**
-	 * The subscription ended, for whatever reason. `reason`, `retryAfter`
-	 * and `response` are only set by the terminations that have them.
+	 * The subscription ended, for whatever reason.
 	 */
-	terminated: [
-		terminationCode: TerminationCode,
-		reason?: string,
-		retryAfter?: number,
-		response?: IncomingResponse,
-	];
+	terminated: [event: SubscriberTerminatedEvent];
 	/**
-	 * A NOTIFY carrying a body arrived. `isFinal` marks the last one of the
-	 * subscription.
+	 * A NOTIFY carrying a body arrived.
 	 */
-	notify: [
-		isFinal: boolean,
-		request: IncomingRequest,
-		body: string,
-		contentType?: string,
-	];
+	notify: [event: SubscriberNotifyEvent];
 	// Private events.
 	/**
 	 * @internal
@@ -217,7 +250,7 @@ type QueuedSubscribe = {
  *   'application/pidf+xml'
  * );
  *
- * subscriber.on('notify', (isFinal, request, body) => console.log(body));
+ * subscriber.on('notify', ({ body }) => console.log(body));
  * subscriber.subscribe();
  * ```
  */
@@ -396,14 +429,18 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEvents> {
 	 * @internal
 	 */
 	onRequestTimeout(): void {
-		this.#terminateDialog(TerminationCode.SUBSCRIBE_RESPONSE_TIMEOUT);
+		this.#terminateDialog({
+			terminationCode: TerminationCode.SUBSCRIBE_RESPONSE_TIMEOUT,
+		});
 	}
 
 	/**
 	 * @internal
 	 */
 	onTransportError(): void {
-		this.#terminateDialog(TerminationCode.SUBSCRIBE_TRANSPORT_ERROR);
+		this.#terminateDialog({
+			terminationCode: TerminationCode.SUBSCRIBE_TRANSPORT_ERROR,
+		});
 	}
 
 	/**
@@ -491,7 +528,9 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEvents> {
 		if (!eventHeader) {
 			logger.warn('missing Event header');
 			request.reply(400);
-			this.#terminateDialog(TerminationCode.WRONG_NOTIFY_RECEIVED);
+			this.#terminateDialog({
+				terminationCode: TerminationCode.WRONG_NOTIFY_RECEIVED,
+			});
 
 			return;
 		}
@@ -502,7 +541,9 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEvents> {
 		if (eventName !== this.#eventName || eventId !== this.#eventId) {
 			logger.warn('Event header does not match the one in SUBSCRIBE request');
 			request.reply(489);
-			this.#terminateDialog(TerminationCode.WRONG_NOTIFY_RECEIVED);
+			this.#terminateDialog({
+				terminationCode: TerminationCode.WRONG_NOTIFY_RECEIVED,
+			});
 
 			return;
 		}
@@ -516,7 +557,9 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEvents> {
 		if (!subsState) {
 			logger.warn('missing Subscription-State header');
 			request.reply(400);
-			this.#terminateDialog(TerminationCode.WRONG_NOTIFY_RECEIVED);
+			this.#terminateDialog({
+				terminationCode: TerminationCode.WRONG_NOTIFY_RECEIVED,
+			});
 
 			return;
 		}
@@ -528,7 +571,9 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEvents> {
 				`Invalid Subscription-State header value: ${subsState.state}`
 			);
 			request.reply(400);
-			this.#terminateDialog(TerminationCode.WRONG_NOTIFY_RECEIVED);
+			this.#terminateDialog({
+				terminationCode: TerminationCode.WRONG_NOTIFY_RECEIVED,
+			});
 
 			return;
 		}
@@ -574,7 +619,7 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEvents> {
 		if (body) {
 			const contentType = request.getHeader('content-type');
 
-			this.emit('notify', isFinal, request, body, contentType);
+			this.emit('notify', { isFinal, request, body, contentType });
 		}
 
 		if (isFinal) {
@@ -586,11 +631,11 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEvents> {
 				retryAfter = parseInt(retryAfterParam);
 			}
 
-			this.#terminateDialog(
-				TerminationCode.FINAL_NOTIFY_RECEIVED,
+			this.#terminateDialog({
+				terminationCode: TerminationCode.FINAL_NOTIFY_RECEIVED,
 				reason,
-				retryAfter
-			);
+				retryAfter,
+			});
 		}
 	}
 
@@ -611,9 +656,9 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEvents> {
 		logger.debug('subscribe()');
 
 		if (this.#state === State.INIT) {
-			this.#sendInitialSubscribe(body, this.#headers);
+			this.#sendInitialSubscribe({ body, headers: this.#headers });
 		} else {
-			this.#sendSubsequentSubscribe(body, this.#headers);
+			this.#sendSubsequentSubscribe({ body, headers: this.#headers });
 		}
 	}
 
@@ -654,15 +699,10 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEvents> {
 			return header.startsWith('Expires') ? 'Expires: 0' : header;
 		});
 
-		this.#sendSubsequentSubscribe(body, headers);
+		this.#sendSubsequentSubscribe({ body, headers });
 	}
 
-	#terminateDialog(
-		terminationCode: TerminationCode,
-		reason?: string,
-		retryAfter?: number,
-		response?: IncomingResponse
-	): void {
+	#terminateDialog(event: SubscriberTerminatedEvent): void {
 		// To prevent duplicate emit terminated event.
 		if (this.#state === State.TERMINATED) {
 			return;
@@ -680,12 +720,12 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEvents> {
 
 		this.emit('@closed');
 
-		logger.debug(`emit "terminated" code=${terminationCode}`);
+		logger.debug(`emit "terminated" code=${event.terminationCode}`);
 
-		this.emit('terminated', terminationCode, reason, retryAfter, response);
+		this.emit('terminated', event);
 	}
 
-	#sendInitialSubscribe(body: string | undefined, headers: string[]): void {
+	#sendInitialSubscribe({ body, headers }: QueuedSubscribe): void {
 		if (body) {
 			if (!this.#contentType) {
 				throw new TypeError('contentType is undefined');
@@ -736,7 +776,7 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEvents> {
 		requestSender.send();
 	}
 
-	#sendSubsequentSubscribe(body: string | undefined, headers: string[]): void {
+	#sendSubsequentSubscribe({ body, headers }: QueuedSubscribe): void {
 		if (this.#state === State.TERMINATED) {
 			return;
 		}
@@ -800,12 +840,10 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEvents> {
 					dialog = this.#ua.createDialog(response, 'UAC');
 				} catch {
 					// OK response without Contact.
-					this.#terminateDialog(
-						TerminationCode.SUBSCRIBE_WRONG_OK_RESPONSE,
-						undefined,
-						undefined,
-						response
-					);
+					this.#terminateDialog({
+						terminationCode: TerminationCode.SUBSCRIBE_WRONG_OK_RESPONSE,
+						response,
+					});
 
 					return;
 				}
@@ -831,7 +869,7 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEvents> {
 				for (const subscribe of queue) {
 					logger.debug('dequeue subscribe');
 
-					this.#sendSubsequentSubscribe(subscribe.body, subscribe.headers);
+					this.#sendSubsequentSubscribe(subscribe);
 				}
 			}
 
@@ -840,12 +878,10 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEvents> {
 			if (this.#terminated) {
 				// A stopped UA drops every incoming request, the final NOTIFY too.
 				if (this.#ua.status === UAStatus.USER_CLOSED) {
-					this.#terminateDialog(
-						TerminationCode.UA_STOPPED,
-						undefined,
-						undefined,
-						response
-					);
+					this.#terminateDialog({
+						terminationCode: TerminationCode.UA_STOPPED,
+						response,
+					});
 				} else {
 					this.#scheduleFinalNotifyTimeout();
 				}
@@ -872,19 +908,15 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEvents> {
 				this.#scheduleSubscribe(expires);
 			}
 		} else if (response.statusCode === 401 || response.statusCode === 407) {
-			this.#terminateDialog(
-				TerminationCode.SUBSCRIBE_AUTHENTICATION_FAILED,
-				undefined,
-				undefined,
-				response
-			);
+			this.#terminateDialog({
+				terminationCode: TerminationCode.SUBSCRIBE_AUTHENTICATION_FAILED,
+				response,
+			});
 		} else if (response.statusCode >= 300) {
-			this.#terminateDialog(
-				TerminationCode.SUBSCRIBE_NON_OK_RESPONSE,
-				undefined,
-				undefined,
-				response
-			);
+			this.#terminateDialog({
+				terminationCode: TerminationCode.SUBSCRIBE_NON_OK_RESPONSE,
+				response,
+			});
 		}
 	}
 
@@ -919,7 +951,7 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEvents> {
 		clearTimeout(this.#expiresTimer);
 		this.#expiresTimer = setTimeout(() => {
 			this.#expiresTimer = undefined;
-			this.#sendSubsequentSubscribe(undefined, this.#headers);
+			this.#sendSubsequentSubscribe({ headers: this.#headers });
 		}, timeout);
 	}
 
@@ -928,7 +960,9 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEvents> {
 		this.#expiresTimer = setTimeout(() => {
 			this.#expiresTimer = undefined;
 			logger.debug('no final NOTIFY received after un-SUBSCRIBE');
-			this.#terminateDialog(TerminationCode.UNSUBSCRIBE_TIMEOUT);
+			this.#terminateDialog({
+				terminationCode: TerminationCode.UNSUBSCRIBE_TIMEOUT,
+			});
 		}, FINAL_NOTIFY_TIMEOUT_SEC * 1000);
 	}
 

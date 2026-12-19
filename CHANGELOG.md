@@ -8,6 +8,8 @@ The media of a call is carried by a `MediaHandler` the application builds and gi
 
 - Every public name is `camelCase`. For example `authorization_user` is `authorizationUser`, `call_id` is `callId` and `status_code` is `statusCode`.
 - An absent value is `undefined`, not `null`. A URI or header field parameter keeps `null` for a parameter with no value, such as `;lr`.
+- Every event carries its values in one object: `subscriber.on('notify', ({ body }) => ...)`. The `notify` and `terminated` events of `Subscriber` and the `subscribe` event of `Notifier` used to spread them over several arguments.
+- Notifier: `terminate()` takes one options object: `terminate({ body, reason, retryAfter })`.
 - RTCSession: `call()` and `answer()` take a required `mediaHandler`.
 - RTCSession: JsSIP no longer calls `getUserMedia()`.
 - RTCSession: `mediaConstraints` and `mediaStream` are removed. Use the `tracks` option of `WebRTCMediaHandler`.

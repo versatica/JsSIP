@@ -1402,11 +1402,7 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 					if (request.hasHeader('replaces')) {
 						const replaces = request.replaces!;
 
-						dialog = this.#findDialog(
-							replaces.callId,
-							replaces.fromTag,
-							replaces.toTag
-						);
+						dialog = this.#findDialog(replaces);
 
 						// The dialog the INVITE asks to replace is gone, or never
 						// was. RFC 3891 section 3.
@@ -1482,7 +1478,7 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 		}
 		// In-dialog request.
 		else {
-			dialog = this.#findDialog(request.callId, request.fromTag, request.toTag);
+			dialog = this.#findDialog(request);
 
 			if (dialog) {
 				dialog.receiveRequest(request);
@@ -1660,11 +1656,15 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 	 * - Each one is optional because a message may carry no Call-ID and no
 	 *   tag at all.
 	 */
-	#findDialog(
-		callId?: string,
-		fromTag?: string,
-		toTag?: string
-	): Dialog | undefined {
+	#findDialog({
+		callId,
+		fromTag,
+		toTag,
+	}: {
+		callId?: string;
+		fromTag?: string;
+		toTag?: string;
+	}): Dialog | undefined {
 		// `Dialog.Create()` turns down anything without all three, so a message
 		// missing one belongs to no dialog and there is nothing to look up.
 		if (!callId || !fromTag || !toTag) {

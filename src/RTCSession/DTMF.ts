@@ -58,6 +58,23 @@ export type DTMFEvent = {
 };
 
 /**
+ * What a tone reports about itself as soon as it has a direction, so that
+ * the session can report it in turn.
+ *
+ * @internal
+ */
+export type NewDTMFData = {
+	/**
+	 * Which side sent the tone.
+	 */
+	originator: Originator;
+	/**
+	 * The INFO request carrying the tone.
+	 */
+	request?: IncomingRequest;
+};
+
+/**
  * The events a {@link DTMF} emits.
  */
 export type DTMFEvents = {
@@ -73,7 +90,7 @@ export type DTMFEvents = {
 	/**
 	 * @internal
 	 */
-	'@newdtmf': [originator: Originator, request?: IncomingRequest];
+	'@newdtmf': [data: NewDTMFData];
 	/**
 	 * @internal
 	 */
@@ -200,7 +217,7 @@ export class DTMF extends EnhancedEventEmitter<DTMFEvents> {
 
 		body += `Duration=${this.#duration}`;
 
-		this.emit('@newdtmf', 'local', this.#request);
+		this.emit('@newdtmf', { originator: 'local', request: this.#request });
 
 		this.emit(
 			'@getrequestsender',
@@ -283,7 +300,7 @@ export class DTMF extends EnhancedEventEmitter<DTMFEvents> {
 		if (!this.#tone) {
 			logger.debug('invalid INFO DTMF received, discarded');
 		} else {
-			this.emit('@newdtmf', 'remote', request);
+			this.emit('@newdtmf', { originator: 'remote', request });
 		}
 	}
 }

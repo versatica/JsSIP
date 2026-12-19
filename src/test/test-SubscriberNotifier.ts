@@ -129,7 +129,7 @@ describe('subscriber/notifier communication', () => {
 
 			notifier.on(
 				'subscribe',
-				(isUnsubscribe, subscribe, body, contentType) => {
+				({ isUnsubscribe, request: subscribe, body, contentType }) => {
 					events.push(
 						isUnsubscribe
 							? EVENT.NOTIFIER_UNSUBSCRIBE
@@ -146,7 +146,7 @@ describe('subscriber/notifier communication', () => {
 					});
 
 					if (isUnsubscribe) {
-						notifier.terminate(WEATHER_REPORT);
+						notifier.terminate({ body: WEATHER_REPORT });
 					} else {
 						notifier.notify(WEATHER_REPORT);
 					}
@@ -170,30 +170,33 @@ describe('subscriber/notifier communication', () => {
 		subscriber.on('accepted', () => events.push(EVENT.SUBSCRIBER_ACCEPTED));
 		subscriber.on('active', () => events.push(EVENT.SUBSCRIBER_ACTIVE));
 
-		subscriber.on('notify', (isFinal, notify, body, contentType) => {
-			events.push(EVENT.SUBSCRIBER_NOTIFY);
+		subscriber.on(
+			'notify',
+			({ isFinal, request: notify, body, contentType }) => {
+				events.push(EVENT.SUBSCRIBER_NOTIFY);
 
-			notifies.push({
-				isFinal,
-				method: notify.method,
-				contact: notify.getHeader('contact'),
-				state:
-					notify.parseHeader<SubscriptionStateHeader>('subscription-state')
-						?.state,
-				body,
-				contentType,
-			});
+				notifies.push({
+					isFinal,
+					method: notify.method,
+					contact: notify.getHeader('contact'),
+					state:
+						notify.parseHeader<SubscriptionStateHeader>('subscription-state')
+							?.state,
+					body,
+					contentType,
+				});
 
-			// The weather is in: unsubscribe.
-			if (!isFinal) {
-				subscriber.terminate(WEATHER_REQUEST);
+				// The weather is in: unsubscribe.
+				if (!isFinal) {
+					subscriber.terminate(WEATHER_REQUEST);
+				}
 			}
-		});
+		);
 
-		subscriber.on('terminated', (code, reason, retryAfter) => {
+		subscriber.on('terminated', ({ terminationCode, reason, retryAfter }) => {
 			events.push(EVENT.SUBSCRIBER_TERMINATED);
 
-			termination = { code, reason, retryAfter };
+			termination = { code: terminationCode, reason, retryAfter };
 
 			ua.stop();
 		});
@@ -307,11 +310,19 @@ describe('subscriber/notifier communication', () => {
 			status?: number;
 		};
 
-		subscriber.on('terminated', (code, reason, retryAfter, response) => {
-			termination = { code, reason, retryAfter, status: response?.statusCode };
+		subscriber.on(
+			'terminated',
+			({ terminationCode, reason, retryAfter, response }) => {
+				termination = {
+					code: terminationCode,
+					reason,
+					retryAfter,
+					status: response?.statusCode,
+				};
 
-			ua.stop();
-		});
+				ua.stop();
+			}
+		);
 
 		subscriber.subscribe();
 
@@ -349,7 +360,7 @@ describe('subscriber/notifier communication', () => {
 				pending: false,
 			});
 
-			notifier.on('subscribe', isUnsubscribe => {
+			notifier.on('subscribe', ({ isUnsubscribe }) => {
 				if (isUnsubscribe) {
 					notifier.terminate();
 				} else {
@@ -379,8 +390,8 @@ describe('subscriber/notifier communication', () => {
 			sentOnStop = sentSubscribeExpires(subscriberSocket);
 		});
 
-		subscriber.on('terminated', code => {
-			terminationCode = code;
+		subscriber.on('terminated', event => {
+			terminationCode = event.terminationCode;
 
 			notifierUA.stop();
 		});
@@ -520,9 +531,12 @@ describe('subscriber receiving the initial NOTIFY', () => {
 
 		subscriber.on('accepted', () => accepted++);
 		subscriber.on('active', () => active++);
-		subscriber.on('notify', (_isFinal, _request, body) => notifies.push(body));
-		subscriber.on('terminated', code => {
-			terminatedByFinalNotify = code === TerminationCode.FINAL_NOTIFY_RECEIVED;
+		subscriber.on('notify', ({ body }) => {
+			notifies.push(body);
+		});
+		subscriber.on('terminated', ({ terminationCode }) => {
+			terminatedByFinalNotify =
+				terminationCode === TerminationCode.FINAL_NOTIFY_RECEIVED;
 
 			// Let the pending transactions die before closing the UA.
 			setTimeout(() => ua.stop(), 50);

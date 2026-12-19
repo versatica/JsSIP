@@ -288,19 +288,19 @@ export class ReferSubscriber extends EnhancedEventEmitter<ReferSubscriberEvents>
 				});
 
 				requestSender.on('@errorresponse', response => {
-					this.#requestFailed(response, Cause.REJECTED);
+					this.#requestFailed({ response, cause: Cause.REJECTED });
 				});
 
 				requestSender.on('@transporterror', () => {
-					this.#requestFailed(undefined, Cause.CONNECTION_ERROR);
+					this.#requestFailed({ cause: Cause.CONNECTION_ERROR });
 				});
 
 				requestSender.on('@requesttimeout', () => {
-					this.#requestFailed(undefined, Cause.REQUEST_TIMEOUT);
+					this.#requestFailed({ cause: Cause.REQUEST_TIMEOUT });
 				});
 
 				requestSender.on('@dialogerror', () => {
-					this.#requestFailed(undefined, Cause.DIALOG_ERROR);
+					this.#requestFailed({ cause: Cause.DIALOG_ERROR });
 				});
 
 				requestSender.on('@authenticated', authenticatedRequest => {
@@ -365,9 +365,9 @@ export class ReferSubscriber extends EnhancedEventEmitter<ReferSubscriberEvents>
 		});
 	}
 
-	#requestFailed(response: IncomingResponse | undefined, cause: Cause): void {
+	#requestFailed(event: ReferRequestFailedEvent): void {
 		logger.debug('REFER failed');
 
-		this.emit('requestFailed', { response, cause });
+		this.emit('requestFailed', event);
 	}
 }

@@ -79,19 +79,36 @@ export enum State {
 const DEFAULT_EXPIRES_SEC = 900;
 
 /**
+ * Reported for each SUBSCRIBE the subscriber sends.
+ */
+export type NotifierSubscribeEvent = {
+	/**
+	 * Whether the SUBSCRIBE carries `Expires: 0`, which ends the
+	 * subscription. A refresh does not.
+	 */
+	isUnsubscribe: boolean;
+	/**
+	 * The SUBSCRIBE request itself.
+	 */
+	request: IncomingRequest;
+	/**
+	 * Body of the SUBSCRIBE.
+	 */
+	body: string;
+	/**
+	 * Value of its Content-Type header field.
+	 */
+	contentType?: string;
+};
+
+/**
  * The events a {@link Notifier} emits.
  */
 export type NotifierEvents = {
 	/**
-	 * A SUBSCRIBE arrived, the initial one included. `isUnsubscribe` tells a
-	 * refresh from the `Expires: 0` that ends the subscription.
+	 * A SUBSCRIBE arrived, the initial one included.
 	 */
-	subscribe: [
-		isUnsubscribe: boolean,
-		request: IncomingRequest,
-		body: string,
-		contentType?: string,
-	];
+	subscribe: [event: NotifierSubscribeEvent];
 	/**
 	 * The subscription ran out. A listener may send a last body by calling
 	 * `terminate()`, which the notifier does itself otherwise.
@@ -132,6 +149,39 @@ export type NotifierOptions = {
 };
 
 /**
+ * Options accepted by {@link Notifier.terminate}.
+ */
+export type NotifierTerminateOptions = {
+	/**
+	 * Body of the final NOTIFY.
+	 */
+	body?: string;
+	/**
+	 * Value of the `reason` parameter of its Subscription-State header
+	 * field.
+	 */
+	reason?: string;
+	/**
+	 * Value of its `retry-after` parameter, in seconds.
+	 */
+	retryAfter?: number;
+};
+
+// What a NOTIFY is built from.
+type SendNotifyOptions = {
+	// Parameters of the Subscription-State header field, each written with
+	// its leading semicolon.
+	subsStateParameters: string[];
+	body?: string;
+	// Whole header field lines to add on top of the ones every NOTIFY
+	// carries.
+	extraHeaders?: string[];
+	// Value of the Subscription-State header field. Taken from the notifier
+	// state when not given.
+	state?: string;
+};
+
+/**
  * Accepts a subscription and reports the event the peer asked about, per
  * [RFC 6665](https://datatracker.ietf.org/doc/html/rfc6665).
  *
@@ -146,7 +196,7 @@ export type NotifierOptions = {
  * ua.on('newSubscribe', ({ request }) => {
  *   const notifier = ua.notify(request, 'application/pidf+xml');
  *
- *   notifier.on('subscribe', isUnsubscribe => {
+ *   notifier.on('subscribe', ({ isUnsubscribe }) => {
  *     if (!isUnsubscribe) {
  *       notifier.notify('<presence/>');
  *     }
@@ -381,7 +431,7 @@ export class Notifier extends EnhancedEventEmitter<NotifierEvents> {
 			this.#setExpiresTimer();
 		}
 
-		this.emit('subscribe', isUnsubscribe, request, body, contentType);
+		this.emit('subscribe', { isUnsubscribe, request, body, contentType });
 
 		if (isUnsubscribe) {
 			this.#terminateDialog(TerminationCode.UNSUBSCRIBE_RECEIVED);
@@ -459,25 +509,23 @@ export class Notifier extends EnhancedEventEmitter<NotifierEvents> {
 
 			clearTimeout(this.#expiresTimer);
 
-			this.terminate(body, 'timeout');
+			this.terminate({ body, reason: 'timeout' });
 		} else {
-			this.#sendNotify([`;expires=${expires}`], body);
+			this.#sendNotify({
+				subsStateParameters: [`;expires=${expires}`],
+				body,
+			});
 		}
 	}
 
 	/**
 	 * End the subscription, by sending the final NOTIFY.
 	 *
-	 * @param body - Body of the NOTIFY.
-	 * @param reason - Value of the `reason` parameter of the
-	 *   Subscription-State header field.
-	 * @param retryAfter - Value of its `retry-after` parameter, in seconds.
-	 *
 	 * @remarks
 	 * - Does nothing once the notifier has terminated, so a listener of
 	 *   `expired` can call it without checking.
 	 */
-	terminate(body?: string, reason?: string, retryAfter?: number): void {
+	terminate({ body, reason, retryAfter }: NotifierTerminateOptions = {}): void {
 		logger.debug('terminate()');
 
 		if (this.#state === State.TERMINATED) {
@@ -494,7 +542,11 @@ export class Notifier extends EnhancedEventEmitter<NotifierEvents> {
 			subsStateParameters.push(`;retry-after=${retryAfter}`);
 		}
 
-		this.#sendNotify(subsStateParameters, body, undefined, 'terminated');
+		this.#sendNotify({
+			subsStateParameters,
+			body,
+			state: 'terminated',
+		});
 
 		this.#terminateDialog(
 			reason === 'timeout'
@@ -533,21 +585,12 @@ export class Notifier extends EnhancedEventEmitter<NotifierEvents> {
 		}
 	}
 
-	/**
-	 * @param subsStateParameters - Parameters of the Subscription-State
-	 *   header field, each written with its leading semicolon.
-	 * @param body - Body of the NOTIFY.
-	 * @param extraHeaders - Whole header field lines to add on top of the
-	 *   ones every NOTIFY carries.
-	 * @param state - Value of the Subscription-State header field. Taken
-	 *   from the notifier state when not given.
-	 */
-	#sendNotify(
-		subsStateParameters: string[],
-		body?: string,
-		extraHeaders?: string[],
-		state?: string
-	): void {
+	#sendNotify({
+		subsStateParameters,
+		body,
+		extraHeaders,
+		state,
+	}: SendNotifyOptions): void {
 		// Prevent send notify after final notify.
 		if (this.#state === State.TERMINATED) {
 			logger.warn('final notify already sent');
@@ -615,7 +658,7 @@ export class Notifier extends EnhancedEventEmitter<NotifierEvents> {
 			this.emit('expired');
 
 			// This will be no-op if the client already called `terminate()`.
-			this.terminate(undefined, 'timeout');
+			this.terminate({ reason: 'timeout' });
 		}, this.#expires * 1000);
 	}
 

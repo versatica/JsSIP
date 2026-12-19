@@ -280,11 +280,11 @@ export class Registrator extends EnhancedEventEmitter<RegistratorEvents> {
 		const requestSender = new RequestSender(this.#ua, request);
 
 		requestSender.on('@requesttimeout', () => {
-			this.#registrationFailure(undefined, Cause.REQUEST_TIMEOUT);
+			this.#registrationFailure({ cause: Cause.REQUEST_TIMEOUT });
 		});
 
 		requestSender.on('@transporterror', () => {
-			this.#registrationFailure(undefined, Cause.CONNECTION_ERROR);
+			this.#registrationFailure({ cause: Cause.CONNECTION_ERROR });
 		});
 
 		// Increase the CSeq on authentication.
@@ -433,7 +433,10 @@ export class Registrator extends EnhancedEventEmitter<RegistratorEvents> {
 							'423 response received for REGISTER without Min-Expires'
 						);
 
-						this.#registrationFailure(response, Cause.SIP_FAILURE_CODE);
+						this.#registrationFailure({
+							response,
+							cause: Cause.SIP_FAILURE_CODE,
+						});
 					}
 
 					break;
@@ -442,7 +445,7 @@ export class Registrator extends EnhancedEventEmitter<RegistratorEvents> {
 				default: {
 					const cause = utils.sipErrorCause(response.statusCode);
 
-					this.#registrationFailure(response, cause);
+					this.#registrationFailure({ response, cause });
 				}
 			}
 		});
@@ -504,11 +507,11 @@ export class Registrator extends EnhancedEventEmitter<RegistratorEvents> {
 		const requestSender = new RequestSender(this.#ua, request);
 
 		requestSender.on('@requesttimeout', () => {
-			this.#unregistered(undefined, Cause.REQUEST_TIMEOUT);
+			this.#unregistered({ cause: Cause.REQUEST_TIMEOUT });
 		});
 
 		requestSender.on('@transporterror', () => {
-			this.#unregistered(undefined, Cause.CONNECTION_ERROR);
+			this.#unregistered({ cause: Cause.CONNECTION_ERROR });
 		});
 
 		// Increase the CSeq on authentication.
@@ -524,7 +527,7 @@ export class Registrator extends EnhancedEventEmitter<RegistratorEvents> {
 				}
 
 				case /^2[0-9]{2}$/.test(String(response.statusCode)): {
-					this.#unregistered(response);
+					this.#unregistered({ response });
 
 					break;
 				}
@@ -532,7 +535,7 @@ export class Registrator extends EnhancedEventEmitter<RegistratorEvents> {
 				default: {
 					const cause = utils.sipErrorCause(response.statusCode);
 
-					this.#unregistered(response, cause);
+					this.#unregistered({ response, cause });
 				}
 			}
 		});
@@ -570,22 +573,19 @@ export class Registrator extends EnhancedEventEmitter<RegistratorEvents> {
 		}
 	}
 
-	#registrationFailure(
-		response: IncomingResponse | undefined,
-		cause: Cause
-	): void {
+	#registrationFailure(event: UnregisteredEvent): void {
 		this.#registering = false;
-		this.emit('@registrationfailed', { response, cause });
+		this.emit('@registrationfailed', event);
 
 		if (this.#registered) {
 			this.#registered = false;
-			this.emit('@unregistered', { response, cause });
+			this.emit('@unregistered', event);
 		}
 	}
 
-	#unregistered(response?: IncomingResponse, cause?: Cause): void {
+	#unregistered(event: UnregisteredEvent): void {
 		this.#registering = false;
 		this.#registered = false;
-		this.emit('@unregistered', { response, cause });
+		this.emit('@unregistered', event);
 	}
 }

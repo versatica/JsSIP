@@ -435,7 +435,7 @@ export class Options extends EnhancedEventEmitter<OptionsEvents> {
 			}
 
 			case /^2[0-9]{2}$/.test(String(response.statusCode)): {
-				this.#succeeded('remote', response);
+				this.#succeeded({ originator: 'remote', response });
 
 				break;
 			}
@@ -443,7 +443,7 @@ export class Options extends EnhancedEventEmitter<OptionsEvents> {
 			default: {
 				const cause = utils.sipErrorCause(response.statusCode);
 
-				this.#failed('remote', response, cause);
+				this.#failed({ originator: 'remote', response, cause });
 
 				break;
 			}
@@ -455,7 +455,7 @@ export class Options extends EnhancedEventEmitter<OptionsEvents> {
 			return;
 		}
 
-		this.#failed('system', undefined, Cause.REQUEST_TIMEOUT);
+		this.#failed({ originator: 'system', cause: Cause.REQUEST_TIMEOUT });
 	}
 
 	#onTransportError(): void {
@@ -463,7 +463,7 @@ export class Options extends EnhancedEventEmitter<OptionsEvents> {
 			return;
 		}
 
-		this.#failed('system', undefined, Cause.CONNECTION_ERROR);
+		this.#failed({ originator: 'system', cause: Cause.CONNECTION_ERROR });
 	}
 
 	#close(): void {
@@ -494,26 +494,19 @@ export class Options extends EnhancedEventEmitter<OptionsEvents> {
 		});
 	}
 
-	#failed(
-		originator: Originator,
-		response: IncomingResponse | undefined,
-		cause: Cause
-	): void {
+	#failed(event: OptionsFailedEvent): void {
 		logger.debug('OPTIONS failed');
 
 		this.#close();
 
-		this.emit('failed', { originator, response, cause });
+		this.emit('failed', event);
 	}
 
-	#succeeded(originator: Originator, response: IncomingResponse): void {
+	#succeeded(event: OptionsSucceededEvent): void {
 		logger.debug('OPTIONS succeeded');
 
 		this.#close();
 
-		this.emit('succeeded', {
-			originator,
-			response,
-		});
+		this.emit('succeeded', event);
 	}
 }

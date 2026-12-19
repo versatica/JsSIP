@@ -25,6 +25,23 @@ export type InfoEvent = {
 };
 
 /**
+ * What an INFO reports about itself as soon as it has a direction, so that
+ * the session can report it in turn.
+ *
+ * @internal
+ */
+export type NewInfoData = {
+	/**
+	 * Which side sent the INFO.
+	 */
+	originator: Originator;
+	/**
+	 * The INFO request.
+	 */
+	request?: IncomingRequest;
+};
+
+/**
  * The events an {@link Info} emits.
  */
 export type InfoEvents = {
@@ -40,7 +57,7 @@ export type InfoEvents = {
 	/**
 	 * @internal
 	 */
-	'@newinfo': [originator: Originator, request?: IncomingRequest];
+	'@newinfo': [data: NewInfoData];
 	/**
 	 * @internal
 	 */
@@ -144,7 +161,7 @@ export class Info extends EnhancedEventEmitter<InfoEvents> {
 
 		extraHeaders.push(`Content-Type: ${contentType}`);
 
-		this.emit('@newinfo', 'local', this.request);
+		this.emit('@newinfo', { originator: 'local', request: this.request });
 
 		this.emit(
 			'@getrequestsender',
@@ -201,6 +218,6 @@ export class Info extends EnhancedEventEmitter<InfoEvents> {
 			: undefined;
 		this.#body = request.body;
 
-		this.emit('@newinfo', 'remote', request);
+		this.emit('@newinfo', { originator: 'remote', request });
 	}
 }

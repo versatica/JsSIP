@@ -1104,7 +1104,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 		// Set userNoAnswerTimer.
 		this.#timers.userNoAnswerTimer = setTimeout(() => {
 			request.reply(408);
-			this.#failed('local', undefined, Cause.NO_ANSWER);
+			this.#failed({ originator: 'local', cause: Cause.NO_ANSWER });
 		}, this.#ua.configuration.noAnswerTimeout * 1000);
 
 		// Set expiresTimer
@@ -1113,7 +1113,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 			this.#timers.expiresTimer = setTimeout(() => {
 				if (this.#status === Status.WAITING_FOR_ANSWER) {
 					request.reply(487);
-					this.#failed('system', undefined, Cause.EXPIRES);
+					this.#failed({ originator: 'system', cause: Cause.EXPIRES });
 				}
 			}, expires);
 		}
@@ -1249,7 +1249,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 
 				this.#status = Status.CANCELED;
 
-				this.#failed('local', undefined, Cause.CANCELED);
+				this.#failed({ originator: 'local', cause: Cause.CANCELED });
 
 				break;
 			}
@@ -1266,7 +1266,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 				}
 
 				this.#incoming.reply(statusCode, reasonPhrase, extraHeaders, body);
-				this.#failed('local', undefined, Cause.REJECTED);
+				this.#failed({ originator: 'local', cause: Cause.REJECTED });
 
 				break;
 			}
@@ -1335,14 +1335,14 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 						}
 					});
 
-					this.#ended('local', undefined, cause);
+					this.#ended({ originator: 'local', cause });
 				} else {
 					this.sendRequest(Method.BYE, {
 						extraHeaders,
 						body,
 					});
 
-					this.#ended('local', undefined, cause);
+					this.#ended({ originator: 'local', cause });
 				}
 			}
 		}
@@ -1552,7 +1552,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 
 		this.#serveRequestSenders(dtmf);
 
-		dtmf.on('@newdtmf', (originator, request) => {
+		dtmf.on('@newdtmf', ({ originator, request }) => {
 			this.emit('newDTMF', { originator, dtmf, request });
 		});
 
@@ -1579,7 +1579,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 
 		this.#serveRequestSenders(info);
 
-		info.on('@newinfo', (originator, request) => {
+		info.on('@newinfo', ({ originator, request }) => {
 			this.emit('newInfo', { originator, info, request });
 		});
 
@@ -1965,7 +1965,11 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 			) {
 				this.#status = Status.CANCELED;
 				this.#incoming.reply(487);
-				this.#failed('remote', request, Cause.CANCELED);
+				this.#failed({
+					originator: 'remote',
+					message: request,
+					cause: Cause.CANCELED,
+				});
 			}
 		} else {
 			// Requests arriving here are in-dialog requests.
@@ -2031,14 +2035,22 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 						this.#status === Status.WAITING_FOR_ACK
 					) {
 						request.reply(200);
-						this.#ended('remote', request, Cause.TERMINATED);
+						this.#ended({
+							originator: 'remote',
+							message: request,
+							cause: Cause.TERMINATED,
+						});
 					} else if (
 						this.#status === Status.INVITE_RECEIVED ||
 						this.#status === Status.WAITING_FOR_ANSWER
 					) {
 						request.reply(200);
 						this.#incoming.reply(487, 'BYE Received');
-						this.#ended('remote', request, Cause.TERMINATED);
+						this.#ended({
+							originator: 'remote',
+							message: request,
+							cause: Cause.TERMINATED,
+						});
 					} else {
 						request.reply(403, 'Wrong Status');
 					}
@@ -2360,7 +2372,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 
 				clearTimeout(this.#timers.invite2xxTimer);
 				this.sendRequest(Method.BYE);
-				this.#ended('remote', undefined, Cause.NO_ACK);
+				this.#ended({ originator: 'remote', cause: Cause.NO_ACK });
 			}
 		}, timers.TIMER_H);
 	}
@@ -2432,7 +2444,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 
 				if (failure) {
 					request.reply(failure.status);
-					this.#failed('system', undefined, failure.cause);
+					this.#failed({ originator: 'system', cause: failure.cause });
 				}
 
 				return;
@@ -2457,7 +2469,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 					this.#accepted('local');
 				},
 				() => {
-					this.#failed('system', undefined, Cause.CONNECTION_ERROR);
+					this.#failed({ originator: 'system', cause: Cause.CONNECTION_ERROR });
 				}
 			);
 		} catch (error) {
@@ -2467,7 +2479,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 
 			logger.warn('answer() failed [error:%o]', error);
 
-			this.#failed('system', undefined, Cause.INTERNAL_ERROR);
+			this.#failed({ originator: 'system', cause: Cause.INTERNAL_ERROR });
 		}
 	}
 
@@ -2535,11 +2547,11 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 						DialogStatus.EARLY
 					);
 				} catch {
-					this.#failed(
-						'remote',
-						message as IncomingRequest | IncomingResponse,
-						Cause.INTERNAL_ERROR
-					);
+					this.#failed({
+						originator: 'remote',
+						message: message as IncomingRequest | IncomingResponse,
+						cause: Cause.INTERNAL_ERROR,
+					});
 
 					return false;
 				}
@@ -2579,11 +2591,11 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 			try {
 				dialog = this.#ua.createDialog(message, type);
 			} catch {
-				this.#failed(
-					'remote',
-					message as IncomingRequest | IncomingResponse,
-					Cause.INTERNAL_ERROR
-				);
+				this.#failed({
+					originator: 'remote',
+					message: message as IncomingRequest | IncomingResponse,
+					cause: Cause.INTERNAL_ERROR,
+				});
 
 				return false;
 			}
@@ -3121,7 +3133,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 
 			logger.warn('the initial offer could not be built [error:%o]', error);
 
-			this.#failed('local', undefined, Cause.MEDIA_ERROR);
+			this.#failed({ originator: 'local', cause: Cause.MEDIA_ERROR });
 
 			return;
 		}
@@ -3260,7 +3272,11 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 
 				if (!response.body) {
 					this.#acceptAndTerminate(response, 400, Cause.MISSING_SDP);
-					this.#failed('remote', response, Cause.BAD_MEDIA_DESCRIPTION);
+					this.#failed({
+						originator: 'remote',
+						message: response,
+						cause: Cause.BAD_MEDIA_DESCRIPTION,
+					});
 
 					break;
 				}
@@ -3310,7 +3326,11 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 						}
 
 						this.#acceptAndTerminate(response, 488, 'Not Acceptable Here');
-						this.#failed('remote', response, Cause.BAD_MEDIA_DESCRIPTION);
+						this.#failed({
+							originator: 'remote',
+							message: response,
+							cause: Cause.BAD_MEDIA_DESCRIPTION,
+						});
 					});
 
 				break;
@@ -3319,7 +3339,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 			default: {
 				const cause = utils.sipErrorCause(response.statusCode);
 
-				this.#failed('remote', response, cause);
+				this.#failed({ originator: 'remote', message: response, cause });
 			}
 		}
 	}
@@ -3850,34 +3870,26 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 		this.emit('confirmed', { originator, ack } as ConfirmedEvent);
 	}
 
-	#ended(
-		originator: Originator,
-		message: IncomingRequest | IncomingResponse | undefined,
-		cause: Cause | string
-	): void {
+	#ended(event: EndEvent): void {
 		logger.debug('session ended');
 
 		this.#endTime = new Date();
 
 		this.#close();
 
-		this.emit('ended', { originator, message, cause });
+		this.emit('ended', event);
 	}
 
-	#failed(
-		originator: Originator,
-		message: IncomingRequest | IncomingResponse | undefined,
-		cause: Cause | string
-	): void {
+	#failed(event: EndEvent): void {
 		logger.debug('session failed');
 
 		// Emit private '@failed' event first.
 
-		this.emit('@failed', { originator, message, cause });
+		this.emit('@failed', event);
 
 		this.#close();
 
-		this.emit('failed', { originator, message, cause });
+		this.emit('failed', event);
 	}
 
 	#onhold(originator: Originator): void {
