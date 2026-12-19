@@ -7,7 +7,6 @@ export const noop = (): void => {};
 export const strUtf8Length = (string: string): number =>
 	unescape(encodeURIComponent(string)).length;
 
-// Used by 'hasMethods'.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const isFunction = (fn: unknown): fn is (...args: any[]) => any => {
 	if (fn !== undefined) {
@@ -43,20 +42,6 @@ export const isEmpty = (value: unknown): boolean => {
 	);
 };
 
-export const hasMethods = function (
-	// eslint-disable-next-line @typescript-eslint/no-explicit-any
-	obj: any,
-	...methodNames: string[]
-): boolean {
-	for (const methodName of methodNames) {
-		if (isFunction(obj[methodName])) {
-			return false;
-		}
-	}
-
-	return true;
-};
-
 // Used by 'newTag'.
 export const createRandomToken = (size: number, base = 32): string => {
 	let i,
@@ -83,20 +68,6 @@ export const newUUID = (): string => {
 	});
 
 	return UUID;
-};
-
-export const hostType = (host?: string): string | undefined => {
-	if (!host) {
-		return undefined;
-	} else {
-		const parsed = grammar.parse(host, 'host');
-
-		if (parsed !== -1) {
-			return parsed.hostType;
-		}
-
-		return undefined;
-	}
 };
 
 /**
@@ -264,17 +235,6 @@ export const sipErrorCause = (statusCode: number): Cause => {
 	}
 
 	return Cause.SIP_FAILURE_CODE;
-};
-
-/**
- * Generate a random Test-Net IP (https://tools.ietf.org/html/rfc5735)
- */
-export const getRandomTestNetIP = (): string => {
-	function getOctet(from: number, to: number): number {
-		return Math.floor(Math.random() * (to - from + 1) + from);
-	}
-
-	return `192.0.2.${getOctet(1, 254)}`;
 };
 
 // MD5 (Message-Digest Algorithm) https://www.webtoolkit.info.

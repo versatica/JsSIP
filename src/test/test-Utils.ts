@@ -1,4 +1,5 @@
-import { URI, utils } from '../JsSIP.js';
+import { URI } from '../JsSIP.js';
+import * as utils from '../utils.js';
 
 import './include/common.js';
 

@@ -6,10 +6,9 @@ import { NameAddrHeader } from './NameAddrHeader.js';
 import { RTCSession } from './RTCSession.js';
 import { UA } from './UA.js';
 import { URI } from './URI.js';
-import * as utils from './utils.js';
 import { WebSocketHandler } from './WebSocketHandler.js';
 
-export { errors, grammar, utils };
+export { errors, grammar };
 export { NameAddrHeader, RTCSession, UA, URI, WebSocketHandler };
 export type { Direction, Originator } from './constants.js';
 export type { SocketHandler, WeightedSocket } from './SocketHandler.js';
