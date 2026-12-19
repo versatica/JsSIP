@@ -538,7 +538,7 @@ export type SDPEvent = {
 	/**
 	 * Whether the description is an `offer` or an `answer`.
 	 */
-	type: string;
+	type: 'offer' | 'answer';
 	/**
 	 * The description itself. Mangling it here is what gets used.
 	 */
@@ -1926,17 +1926,17 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 							break;
 						}
 
-						const e: SDPEvent = {
+						const event: SDPEvent = {
 							originator: 'remote',
 							type: 'answer',
 							sdp: request.body,
 						};
 
-						this.emit('sdp', e);
+						this.emit('sdp', event);
 
 						void this.#mediaAwaitQueue
 							.push(() =>
-								this.#mediaHandler!.setRemoteDescription('answer', e.sdp)
+								this.#mediaHandler!.setRemoteDescription('answer', event.sdp)
 							)
 							.then(() => {
 								if (!this.#isConfirmed) {
@@ -2404,16 +2404,19 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 					// A late offer comes in the ACK and there is nothing to
 					// apply yet.
 					if (!this.#lateSdp) {
-						const e: SDPEvent = {
+						const event: SDPEvent = {
 							originator: 'remote',
 							type: 'offer',
 							sdp: request.body,
 						};
 
-						this.emit('sdp', e);
+						this.emit('sdp', event);
 
 						try {
-							await this.#mediaHandler!.setRemoteDescription('offer', e.sdp);
+							await this.#mediaHandler!.setRemoteDescription(
+								'offer',
+								event.sdp
+							);
 						} catch (error) {
 							failure = { status: 488, cause: Cause.MEDIA_ERROR };
 
@@ -2526,11 +2529,11 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 				? await handler.createOffer()
 				: await handler.createAnswer();
 
-		const e: SDPEvent = { originator: 'local', type, sdp };
+		const event: SDPEvent = { originator: 'local', type, sdp };
 
-		this.emit('sdp', e);
+		this.emit('sdp', event);
 
-		return e.sdp;
+		return event.sdp;
 	}
 
 	#createDialog(
@@ -2829,16 +2832,13 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 	#processInDialogSdpOffer(request: IncomingRequest): Promise<string> {
 		logger.debug('processInDialogSdpOffer()');
 
-		// Read it before the application can change the body.
-		const offered = request.body;
-
-		const e: SDPEvent = {
+		const event: SDPEvent = {
 			originator: 'remote',
 			type: 'offer',
 			sdp: request.body,
 		};
 
-		this.emit('sdp', e);
+		this.emit('sdp', event);
 
 		// The offer and the answer to it are one task. Nothing else may touch
 		// the media between them.
@@ -2848,7 +2848,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 			}
 
 			try {
-				await this.#mediaHandler!.setRemoteDescription('offer', e.sdp);
+				await this.#mediaHandler!.setRemoteDescription('offer', event.sdp);
 			} catch (error) {
 				request.reply(488);
 
@@ -2859,7 +2859,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 				throw new Error('terminated');
 			}
 
-			this.#updateRemoteHold(offered, { fromOffer: true });
+			this.#updateRemoteHold(event.sdp, { fromOffer: true });
 
 			try {
 				return await this.#createLocalDescription('answer');
@@ -3265,18 +3265,20 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 					break;
 				}
 
-				const e: SDPEvent = {
+				const event: SDPEvent = {
 					originator: 'remote',
 					type: 'answer',
 					sdp: response.body,
 				};
 
-				this.emit('sdp', e);
+				this.emit('sdp', event);
 
 				this.#answered = true;
 
 				void this.#mediaAwaitQueue
-					.push(() => this.#mediaHandler!.setRemoteDescription('answer', e.sdp))
+					.push(() =>
+						this.#mediaHandler!.setRemoteDescription('answer', event.sdp)
+					)
 					.then(() => this.#progress('remote', response))
 					.catch(() => {});
 
@@ -3318,16 +3320,18 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 
 				this.#answered = true;
 
-				const e: SDPEvent = {
+				const event: SDPEvent = {
 					originator: 'remote',
 					type: 'answer',
 					sdp: response.body,
 				};
 
-				this.emit('sdp', e);
+				this.emit('sdp', event);
 
 				void this.#mediaAwaitQueue
-					.push(() => this.#mediaHandler!.setRemoteDescription('answer', e.sdp))
+					.push(() =>
+						this.#mediaHandler!.setRemoteDescription('answer', event.sdp)
+					)
 					.then(() => {
 						// Handle Session timers.
 						this.#handleSessionTimersInIncomingResponse(response);
@@ -3447,18 +3451,20 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 				return;
 			}
 
-			const e: SDPEvent = {
+			const event: SDPEvent = {
 				originator: 'remote',
 				type: 'answer',
 				sdp: response.body,
 			};
 
-			this.emit('sdp', e);
+			this.emit('sdp', event);
 
 			void this.#mediaAwaitQueue
-				.push(() => this.#mediaHandler!.setRemoteDescription('answer', e.sdp))
+				.push(() =>
+					this.#mediaHandler!.setRemoteDescription('answer', event.sdp)
+				)
 				.then(() => {
-					this.#updateRemoteHold(response.body, { fromOffer: false });
+					this.#updateRemoteHold(event.sdp, { fromOffer: false });
 
 					options.onSucceeded?.(response);
 				})
@@ -3603,20 +3609,20 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 					return;
 				}
 
-				const e: SDPEvent = {
+				const event: SDPEvent = {
 					originator: 'remote',
 					type: 'answer',
 					sdp: response.body,
 				};
 
-				this.emit('sdp', e);
+				this.emit('sdp', event);
 
 				void this.#mediaAwaitQueue
-					.push(() => this.#mediaHandler!.setRemoteDescription('answer', e.sdp))
+					.push(() =>
+						this.#mediaHandler!.setRemoteDescription('answer', event.sdp)
+					)
 					.then(() => {
-						this.#updateRemoteHold(response.body, {
-							fromOffer: false,
-						});
+						this.#updateRemoteHold(event.sdp, { fromOffer: false });
 
 						options.onSucceeded?.(response);
 					})

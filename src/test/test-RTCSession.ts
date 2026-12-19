@@ -2001,6 +2001,42 @@ describe('in-dialog requests', () => {
 		expect(onHold).toEqual({ local: false, remote: true });
 	});
 
+	// A listener of 'sdp' rewrites the description, and that is the one the
+	// media handler is given. The hold the session reports has to read the
+	// same text, or it says the peer holds us while the media says otherwise.
+	test('the hold is read from the description a listener left', async () => {
+		const socket = new PeerSocket();
+		const [ua, session, mediaHandler] = await placeCall(socket);
+
+		session.on('sdp', event => {
+			if (event.originator === 'remote') {
+				event.sdp = event.sdp.replace('a=sendonly', 'a=sendrecv');
+			}
+		});
+
+		const held: string[] = [];
+
+		session.on('hold', () => held.push('hold'));
+
+		const reinvited = once(session, 'reinvite');
+
+		// The peer holds us, and the listener takes the hold out again.
+		socket.reinvite();
+
+		await reinvited;
+		await delay(50);
+
+		const onHold = session.isOnHold();
+		const applied = mediaHandler.connection.remoteDescription!.sdp;
+
+		await hangUp(ua, session);
+
+		expect(held).toEqual([]);
+		expect(onHold).toEqual({ local: false, remote: false });
+		// What the media was given, for the two to be compared.
+		expect(applied).toContain('a=sendrecv');
+	});
+
 	// https://github.com/versatica/JsSIP/issues/977: the answer said
 	// `sendrecv` while the session was still on hold. After that hold() did
 	// not re-offer.
