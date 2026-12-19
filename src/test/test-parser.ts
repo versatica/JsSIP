@@ -78,7 +78,7 @@ describe('parser', () => {
 		expect(uri.toAor()).toBe('sip:I%C3%B1aki:PASSWD@versatica.com');
 		uri.clearParams();
 		uri.clearHeaders();
-		uri.port = null;
+		uri.port = undefined;
 		expect(uri.toString()).toBe('sip:I%C3%B1aki:PASSWD@versatica.com');
 		expect(uri.toAor()).toBe('sip:I%C3%B1aki:PASSWD@versatica.com');
 	});

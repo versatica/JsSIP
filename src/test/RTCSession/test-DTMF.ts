@@ -186,7 +186,7 @@ describe('DTMF.send()', () => {
 		const session = new FakeSession();
 		const dtmf = createDTMF(session);
 
-		expect(dtmf.direction).toBeNull();
+		expect(dtmf.direction).toBeUndefined();
 
 		dtmf.send('1', { duration: 100 });
 

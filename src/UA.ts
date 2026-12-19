@@ -131,14 +131,14 @@ export type UAConfiguration = {
 	 * Token used as authentication credential. Every outgoing request carries
 	 * an Authorization header field with the Bearer scheme and this value.
 	 *
-	 * @defaultValue `null`
+	 * @defaultValue `undefined`
 	 */
 	authorizationJwt?: string;
 	/**
 	 * Username used to authenticate, when it differs from the user part of
 	 * {@link UAConfiguration.uri}.
 	 *
-	 * @defaultValue `null`
+	 * @defaultValue `undefined`
 	 */
 	authorizationUser?: string;
 	/**
@@ -156,7 +156,7 @@ export type UAConfiguration = {
 	/**
 	 * URI to be used in the Contact header field.
 	 *
-	 * @defaultValue `null`
+	 * @defaultValue `undefined`
 	 *
 	 * @remarks
 	 * - Its host is the one the UA announces in the `sent-by` of the Via
@@ -168,7 +168,7 @@ export type UAConfiguration = {
 	 * Descriptive name shown to the called party when calling or sending
 	 * messages.
 	 *
-	 * @defaultValue `null`
+	 * @defaultValue `undefined`
 	 *
 	 * @remarks
 	 * - It must NOT be enclosed between double quotes, even when it contains
@@ -179,7 +179,7 @@ export type UAConfiguration = {
 	 * UUID identifying this UA instance when using GRUU, announced in the
 	 * `+sip.instance` Contact parameter.
 	 *
-	 * @defaultValue `null`
+	 * @defaultValue `undefined`
 	 *
 	 * @remarks
 	 * - Accepted with or without the `uuid:` prefix.
@@ -218,7 +218,7 @@ export type UAConfiguration = {
 	/**
 	 * The plain SIP authentication password.
 	 *
-	 * @defaultValue `null`
+	 * @defaultValue `undefined`
 	 *
 	 * @remarks
 	 * - It is deleted from memory after the first successful authentication,
@@ -229,7 +229,7 @@ export type UAConfiguration = {
 	/**
 	 * SIP authentication realm.
 	 *
-	 * @defaultValue `null`
+	 * @defaultValue `undefined`
 	 *
 	 * @remarks
 	 * - Only useful when the plain {@link UAConfiguration.password} is not
@@ -239,7 +239,7 @@ export type UAConfiguration = {
 	/**
 	 * `HA1` hash of the credentials, for Digest authentication.
 	 *
-	 * @defaultValue `null`
+	 * @defaultValue `undefined`
 	 *
 	 * @remarks
 	 * - When given, and the plain {@link UAConfiguration.password} is not,
@@ -269,7 +269,7 @@ export type UAConfiguration = {
 	/**
 	 * URI of the registrar, which must be a SIP URI without username.
 	 *
-	 * @defaultValue `null`
+	 * @defaultValue `undefined`
 	 *
 	 * @remarks
 	 * - When not given it is taken from {@link UAConfiguration.uri} by
@@ -291,7 +291,7 @@ export type UAConfiguration = {
 	/**
 	 * Custom SIP header fields added to every request and response.
 	 *
-	 * @defaultValue `null`
+	 * @defaultValue `undefined`
 	 */
 	extraHeaders?: string[];
 };
@@ -321,11 +321,11 @@ export type UAContact = {
 	/**
 	 * Public GRUU the registrar granted, if any.
 	 */
-	pubGruu: string | null;
+	pubGruu?: string;
 	/**
 	 * Temporary GRUU the registrar granted, if any.
 	 */
-	tempGruu: string | null;
+	tempGruu?: string;
 	/**
 	 * The address itself.
 	 */
@@ -1611,8 +1611,8 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 		toTag,
 	}: {
 		callId?: string;
-		fromTag?: string | null;
-		toTag?: string | null;
+		fromTag?: string;
+		toTag?: string;
 	}): RTCSession | undefined {
 		// A session is registered under its Call-ID and the tag of whichever
 		// side started it.
@@ -1620,7 +1620,7 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 			return undefined;
 		}
 
-		const session = (tag: string | null | undefined): RTCSession | undefined =>
+		const session = (tag: string | undefined): RTCSession | undefined =>
 			tag ? this.#sessions.get(`${callId}${tag}`) : undefined;
 
 		return session(fromTag) ?? session(toTag);
@@ -1642,7 +1642,7 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 		toTag,
 	}: {
 		callId?: string;
-		toTag?: string | null;
+		toTag?: string;
 	}): Subscriber | undefined {
 		for (const subscriber of this.#subscribers) {
 			if (subscriber.matchEarlyNotify(callId, toTag)) {
@@ -1657,14 +1657,13 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 	 * Get the dialog the request belongs to, if any.
 	 *
 	 * @remarks
-	 * - The tags are nullable because an incoming message distinguishes a
-	 *   valueless `;tag` parameter from an absent one, while a Replaces header
-	 *   field only ever has the latter.
+	 * - Each one is optional because a message may carry no Call-ID and no
+	 *   tag at all.
 	 */
 	#findDialog(
-		callId: string | undefined,
-		fromTag: string | null | undefined,
-		toTag: string | null | undefined
+		callId?: string,
+		fromTag?: string,
+		toTag?: string
 	): Dialog | undefined {
 		// `Dialog.Create()` turns down anything without all three, so a message
 		// missing one belongs to no dialog and there is nothing to look up.
@@ -1889,12 +1888,11 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
  */
 function createContact(uri: URI): UAContact {
 	return {
-		pubGruu: null,
-		tempGruu: null,
+		pubGruu: undefined,
+		tempGruu: undefined,
 		uri,
 		toString(options: UAContactOptions = {}) {
-			const anonymous = options.anonymous || null;
-			const outbound = options.outbound || null;
+			const { anonymous, outbound } = options;
 			let contact = '<';
 
 			if (anonymous) {

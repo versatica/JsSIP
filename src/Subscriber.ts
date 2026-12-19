@@ -135,9 +135,9 @@ export type SubscriberEvents = {
 	 */
 	terminated: [
 		terminationCode: TerminationCode,
-		reason: string | undefined,
-		retryAfter: number | undefined,
-		response: IncomingResponse | undefined,
+		reason?: string,
+		retryAfter?: number,
+		response?: IncomingResponse,
 	];
 	/**
 	 * A NOTIFY carrying a body arrived. `isFinal` marks the last one of the
@@ -147,7 +147,7 @@ export type SubscriberEvents = {
 		isFinal: boolean,
 		request: IncomingRequest,
 		body: string,
-		contentType: string | undefined,
+		contentType?: string,
 	];
 	// Private events.
 	/**
@@ -186,17 +186,17 @@ export type SubscriberOptions = {
 	 * @remarks
 	 * - `fromTag`, `toTag` and `callId` are always the subscriber's own.
 	 */
-	params?: OutgoingRequestParams | null;
+	params?: OutgoingRequestParams;
 	/**
 	 * Whole `Name: value` header field lines to add to every SUBSCRIBE. A
 	 * `Contact` among them replaces the one the UA would use.
 	 */
-	extraHeaders?: string[] | null;
+	extraHeaders?: string[];
 };
 
 // A SUBSCRIBE held back until the dialog exists.
 type QueuedSubscribe = {
-	body: string | null;
+	body?: string;
 	headers: string[];
 };
 
@@ -371,11 +371,11 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEvents> {
 	}
 
 	/**
-	 * Id of the dialog the subscription runs in, or `null` until the
+	 * Id of the dialog the subscription runs in, or `undefined` until the
 	 * notifier answers the initial SUBSCRIBE.
 	 */
-	get id(): DialogId | null {
-		return this.#dialog ? this.#dialog.id : null;
+	get id(): DialogId | undefined {
+		return this.#dialog ? this.#dialog.id : undefined;
 	}
 
 	/**
@@ -422,10 +422,7 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEvents> {
 	 *
 	 * @internal
 	 */
-	matchEarlyNotify(
-		callId: string | undefined,
-		toTag: string | null | undefined
-	): boolean {
+	matchEarlyNotify(callId?: string, toTag?: string): boolean {
 		return (
 			this.#dialog === undefined &&
 			this.#state === State.WAITING_NOTIFY &&
@@ -610,7 +607,7 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEvents> {
 	 * - Refreshes are sent on their own, so calling this once is enough to
 	 *   keep the subscription alive.
 	 */
-	subscribe(body: string | null = null): void {
+	subscribe(body?: string): void {
 		logger.debug('subscribe()');
 
 		if (this.#state === State.INIT) {
@@ -634,7 +631,7 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEvents> {
 	 *   32 seconds if it never does.
 	 * - Calling it again while that is pending does nothing.
 	 */
-	terminate(body: string | null = null): void {
+	terminate(body?: string): void {
 		logger.debug('terminate()');
 
 		if (this.#state === State.INIT) {
@@ -662,9 +659,9 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEvents> {
 
 	#terminateDialog(
 		terminationCode: TerminationCode,
-		reason: string | undefined = undefined,
-		retryAfter: number | undefined = undefined,
-		response: IncomingResponse | undefined = undefined
+		reason?: string,
+		retryAfter?: number,
+		response?: IncomingResponse
 	): void {
 		// To prevent duplicate emit terminated event.
 		if (this.#state === State.TERMINATED) {
@@ -688,7 +685,7 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEvents> {
 		this.emit('terminated', terminationCode, reason, retryAfter, response);
 	}
 
-	#sendInitialSubscribe(body: string | null, headers: string[]): void {
+	#sendInitialSubscribe(body: string | undefined, headers: string[]): void {
 		if (body) {
 			if (!this.#contentType) {
 				throw new TypeError('contentType is undefined');
@@ -708,9 +705,7 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEvents> {
 			this.#ua,
 			this.#params,
 			headers,
-			// A request carries no body either way, but the field is typed as
-			// optional rather than nullable.
-			body ?? undefined
+			body
 		);
 
 		this.#initialCseq = request.cseq;
@@ -741,7 +736,7 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEvents> {
 		requestSender.send();
 	}
 
-	#sendSubsequentSubscribe(body: string | null, headers: string[]): void {
+	#sendSubsequentSubscribe(body: string | undefined, headers: string[]): void {
 		if (this.#state === State.TERMINATED) {
 			return;
 		}
@@ -924,7 +919,7 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEvents> {
 		clearTimeout(this.#expiresTimer);
 		this.#expiresTimer = setTimeout(() => {
 			this.#expiresTimer = undefined;
-			this.#sendSubsequentSubscribe(null, this.#headers);
+			this.#sendSubsequentSubscribe(undefined, this.#headers);
 		}, timeout);
 	}
 

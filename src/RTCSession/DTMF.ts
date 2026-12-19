@@ -73,7 +73,7 @@ export type DTMFEvents = {
 	/**
 	 * @internal
 	 */
-	'@newdtmf': [originator: Originator, request: IncomingRequest | null];
+	'@newdtmf': [originator: Originator, request?: IncomingRequest];
 	/**
 	 * @internal
 	 */
@@ -99,7 +99,7 @@ export type SendDTMFOptions = {
 	/**
 	 * Whole `Name: value` header field lines to add to the INFO.
 	 */
-	extraHeaders?: string[] | null;
+	extraHeaders?: string[];
 	/**
 	 * How long (in milliseconds) the tone lasts, announced in the body.
 	 *
@@ -135,8 +135,8 @@ export class DTMF extends EnhancedEventEmitter<DTMFEvents> {
 	/**
 	 * Whether the tone was sent or received.
 	 */
-	get direction(): Direction | null {
-		return this.#direction ?? null;
+	get direction(): Direction | undefined {
+		return this.#direction;
 	}
 
 	/**
@@ -200,7 +200,7 @@ export class DTMF extends EnhancedEventEmitter<DTMFEvents> {
 
 		body += `Duration=${this.#duration}`;
 
-		this.emit('@newdtmf', 'local', this.#request ?? null);
+		this.emit('@newdtmf', 'local', this.#request);
 
 		this.emit(
 			'@getrequestsender',

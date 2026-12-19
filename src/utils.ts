@@ -557,12 +557,12 @@ export const calculateMD5 = (string: string): string => {
 	return temp.toLowerCase();
 };
 
-export const cloneArray = <T = unknown>(array?: T[] | null): T[] => {
+export const cloneArray = <T = unknown>(array?: T[]): T[] => {
 	return array?.slice() || [];
 };
 
 export const cloneObject = <T extends object>(
-	obj?: T | null,
+	obj?: T,
 	fallback: T = {} as T
 ): T => {
 	return (obj && Object.assign({}, obj)) || fallback;

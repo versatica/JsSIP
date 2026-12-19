@@ -5,6 +5,10 @@
 // and nothing else. ICE gathering is reported as already complete, so an
 // offer or an answer is ready as soon as it is created. The tracks are real
 // W3C MediaStreamTrack implementations, from 'fake-mediastreamtrack'.
+//
+// NOTE: It reports an absent value as `null`, as the browser does, and not
+// as `undefined` like the rest of the library. A mock that departs from the
+// browser here would let a test pass where a real call fails.
 
 import { FakeMediaStreamTrack } from 'fake-mediastreamtrack';
 import type { MediaKinds } from '../../RTCSession/MediaHandler';

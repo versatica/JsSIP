@@ -46,8 +46,8 @@ describe('Utils', () => {
 			);
 		}
 
-		testError(null);
 		testError(undefined);
+		testError(null);
 		testError(NaN);
 		testError(false);
 		testError(true);

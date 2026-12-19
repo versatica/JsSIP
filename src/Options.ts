@@ -46,9 +46,10 @@ export type OptionsFailedEvent = {
 	 */
 	originator: Originator;
 	/**
-	 * The negative response, and `null` when the originator is `'system'`.
+	 * The negative response, and `undefined` when the originator is
+	 * `'system'`.
 	 */
-	response: IncomingResponse | null;
+	response?: IncomingResponse;
 	/**
 	 * Why the OPTIONS was not answered.
 	 */
@@ -105,7 +106,7 @@ export type SendOptionsOptions = {
 	/**
 	 * Whole `Name: value` header field lines to add to the OPTIONS.
 	 */
-	extraHeaders?: string[] | null;
+	extraHeaders?: string[];
 	/**
 	 * Value of the Content-Type header field.
 	 *
@@ -116,7 +117,7 @@ export type SendOptionsOptions = {
 	 * Listeners registered before the OPTIONS is sent, so that no event is
 	 * missed.
 	 */
-	eventHandlers?: Partial<OptionsEventHandlers> | null;
+	eventHandlers?: Partial<OptionsEventHandlers>;
 };
 
 /**
@@ -126,7 +127,7 @@ export type AcceptOptions = {
 	/**
 	 * Whole `Name: value` header field lines to add to the response.
 	 */
-	extraHeaders?: string[] | null;
+	extraHeaders?: string[];
 	/**
 	 * Body of the response.
 	 *
@@ -144,7 +145,7 @@ export type RejectOptions = {
 	/**
 	 * Whole `Name: value` header field lines to add to the response.
 	 */
-	extraHeaders?: string[] | null;
+	extraHeaders?: string[];
 	/**
 	 * Body of the response.
 	 *
@@ -212,8 +213,8 @@ export class Options extends EnhancedEventEmitter<OptionsEvents> {
 	 * Who sent the OPTIONS: `outgoing` when the local user did, `incoming`
 	 * when the remote peer did.
 	 */
-	get direction(): Direction | null {
-		return this.#direction ?? null;
+	get direction(): Direction | undefined {
+		return this.#direction;
 	}
 
 	/**
@@ -236,16 +237,16 @@ export class Options extends EnhancedEventEmitter<OptionsEvents> {
 	 * Local identity. The From header field value when the direction is
 	 * `outgoing`, the To header field value when it is `incoming`.
 	 */
-	get localIdentity(): NameAddrHeader | null {
-		return this.#localIdentity ?? null;
+	get localIdentity(): NameAddrHeader | undefined {
+		return this.#localIdentity;
 	}
 
 	/**
 	 * Remote identity. The To header field value when the direction is
 	 * `outgoing`, the From header field value when it is `incoming`.
 	 */
-	get remoteIdentity(): NameAddrHeader | null {
-		return this.#remoteIdentity ?? null;
+	get remoteIdentity(): NameAddrHeader | undefined {
+		return this.#remoteIdentity;
 	}
 
 	/**
@@ -300,7 +301,7 @@ export class Options extends EnhancedEventEmitter<OptionsEvents> {
 			Method.OPTIONS,
 			uri,
 			this.#ua,
-			null,
+			undefined,
 			extraHeaders
 		);
 
@@ -375,7 +376,7 @@ export class Options extends EnhancedEventEmitter<OptionsEvents> {
 		const body = options.body;
 
 		this.#isReplied = true;
-		this.#incomingRequest().reply(200, null, extraHeaders, body);
+		this.#incomingRequest().reply(200, undefined, extraHeaders, body);
 	}
 
 	/**
@@ -454,7 +455,7 @@ export class Options extends EnhancedEventEmitter<OptionsEvents> {
 			return;
 		}
 
-		this.#failed('system', null, Cause.REQUEST_TIMEOUT);
+		this.#failed('system', undefined, Cause.REQUEST_TIMEOUT);
 	}
 
 	#onTransportError(): void {
@@ -462,7 +463,7 @@ export class Options extends EnhancedEventEmitter<OptionsEvents> {
 			return;
 		}
 
-		this.#failed('system', null, Cause.CONNECTION_ERROR);
+		this.#failed('system', undefined, Cause.CONNECTION_ERROR);
 	}
 
 	#close(): void {
@@ -495,18 +496,14 @@ export class Options extends EnhancedEventEmitter<OptionsEvents> {
 
 	#failed(
 		originator: Originator,
-		response: IncomingResponse | null,
+		response: IncomingResponse | undefined,
 		cause: Cause
 	): void {
 		logger.debug('OPTIONS failed');
 
 		this.#close();
 
-		this.emit('failed', {
-			originator,
-			response: response || null,
-			cause,
-		});
+		this.emit('failed', { originator, response, cause });
 	}
 
 	#succeeded(originator: Originator, response: IncomingResponse): void {

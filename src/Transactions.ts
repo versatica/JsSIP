@@ -571,7 +571,7 @@ export class InviteServerTransaction extends EnhancedEventEmitter<ServerTransact
 	request: IncomingRequest;
 	lastResponse: string;
 	state: Status;
-	resendProvisionalTimer: ReturnType<typeof setInterval> | undefined;
+	resendProvisionalTimer?: ReturnType<typeof setInterval>;
 	/**
 	 * Not set by the constructor. `transportError` is set by
 	 * `onTransportError()` and the timer handles when their timers are armed.

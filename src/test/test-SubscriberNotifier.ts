@@ -57,20 +57,20 @@ describe('subscriber/notifier communication', () => {
 	type SubscribeSeen = {
 		isUnsubscribe: boolean;
 		method: string;
-		contact: string | undefined;
-		accept: string | undefined;
-		body: string | undefined;
-		contentType: string | undefined;
+		contact?: string;
+		accept?: string;
+		body?: string;
+		contentType?: string;
 	};
 
 	// What the subscriber made of a NOTIFY it received.
 	type NotifySeen = {
 		isFinal: boolean;
 		method: string;
-		contact: string | undefined;
-		state: string | undefined;
-		body: string | undefined;
-		contentType: string | undefined;
+		contact?: string;
+		state?: string;
+		body?: string;
+		contentType?: string;
 	};
 
 	type Result = {
@@ -82,13 +82,13 @@ describe('subscriber/notifier communication', () => {
 		// Everything that happened, in order.
 		events: EVENT[];
 		// The initial SUBSCRIBE, as the notifier side of the UA saw it.
-		initialSubscribe: { ruri: string; event: string | undefined };
+		initialSubscribe: { ruri: string; event?: string };
 		subscribes: SubscribeSeen[];
 		notifies: NotifySeen[];
 		termination: {
 			code: number;
-			reason: string | undefined;
-			retryAfter: number | undefined;
+			reason?: string;
+			retryAfter?: number;
 		};
 		// Expires of every SUBSCRIBE that left the UA.
 		sentExpires: string[];
@@ -302,9 +302,9 @@ describe('subscriber/notifier communication', () => {
 
 		let termination!: {
 			code: number;
-			reason: string | undefined;
-			retryAfter: number | undefined;
-			status: number | undefined;
+			reason?: string;
+			retryAfter?: number;
+			status?: number;
 		};
 
 		subscriber.on('terminated', (code, reason, retryAfter, response) => {
@@ -481,7 +481,7 @@ describe('subscriber receiving the initial NOTIFY', () => {
 		// dialog it is addressed to the notifier Contact, carries the remote tag
 		// and continues the CSeq of the initial SUBSCRIBE.
 		refreshRequestUri: string;
-		refreshToTag: string | undefined;
+		refreshToTag?: string;
 		refreshCseqIncrement: number;
 	};
 

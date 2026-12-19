@@ -40,7 +40,7 @@ export type InfoEvents = {
 	/**
 	 * @internal
 	 */
-	'@newinfo': [originator: Originator, request: IncomingRequest | undefined];
+	'@newinfo': [originator: Originator, request?: IncomingRequest];
 	/**
 	 * @internal
 	 */
@@ -66,7 +66,7 @@ export type SendInfoOptions = {
 	/**
 	 * Whole `Name: value` header field lines to add to the INFO.
 	 */
-	extraHeaders?: string[] | null;
+	extraHeaders?: string[];
 };
 
 /**
@@ -96,8 +96,8 @@ export class Info extends EnhancedEventEmitter<InfoEvents> {
 	/**
 	 * Whether the INFO was sent or received.
 	 */
-	get direction(): Direction | null {
-		return this.#direction ?? null;
+	get direction(): Direction | undefined {
+		return this.#direction;
 	}
 
 	/**

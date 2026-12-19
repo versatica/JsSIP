@@ -66,11 +66,7 @@ export class NameAddrHeader {
 	 * @throws
 	 * - `TypeError` if `uri` is not a {@link URI}.
 	 */
-	constructor(
-		uri: URI,
-		displayName?: string,
-		parameters?: ParametersInit | null
-	) {
+	constructor(uri: URI, displayName?: string, parameters?: ParametersInit) {
 		// Checks.
 		if (!uri || !(uri instanceof URI)) {
 			throw new TypeError('missing or invalid "uri" parameter');
@@ -168,7 +164,7 @@ export class NameAddrHeader {
 	 * @returns The value it had, `null` if it had none, `undefined` if the
 	 *   header field did not have the parameter.
 	 */
-	deleteParam(parameter: string): string | null | undefined {
+	deleteParam(parameter: string): string | undefined {
 		parameter = parameter.toLowerCase();
 
 		if (this.#parameters.has(parameter)) {

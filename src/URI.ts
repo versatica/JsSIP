@@ -54,7 +54,7 @@ export type HeadersInit = Headers | Record<string, string[]>;
  *   `Object.prototype` holds is not mistaken for one that was given.
  */
 export function entriesOf<T>(
-	given: Map<string, T> | Record<string, T> | null | undefined
+	given?: Map<string, T> | Record<string, T>
 ): [string, T][] {
 	if (!given) {
 		return [];
@@ -105,7 +105,7 @@ export class URI {
 	#scheme: string;
 	#user?: string;
 	#host: string;
-	#port?: number | null;
+	#port?: number;
 	#parameters: Parameters = new Map();
 	#headers: Headers = new Map();
 
@@ -124,9 +124,9 @@ export class URI {
 		scheme: URIScheme | undefined,
 		user: string | undefined,
 		host: string,
-		port?: number | null,
-		parameters?: ParametersInit | null,
-		headers?: HeadersInit | null
+		port?: number,
+		parameters?: ParametersInit,
+		headers?: HeadersInit
 	) {
 		// Checks.
 		if (!host) {
@@ -190,9 +190,9 @@ export class URI {
 	}
 
 	/**
-	 * Port of the URI, `null` when the URI has none.
+	 * Port of the URI, `undefined` when the URI has none.
 	 */
-	get port(): number | null | undefined {
+	get port(): number | undefined {
 		return this.#port;
 	}
 
@@ -201,10 +201,10 @@ export class URI {
 	 *
 	 * @remarks
 	 * - A string is accepted and converted into a number. A value that is not
-	 *   a number becomes `null`.
+	 *   a number becomes `undefined`.
 	 */
-	set port(value: number | string | null | undefined) {
-		this.#port = value === 0 ? value : parseInt(String(value), 10) || null;
+	set port(value: number | string | undefined) {
+		this.#port = value === 0 ? value : parseInt(String(value), 10) || undefined;
 	}
 
 	/**
@@ -262,7 +262,7 @@ export class URI {
 	 * @returns The value it had, `null` if it had none, `undefined` if the URI
 	 *   did not have the parameter.
 	 */
-	deleteParam(parameter: string): string | null | undefined {
+	deleteParam(parameter: string): string | undefined {
 		parameter = parameter.toLowerCase();
 
 		if (this.#parameters.has(parameter)) {

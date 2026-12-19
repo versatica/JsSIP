@@ -377,7 +377,7 @@ const INCOMING_CALL_ID = 'the-incoming-call';
  */
 class CallerSocket extends TestSocket {
 	private cseq = 0;
-	private toTag: string | undefined;
+	private toTag?: string;
 
 	/**
 	 * Calls the UA, with an SDP offer unless told otherwise.

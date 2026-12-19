@@ -31,7 +31,7 @@ describe('DigestAuthentication', () => {
 		expect(digest.response).toBe('6629fae49393a05397450978507c4ef1');
 	});
 
-	test('digest authenticate qop = null', () => {
+	test('digest authenticate without qop', () => {
 		const method = 'REGISTER';
 		const ruri = 'sip:testrealm@host.com';
 		const credentials = {

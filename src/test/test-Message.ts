@@ -131,7 +131,7 @@ class PlainSocket extends TestSocket {}
 async function receiveMessage(
 	onNewMessage?: (message: Message) => void
 ): Promise<{
-	status: number | undefined;
+	status?: number;
 	response?: string;
 	seen?: string;
 	error?: unknown;

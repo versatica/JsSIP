@@ -48,13 +48,10 @@ describe('URI', () => {
 		expect(uri.host).toBe('versatica.com');
 		uri.host = 'jssip.net';
 
-		uri.port = null;
-		expect(uri.port).toBeNull();
-
 		uri.port = undefined;
-		expect(uri.port).toBeNull();
+		expect(uri.port).toBeUndefined();
 
-		uri.port = 'ABCD'; // Should become null.
+		uri.port = 'ABCD'; // Should become undefined.
 		expect(uri.toString()).toBe('sip:alice@jssip.net');
 
 		uri.port = '123ABCD'; // Should become 123.
@@ -63,7 +60,7 @@ describe('URI', () => {
 		uri.port = 0;
 		expect(uri.port).toBe(0);
 		expect(uri.toString()).toBe('sip:alice@jssip.net:0');
-		uri.port = null;
+		uri.port = undefined;
 
 		expect(uri.hasParam('foo')).toBe(false);
 
@@ -117,7 +114,7 @@ describe('URI', () => {
 	// The constructor has always taken plain objects, and now also takes the
 	// maps the URI holds them in.
 	test('the parameters and headers are given as objects or as maps', () => {
-		const fromObjects = new URI('sip', 'alice', 'jssip.net', null, {
+		const fromObjects = new URI('sip', 'alice', 'jssip.net', undefined, {
 			transport: 'ws',
 		});
 
@@ -125,7 +122,7 @@ describe('URI', () => {
 			'sip',
 			'alice',
 			'jssip.net',
-			null,
+			undefined,
 			new Map([['transport', 'ws']])
 		);
 
@@ -133,7 +130,7 @@ describe('URI', () => {
 		expect(fromMaps.toString()).toBe(fromObjects.toString());
 
 		expect(
-			new URI('sip', 'alice', 'jssip.net', null, null, {
+			new URI('sip', 'alice', 'jssip.net', undefined, undefined, {
 				Foo: ['bar'],
 			}).toString()
 		).toBe('sip:alice@jssip.net?Foo=bar');

@@ -46,9 +46,10 @@ export type MessageFailedEvent = {
 	 */
 	originator: Originator;
 	/**
-	 * The negative response, and `null` when the originator is `'system'`.
+	 * The negative response, and `undefined` when the originator is
+	 * `'system'`.
 	 */
-	response: IncomingResponse | null;
+	response?: IncomingResponse;
 	/**
 	 * Why the MESSAGE was not delivered.
 	 */
@@ -105,7 +106,7 @@ export type SendMessageOptions = {
 	/**
 	 * Whole `Name: value` header field lines to add to the MESSAGE.
 	 */
-	extraHeaders?: string[] | null;
+	extraHeaders?: string[];
 	/**
 	 * Value of the Content-Type header field.
 	 *
@@ -116,7 +117,7 @@ export type SendMessageOptions = {
 	 * Listeners registered before the MESSAGE is sent, so that no event is
 	 * missed.
 	 */
-	eventHandlers?: Partial<MessageEventHandlers> | null;
+	eventHandlers?: Partial<MessageEventHandlers>;
 	/**
 	 * User part of the From header field, which also adds a
 	 * P-Preferred-Identity header field with the configured address.
@@ -135,7 +136,7 @@ export type AcceptOptions = {
 	/**
 	 * Whole `Name: value` header field lines to add to the response.
 	 */
-	extraHeaders?: string[] | null;
+	extraHeaders?: string[];
 	/**
 	 * Body of the response.
 	 *
@@ -153,7 +154,7 @@ export type RejectOptions = {
 	/**
 	 * Whole `Name: value` header field lines to add to the response.
 	 */
-	extraHeaders?: string[] | null;
+	extraHeaders?: string[];
 	/**
 	 * Body of the response.
 	 *
@@ -221,8 +222,8 @@ export class Message extends EnhancedEventEmitter<MessageEvents> {
 	/**
 	 * Whether the message was sent or received.
 	 */
-	get direction(): Direction | null {
-		return this.#direction ?? null;
+	get direction(): Direction | undefined {
+		return this.#direction;
 	}
 
 	/**
@@ -244,15 +245,15 @@ export class Message extends EnhancedEventEmitter<MessageEvents> {
 	/**
 	 * Address of the local peer.
 	 */
-	get localIdentity(): NameAddrHeader | null {
-		return this.#localIdentity ?? null;
+	get localIdentity(): NameAddrHeader | undefined {
+		return this.#localIdentity;
 	}
 
 	/**
 	 * Address of the remote peer.
 	 */
-	get remoteIdentity(): NameAddrHeader | null {
-		return this.#remoteIdentity ?? null;
+	get remoteIdentity(): NameAddrHeader | undefined {
+		return this.#remoteIdentity;
 	}
 
 	/**
@@ -400,7 +401,7 @@ export class Message extends EnhancedEventEmitter<MessageEvents> {
 		const body = options.body;
 
 		this.#isReplied = true;
-		this.#incomingRequest().reply(200, null, extraHeaders, body);
+		this.#incomingRequest().reply(200, undefined, extraHeaders, body);
 	}
 
 	/**
@@ -479,7 +480,7 @@ export class Message extends EnhancedEventEmitter<MessageEvents> {
 			return;
 		}
 
-		this.#failed('system', null, Cause.REQUEST_TIMEOUT);
+		this.#failed('system', undefined, Cause.REQUEST_TIMEOUT);
 	}
 
 	#onTransportError(): void {
@@ -487,7 +488,7 @@ export class Message extends EnhancedEventEmitter<MessageEvents> {
 			return;
 		}
 
-		this.#failed('system', null, Cause.CONNECTION_ERROR);
+		this.#failed('system', undefined, Cause.CONNECTION_ERROR);
 	}
 
 	#close(): void {
@@ -520,18 +521,14 @@ export class Message extends EnhancedEventEmitter<MessageEvents> {
 
 	#failed(
 		originator: Originator,
-		response: IncomingResponse | null,
+		response: IncomingResponse | undefined,
 		cause: Cause
 	): void {
 		logger.debug('MESSAGE failed');
 
 		this.#close();
 
-		this.emit('failed', {
-			originator,
-			response: response || null,
-			cause,
-		});
+		this.emit('failed', { originator, response, cause });
 	}
 
 	#succeeded(originator: Originator, response: IncomingResponse): void {

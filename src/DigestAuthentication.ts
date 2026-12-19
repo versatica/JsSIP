@@ -27,7 +27,7 @@ export type DigestChallenge = {
 export type DigestAuthenticateRequest = {
 	method: string;
 	ruri: string | { toString(): string };
-	body?: string | null;
+	body?: string;
 };
 
 export class DigestAuthentication {
@@ -87,7 +87,7 @@ export class DigestAuthentication {
 	authenticate(
 		{ method, ruri, body }: DigestAuthenticateRequest,
 		challenge: DigestChallenge,
-		cnonce: string | null = null /* test interface */
+		cnonce?: string /* test interface */
 	): boolean {
 		this.#algorithm = challenge.algorithm;
 		this.#realm = challenge.realm;
@@ -224,7 +224,7 @@ export class DigestAuthentication {
 			a2 = `${this.#method}:${this.#uri}`;
 			ha2 = calculateMD5(a2);
 
-			logger.debug('authenticate() | using qop=null [a2:"%s"]', a2);
+			logger.debug('authenticate() | using no qop [a2:"%s"]', a2);
 
 			// Response = MD5(HA1:nonce:HA2).
 			this.#response = calculateMD5(`${this.#ha1}:${this.#nonce}:${ha2}`);

@@ -35,11 +35,11 @@ export class IncomingMessageBuilder {
 	#from?: NameAddrHeader;
 	#to?: NameAddrHeader;
 	/**
-	 * `null` when the tag parameter is present but valueless (`;tag`),
-	 * `undefined` when it is absent altogether.
+	 * `undefined` when the tag parameter is absent, and also when it is
+	 * present with no value (`;tag`).
 	 */
-	#fromTag?: string | null;
-	#toTag?: string | null;
+	#fromTag?: string;
+	#toTag?: string;
 	// Only set when the corresponding header field is present.
 	#sessionExpires?: number;
 	#sessionExpiresRefresher?: string;
@@ -103,7 +103,7 @@ export class IncomingMessageBuilder {
 
 				if (parsed) {
 					this.#from = parsed;
-					this.#fromTag = parsed.getParam('tag');
+					this.#fromTag = parsed.getParam('tag') ?? undefined;
 				}
 
 				break;
@@ -119,7 +119,7 @@ export class IncomingMessageBuilder {
 
 				if (parsed) {
 					this.#to = parsed;
-					this.#toTag = parsed.getParam('tag');
+					this.#toTag = parsed.getParam('tag') ?? undefined;
 				}
 
 				break;

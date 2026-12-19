@@ -138,7 +138,7 @@ describe('ReferSubscriber.sendRefer()', () => {
 	test('Replaces of a session without dialog', () => {
 		const replaces = {
 			...createReplacedSession('outgoing'),
-			dialog: null,
+			dialog: undefined,
 		};
 
 		expect(field(sendRefer({ replaces }), 'Refer-To')).toBe(
@@ -189,11 +189,11 @@ describe('the outcome of the REFER', () => {
 
 		expect(reported).toEqual([
 			['requestFailed', { response: RESPONSE, cause: Cause.REJECTED }],
-			['requestFailed', { response: null, cause: Cause.CONNECTION_ERROR }],
-			['requestFailed', { response: null, cause: Cause.REQUEST_TIMEOUT }],
+			['requestFailed', { response: undefined, cause: Cause.CONNECTION_ERROR }],
+			['requestFailed', { response: undefined, cause: Cause.REQUEST_TIMEOUT }],
 			// Only a response the peer sent is reported, so a dialog error
 			// carries none even though one went into it.
-			['requestFailed', { response: null, cause: Cause.DIALOG_ERROR }],
+			['requestFailed', { response: undefined, cause: Cause.DIALOG_ERROR }],
 		]);
 	});
 

@@ -210,7 +210,7 @@ export class OutgoingRequest {
 	 *
 	 * @internal
 	 */
-	declare transaction?: ClientTransactionLike | null;
+	declare transaction?: ClientTransactionLike;
 
 	/**
 	 * @param method - Request method, such as `INVITE` or `BYE`.
@@ -229,8 +229,8 @@ export class OutgoingRequest {
 		method: string,
 		ruri: URI,
 		context: UAContext,
-		params?: OutgoingRequestParams | null,
-		extraHeaders?: string[] | null,
+		params?: OutgoingRequestParams,
+		extraHeaders?: string[],
 		body?: string
 	) {
 		// Mandatory parameters check.
@@ -272,34 +272,20 @@ export class OutgoingRequest {
 
 		// To
 		const toUri = params.toUri || ruri;
-		const toParams = params.toTag ? new Map([['tag', params.toTag]]) : null;
-		// NOTE: `NameAddrHeader` tolerates a `null` display name, its setter
-		// stores it as is, hence the cast.
-		const toDisplayName = (
-			typeof params.toDisplayName !== 'undefined' ? params.toDisplayName : null
-		) as string | undefined;
+		const toParams = params.toTag
+			? new Map([['tag', params.toTag]])
+			: undefined;
 
-		this.to = new NameAddrHeader(toUri, toDisplayName, toParams);
+		this.to = new NameAddrHeader(toUri, params.toDisplayName, toParams);
 		this.setHeader('to', this.to.toString());
 
 		// From.
 		const fromUri = params.fromUri || context.configuration.uri;
 		const fromParams = new Map([['tag', params.fromTag || newTag()]]);
-		let displayName: string | null;
+		const fromDisplayName =
+			params.fromDisplayName ?? context.configuration.displayName;
 
-		if (typeof params.fromDisplayName !== 'undefined') {
-			displayName = params.fromDisplayName;
-		} else if (context.configuration.displayName) {
-			displayName = context.configuration.displayName;
-		} else {
-			displayName = null;
-		}
-
-		this.from = new NameAddrHeader(
-			fromUri,
-			displayName as string | undefined,
-			fromParams
-		);
+		this.from = new NameAddrHeader(fromUri, fromDisplayName, fromParams);
 		this.setHeader('from', this.from.toString());
 
 		// Call-ID.
@@ -544,17 +530,17 @@ export class OutgoingRequest {
 export class InitialOutgoingInviteRequest extends OutgoingRequest {
 	/**
 	 * Unlike in `OutgoingRequest`, declared normally, so every instance
-	 * gets it as an own property initialized to `null`.
+	 * gets it as an own property initialized to `undefined`.
 	 *
 	 * @internal
 	 */
-	override transaction: ClientTransactionLike | null = null;
+	override transaction?: ClientTransactionLike = undefined;
 
 	constructor(
 		ruri: URI,
 		context: UAContext,
-		params?: OutgoingRequestParams | null,
-		extraHeaders?: string[] | null,
+		params?: OutgoingRequestParams,
+		extraHeaders?: string[],
 		body?: string
 	) {
 		super(Method.INVITE, ruri, context, params, extraHeaders, body);
@@ -645,19 +631,19 @@ export type IncomingMessageParams = {
 	 * Tag parameter of the From header field.
 	 *
 	 * @remarks
-	 * - `null` when the tag parameter is present but valueless (`;tag`),
-	 *   `undefined` when it is absent altogether.
+	 * - `undefined` when the tag parameter is absent, and also when it is
+	 *   present with no value (`;tag`).
 	 */
-	fromTag?: string | null;
+	fromTag?: string;
 	/**
 	 * Value of the To header field.
 	 */
 	to: NameAddrHeader;
 	/**
-	 * Tag parameter of the To header field, with the same distinction between
-	 * `null` and `undefined` as {@link IncomingMessageParams.fromTag}.
+	 * Tag parameter of the To header field, with the same remark as
+	 * {@link IncomingMessageParams.fromTag}.
 	 */
-	toTag?: string | null;
+	toTag?: string;
 	/**
 	 * Body of the message, an empty string when it carries none.
 	 */
@@ -899,7 +885,7 @@ export class IncomingMessage {
 	/**
 	 * Tag parameter of the From header field.
 	 */
-	fromTag?: string | null;
+	fromTag?: string;
 	/**
 	 * Value of the To header field of the incoming SIP message.
 	 */
@@ -907,18 +893,18 @@ export class IncomingMessage {
 	/**
 	 * Tag parameter of the To header field.
 	 */
-	toTag?: string | null;
+	toTag?: string;
 	/**
 	 * Body of the SIP message, an empty string when it carries none.
 	 */
 	body: string;
 	/**
-	 * Body parsed as a session description, `null` until
+	 * Body parsed as a session description, `undefined` until
 	 * {@link IncomingMessage.parseSDP} is called.
 	 *
 	 * @internal
 	 */
-	sdp: SDP | null;
+	sdp?: SDP;
 	/**
 	 * Interval (in seconds) of the Session-Expires header field, only set when
 	 * the message carries one.
@@ -975,7 +961,6 @@ export class IncomingMessage {
 		this.to = to;
 		this.toTag = toTag;
 		this.body = body;
-		this.sdp = null;
 		this.sessionExpires = sessionExpires;
 		this.sessionExpiresRefresher = sessionExpiresRefresher;
 		this.referTo = referTo;
@@ -1086,26 +1071,25 @@ export class IncomingRequest extends IncomingMessage {
 	 */
 	ruri: URI;
 	/**
-	 * Transport the request arrived through, `null` until the UA routes it.
-	 *
-	 * @internal
-	 */
-	transport: Transport | null;
-	/**
-	 * Server transaction the request belongs to, `null` until the UA creates
+	 * Transport the request arrived through, `undefined` until the UA routes
 	 * it.
 	 *
 	 * @internal
 	 */
-	serverTransaction: ServerTransactionLike | null;
+	transport?: Transport;
+	/**
+	 * Server transaction the request belongs to, `undefined` until the UA
+	 * creates it.
+	 *
+	 * @internal
+	 */
+	serverTransaction?: ServerTransactionLike;
 
 	constructor({ context, ruri, ...params }: IncomingRequestParams) {
 		super(params);
 
 		this.context = context;
 		this.ruri = ruri;
-		this.transport = null;
-		this.serverTransaction = null;
 	}
 
 	/**
@@ -1135,9 +1119,9 @@ export class IncomingRequest extends IncomingMessage {
 	 */
 	reply(
 		code: number,
-		reason?: string | null,
-		extraHeaders?: string[] | null,
-		body?: string | null,
+		reason?: string,
+		extraHeaders?: string[],
+		body?: string,
 		onSuccess?: () => void,
 		onFailure?: () => void
 	): void {
@@ -1149,9 +1133,9 @@ export class IncomingRequest extends IncomingMessage {
 
 		// NOTE: `code` is normalized into a local rather than onto the parameter
 		// itself, so that the `TypeError` below reports the value as it was given.
-		const statusCode: number | null = code || null;
+		const statusCode: number | undefined = code || undefined;
 
-		reason = reason || null;
+		reason = reason || undefined;
 
 		// Validate code and reason values.
 		if (!statusCode || statusCode < 100 || statusCode > 699) {
@@ -1295,7 +1279,7 @@ export class IncomingRequest extends IncomingMessage {
 	 *
 	 * @internal
 	 */
-	replySl(code: number | null = null, reason: string | null = null): void {
+	replySl(code?: number, reason?: string): void {
 		const vias = this.getHeaders('via');
 
 		// Validate code and reason values.

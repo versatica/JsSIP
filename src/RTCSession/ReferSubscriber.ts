@@ -31,10 +31,10 @@ export type ReferRequestSucceededEvent = {
  */
 export type ReferRequestFailedEvent = {
 	/**
-	 * The response that failed the REFER, or `null` when the request never
-	 * got one.
+	 * The response that failed the REFER, or `undefined` when the request
+	 * never got one.
 	 */
-	response: IncomingResponse | null;
+	response?: IncomingResponse;
 	/**
 	 * Why the REFER failed.
 	 */
@@ -116,10 +116,10 @@ export type ReferSubscriberEventHandlers = {
  * @internal
  */
 export interface ReplacedSession {
-	readonly dialog: { id: DialogId } | null;
-	readonly request: { callId?: string } | null;
-	readonly fromTag: string | null;
-	readonly toTag: string | null;
+	readonly dialog?: { id: DialogId };
+	readonly request?: { callId?: string };
+	readonly fromTag?: string;
+	readonly toTag?: string;
 }
 
 /**
@@ -129,18 +129,18 @@ export type SendReferOptions = {
 	/**
 	 * Whole `Name: value` header field lines to add to the REFER.
 	 */
-	extraHeaders?: string[] | null;
+	extraHeaders?: string[];
 	/**
 	 * Listeners registered before the REFER is sent, so that no event is
 	 * missed.
 	 */
-	eventHandlers?: Partial<ReferSubscriberEventHandlers> | null;
+	eventHandlers?: Partial<ReferSubscriberEventHandlers>;
 	/**
 	 * Session the transfer is to replace, which adds a `Replaces` parameter to
 	 * the Refer-To URI per
 	 * [RFC 3891](https://datatracker.ietf.org/doc/html/rfc3891).
 	 */
-	replaces?: ReplacedSession | null;
+	replaces?: ReplacedSession;
 };
 
 /**
@@ -163,7 +163,7 @@ export type SendReferOptions = {
  */
 export class ReferSubscriber extends EnhancedEventEmitter<ReferSubscriberEvents> {
 	#localUri: URI;
-	#contact: string | null;
+	#contact?: string;
 	#id?: number;
 
 	/**
@@ -172,7 +172,7 @@ export class ReferSubscriber extends EnhancedEventEmitter<ReferSubscriberEvents>
 	 *
 	 * @internal
 	 */
-	constructor(localUri: URI, contact: string | null) {
+	constructor(localUri: URI, contact?: string) {
 		super();
 
 		this.#localUri = localUri;
@@ -184,11 +184,11 @@ export class ReferSubscriber extends EnhancedEventEmitter<ReferSubscriberEvents>
 	 * header field of the NOTIFY requests that answer it.
 	 *
 	 * @remarks
-	 * - `null` until the REFER is sent, and renewed when the REFER is
+	 * - `undefined` until the REFER is sent, and renewed when the REFER is
 	 *   challenged, which the `authenticated` event reports.
 	 */
-	get id(): number | null {
-		return this.#id ?? null;
+	get id(): number | undefined {
+		return this.#id;
 	}
 
 	/**
@@ -238,7 +238,7 @@ export class ReferSubscriber extends EnhancedEventEmitter<ReferSubscriberEvents>
 		}
 
 		// Replaces URI header field.
-		let replaces = null;
+		let replaces = undefined;
 
 		if (options.replaces) {
 			const dialog = options.replaces.dialog;
@@ -292,15 +292,15 @@ export class ReferSubscriber extends EnhancedEventEmitter<ReferSubscriberEvents>
 				});
 
 				requestSender.on('@transporterror', () => {
-					this.#requestFailed(null, Cause.CONNECTION_ERROR);
+					this.#requestFailed(undefined, Cause.CONNECTION_ERROR);
 				});
 
 				requestSender.on('@requesttimeout', () => {
-					this.#requestFailed(null, Cause.REQUEST_TIMEOUT);
+					this.#requestFailed(undefined, Cause.REQUEST_TIMEOUT);
 				});
 
 				requestSender.on('@dialogerror', () => {
-					this.#requestFailed(null, Cause.DIALOG_ERROR);
+					this.#requestFailed(undefined, Cause.DIALOG_ERROR);
 				});
 
 				requestSender.on('@authenticated', authenticatedRequest => {
@@ -365,12 +365,9 @@ export class ReferSubscriber extends EnhancedEventEmitter<ReferSubscriberEvents>
 		});
 	}
 
-	#requestFailed(response: IncomingResponse | null, cause: Cause): void {
+	#requestFailed(response: IncomingResponse | undefined, cause: Cause): void {
 		logger.debug('REFER failed');
 
-		this.emit('requestFailed', {
-			response: response || null,
-			cause,
-		});
+		this.emit('requestFailed', { response, cause });
 	}
 }

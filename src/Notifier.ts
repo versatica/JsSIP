@@ -90,7 +90,7 @@ export type NotifierEvents = {
 		isUnsubscribe: boolean,
 		request: IncomingRequest,
 		body: string,
-		contentType: string | undefined,
+		contentType?: string,
 	];
 	/**
 	 * The subscription ran out. A listener may send a last body by calling
@@ -111,7 +111,7 @@ export type NotifierOptions = {
 	 * Whole `Name: value` header field lines to add to every NOTIFY. A
 	 * `Contact` among them replaces the one the UA would use.
 	 */
-	extraHeaders?: string[] | null;
+	extraHeaders?: string[];
 	/**
 	 * Value of the Allow-Events header field.
 	 */
@@ -309,11 +309,11 @@ export class Notifier extends EnhancedEventEmitter<NotifierEvents> {
 	}
 
 	/**
-	 * Id of the dialog the subscription runs in, or `null` until
+	 * Id of the dialog the subscription runs in, or `undefined` until
 	 * {@link Notifier.start} creates it.
 	 */
-	get id(): DialogId | null {
-		return this.#dialog ? this.#dialog.id : null;
+	get id(): DialogId | undefined {
+		return this.#dialog ? this.#dialog.id : undefined;
 	}
 
 	/**
@@ -368,7 +368,10 @@ export class Notifier extends EnhancedEventEmitter<NotifierEvents> {
 			});
 		}
 
-		request.reply(200, null, [`Expires: ${this.#expires}`, `${this.#contact}`]);
+		request.reply(200, undefined, [
+			`Expires: ${this.#expires}`,
+			`${this.#contact}`,
+		]);
 
 		const body = request.body;
 		const contentType = request.getHeader('content-type');
@@ -437,7 +440,7 @@ export class Notifier extends EnhancedEventEmitter<NotifierEvents> {
 	 * - When the subscription has run out, this sends the final NOTIFY with
 	 *   the given body instead, as {@link Notifier.terminate} would.
 	 */
-	notify(body: string | null = null): void {
+	notify(body?: string): void {
 		logger.debug('notify()');
 
 		if (this.#state === State.TERMINATED) {
@@ -474,11 +477,7 @@ export class Notifier extends EnhancedEventEmitter<NotifierEvents> {
 	 * - Does nothing once the notifier has terminated, so a listener of
 	 *   `expired` can call it without checking.
 	 */
-	terminate(
-		body: string | null = null,
-		reason: string | null = null,
-		retryAfter: number | null = null
-	): void {
+	terminate(body?: string, reason?: string, retryAfter?: number): void {
 		logger.debug('terminate()');
 
 		if (this.#state === State.TERMINATED) {
@@ -491,11 +490,11 @@ export class Notifier extends EnhancedEventEmitter<NotifierEvents> {
 			subsStateParameters.push(`;reason=${reason}`);
 		}
 
-		if (retryAfter !== null) {
+		if (retryAfter !== undefined) {
 			subsStateParameters.push(`;retry-after=${retryAfter}`);
 		}
 
-		this.#sendNotify(subsStateParameters, body, null, 'terminated');
+		this.#sendNotify(subsStateParameters, body, undefined, 'terminated');
 
 		this.#terminateDialog(
 			reason === 'timeout'
@@ -545,9 +544,9 @@ export class Notifier extends EnhancedEventEmitter<NotifierEvents> {
 	 */
 	#sendNotify(
 		subsStateParameters: string[],
-		body: string | null = null,
-		extraHeaders: string[] | null = null,
-		state: string | null = null
+		body?: string,
+		extraHeaders?: string[],
+		state?: string
 	): void {
 		// Prevent send notify after final notify.
 		if (this.#state === State.TERMINATED) {
@@ -616,7 +615,7 @@ export class Notifier extends EnhancedEventEmitter<NotifierEvents> {
 			this.emit('expired');
 
 			// This will be no-op if the client already called `terminate()`.
-			this.terminate(null, 'timeout');
+			this.terminate(undefined, 'timeout');
 		}, this.#expires * 1000);
 	}
 

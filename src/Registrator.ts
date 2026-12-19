@@ -59,15 +59,15 @@ export type RegisteredEvent = {
  */
 export type UnregisteredEvent = {
 	/**
-	 * The response the event reports, and `null` when none arrived, so on a
-	 * request timeout, on a transport error and when the UA is stopped.
+	 * The response the event reports, and `undefined` when none arrived, so
+	 * on a request timeout, on a transport error and when the UA is stopped.
 	 */
-	response: IncomingResponse | null;
+	response?: IncomingResponse;
 	/**
 	 * Why the registration failed or the binding was given up. Not given when
 	 * a positive response to an un-REGISTER removed the binding.
 	 */
-	cause?: Cause | null;
+	cause?: Cause;
 };
 
 /**
@@ -176,7 +176,7 @@ export class Registrator extends EnhancedEventEmitter<RegistratorEvents> {
 	 * They can be overriden at any time.
 	 *
 	 * @param extraHeaders - Whole `Name: value` header field lines. Anything
-	 *   that is not an array, `null` for instance, removes them.
+	 *   that is not an array, `undefined` for instance, removes them.
 	 *
 	 * @example
 	 * ```ts
@@ -196,8 +196,8 @@ export class Registrator extends EnhancedEventEmitter<RegistratorEvents> {
 	 * and un-REGISTER request. They can be overriden at any time.
 	 *
 	 * @param extraContactParams - Parameters by name. A parameter whose value
-	 *   is falsy is added without one. Anything that is not an object, `null`
-	 *   for instance, removes them.
+	 *   is falsy is added without one. Anything that is not an object,
+	 *   `undefined` for instance, removes them.
 	 *
 	 * @example
 	 * ```ts
@@ -280,11 +280,11 @@ export class Registrator extends EnhancedEventEmitter<RegistratorEvents> {
 		const requestSender = new RequestSender(this.#ua, request);
 
 		requestSender.on('@requesttimeout', () => {
-			this.#registrationFailure(null, Cause.REQUEST_TIMEOUT);
+			this.#registrationFailure(undefined, Cause.REQUEST_TIMEOUT);
 		});
 
 		requestSender.on('@transporterror', () => {
-			this.#registrationFailure(null, Cause.CONNECTION_ERROR);
+			this.#registrationFailure(undefined, Cause.CONNECTION_ERROR);
 		});
 
 		// Increase the CSeq on authentication.
@@ -346,8 +346,8 @@ export class Registrator extends EnhancedEventEmitter<RegistratorEvents> {
 						break;
 					}
 
-					let expires: string | number | null | undefined =
-						contact.getParam('expires');
+					let expires: string | number | undefined =
+						contact.getParam('expires') ?? undefined;
 
 					if (!expires && response.hasHeader('expires')) {
 						expires = response.getHeader('expires');
@@ -504,11 +504,11 @@ export class Registrator extends EnhancedEventEmitter<RegistratorEvents> {
 		const requestSender = new RequestSender(this.#ua, request);
 
 		requestSender.on('@requesttimeout', () => {
-			this.#unregistered(null, Cause.REQUEST_TIMEOUT);
+			this.#unregistered(undefined, Cause.REQUEST_TIMEOUT);
 		});
 
 		requestSender.on('@transporterror', () => {
-			this.#unregistered(null, Cause.CONNECTION_ERROR);
+			this.#unregistered(undefined, Cause.CONNECTION_ERROR);
 		});
 
 		// Increase the CSeq on authentication.
@@ -566,32 +566,26 @@ export class Registrator extends EnhancedEventEmitter<RegistratorEvents> {
 
 		if (this.#registered) {
 			this.#registered = false;
-			this.emit('@unregistered', { response: null });
+			this.emit('@unregistered', { response: undefined });
 		}
 	}
 
-	#registrationFailure(response: IncomingResponse | null, cause: Cause): void {
+	#registrationFailure(
+		response: IncomingResponse | undefined,
+		cause: Cause
+	): void {
 		this.#registering = false;
-		this.emit('@registrationfailed', {
-			response: response || null,
-			cause,
-		});
+		this.emit('@registrationfailed', { response, cause });
 
 		if (this.#registered) {
 			this.#registered = false;
-			this.emit('@unregistered', {
-				response: response || null,
-				cause,
-			});
+			this.emit('@unregistered', { response, cause });
 		}
 	}
 
-	#unregistered(response: IncomingResponse | null, cause?: Cause): void {
+	#unregistered(response?: IncomingResponse, cause?: Cause): void {
 		this.#registering = false;
 		this.#registered = false;
-		this.emit('@unregistered', {
-			response: response || null,
-			cause: cause || null,
-		});
+		this.emit('@unregistered', { response, cause });
 	}
 }

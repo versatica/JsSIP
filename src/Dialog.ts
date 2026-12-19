@@ -93,8 +93,8 @@ export class DialogId {
  * Options accepted by `sendRequest()` and `createRequestSender()`.
  */
 export type DialogRequestOptions = {
-	extraHeaders?: string[] | null;
-	body?: string | null;
+	extraHeaders?: string[];
+	body?: string;
 };
 
 /**
@@ -394,7 +394,7 @@ export class Dialog extends EnhancedEventEmitter<DialogEvents> {
 			this.#remoteTarget,
 			this.#ua,
 			{
-				cseq: cseq ?? undefined,
+				cseq,
 				callId: this.#id.callId,
 				fromUri: this.#localUri,
 				fromTag: this.#id.localTag,
@@ -450,7 +450,7 @@ export class Dialog extends EnhancedEventEmitter<DialogEvents> {
 			} else if (this.#uasPendingReply === true) {
 				const retryAfter = ((Math.random() * 10) | 0) + 1;
 
-				request.reply(500, null, [`Retry-After:${retryAfter}`]);
+				request.reply(500, undefined, [`Retry-After:${retryAfter}`]);
 
 				return false;
 			} else {
