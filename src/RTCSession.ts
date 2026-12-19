@@ -27,7 +27,7 @@ import type {
 	DialogRequestSender,
 } from './Dialog/RequestSender.js';
 import { EnhancedEventEmitter } from './enhancedEvents.js';
-import { InvalidStateError, NotSupportedError } from './exceptions.js';
+import { InvalidStateError, UnsupportedError } from './errors.js';
 import { Logger } from './Logger.js';
 import { NameAddrHeader } from './NameAddrHeader.js';
 import { RequestSender } from './RequestSender.js';
@@ -1181,7 +1181,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 
 		// Check Session Direction and Status.
 		if (this.#direction !== 'incoming') {
-			throw new NotSupportedError(
+			throw new UnsupportedError(
 				'"answer" not supported for outgoing RTCSession'
 			);
 		}

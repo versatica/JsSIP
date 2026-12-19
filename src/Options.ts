@@ -6,7 +6,7 @@
 
 import { Cause, type Direction, Method, type Originator } from './constants.js';
 import { EnhancedEventEmitter } from './enhancedEvents.js';
-import { NotSupportedError } from './exceptions.js';
+import { UnsupportedError } from './errors.js';
 import { Logger } from './Logger.js';
 import { NameAddrHeader } from './NameAddrHeader.js';
 import { RequestSender } from './RequestSender.js';
@@ -359,14 +359,12 @@ export class Options extends EnhancedEventEmitter<OptionsEvents> {
 	 * @param options - Body and extra header fields of the response.
 	 *
 	 * @throws
-	 * - {@link NotSupportedError} if the OPTIONS is outgoing.
+	 * - {@link UnsupportedError} if the OPTIONS is outgoing.
 	 * - `Error` if the OPTIONS was already replied.
 	 */
 	accept(options: AcceptOptions = {}): void {
 		if (this.#direction !== 'incoming') {
-			throw new NotSupportedError(
-				'"accept" not supported for outgoing Options'
-			);
+			throw new UnsupportedError('"accept" not supported for outgoing Options');
 		}
 
 		if (this.#isReplied) {
@@ -387,15 +385,13 @@ export class Options extends EnhancedEventEmitter<OptionsEvents> {
 	 *   fields of the response.
 	 *
 	 * @throws
-	 * - {@link NotSupportedError} if the OPTIONS is outgoing.
+	 * - {@link UnsupportedError} if the OPTIONS is outgoing.
 	 * - `Error` if the OPTIONS was already replied.
 	 * - `TypeError` if `statusCode` is not between 300 and 699.
 	 */
 	reject(options: RejectOptions = {}): void {
 		if (this.#direction !== 'incoming') {
-			throw new NotSupportedError(
-				'"reject" not supported for outgoing Options'
-			);
+			throw new UnsupportedError('"reject" not supported for outgoing Options');
 		}
 
 		if (this.#isReplied) {

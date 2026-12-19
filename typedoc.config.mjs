@@ -36,7 +36,7 @@
 const config = {
 	entryPoints: [
 		'src/constants.ts',
-		'src/exceptions.ts',
+		'src/errors.ts',
 		'src/Message.ts',
 		'src/NameAddrHeader.ts',
 		'src/Notifier.ts',

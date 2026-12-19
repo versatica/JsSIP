@@ -1,6 +1,6 @@
 import { setTimeout as delay } from 'timers/promises';
 import { Cause } from '../constants.js';
-import { NotSupportedError } from '../exceptions.js';
+import { UnsupportedError } from '../errors.js';
 import { UA } from '../JsSIP.js';
 import type { Message, MessageFailedEvent } from '../Message.js';
 import {
@@ -100,8 +100,8 @@ describe('outgoing MESSAGE', () => {
 
 		const message = ua.sendMessage({ target: TARGET, body: TEXT });
 
-		expect(() => message.accept()).toThrow(NotSupportedError);
-		expect(() => message.reject()).toThrow(NotSupportedError);
+		expect(() => message.accept()).toThrow(UnsupportedError);
+		expect(() => message.reject()).toThrow(UnsupportedError);
 
 		await stopUA(ua);
 	});

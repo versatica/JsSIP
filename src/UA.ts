@@ -9,7 +9,7 @@ import {
 	Status as DialogStatus,
 } from './Dialog.js';
 import { EnhancedEventEmitter } from './enhancedEvents.js';
-import { ConfigurationError } from './exceptions.js';
+import { ConfigurationError } from './errors.js';
 import { Logger } from './Logger.js';
 import { Message, type SendMessageOptions } from './Message.js';
 import { Notifier, type NotifierOptions } from './Notifier.js';

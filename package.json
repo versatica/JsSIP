@@ -19,9 +19,9 @@
 			"types": "./lib/constants.d.ts",
 			"default": "./lib/constants.js"
 		},
-		"./exceptions": {
-			"types": "./lib/exceptions.d.ts",
-			"default": "./lib/exceptions.js"
+		"./errors": {
+			"types": "./lib/errors.d.ts",
+			"default": "./lib/errors.js"
 		},
 		"./Message": {
 			"types": "./lib/Message.d.ts",

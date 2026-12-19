@@ -1,5 +1,5 @@
 import { setTimeout as delay } from 'timers/promises';
-import { constants, exceptions, UA, WebSocketHandler } from '../JsSIP.js';
+import { constants, errors, UA, WebSocketHandler } from '../JsSIP.js';
 import type { UAContactOptions } from '../UA.js';
 import * as consts from './include/consts.js';
 import RegistrarSocket from './include/RegistrarSocket.js';
@@ -12,7 +12,7 @@ import './include/common.js';
 describe('UA', () => {
 	test('UA wrong configuration', () => {
 		expect(() => new UA({ lalala: 'lololo' } as never)).toThrow(
-			exceptions.ConfigurationError
+			errors.ConfigurationError
 		);
 	});
 

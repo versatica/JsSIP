@@ -6,7 +6,7 @@
 
 import { Cause, type Direction, Method, type Originator } from './constants.js';
 import { EnhancedEventEmitter } from './enhancedEvents.js';
-import { NotSupportedError } from './exceptions.js';
+import { UnsupportedError } from './errors.js';
 import { Logger } from './Logger.js';
 import { NameAddrHeader } from './NameAddrHeader.js';
 import { RequestSender } from './RequestSender.js';
@@ -385,14 +385,12 @@ export class Message extends EnhancedEventEmitter<MessageEvents> {
 	 * @param options - Body and extra header fields of the response.
 	 *
 	 * @throws
-	 * - {@link NotSupportedError} if the message is outgoing.
+	 * - {@link UnsupportedError} if the message is outgoing.
 	 * - `Error` if the message was already replied.
 	 */
 	accept(options: AcceptOptions = {}): void {
 		if (this.#direction !== 'incoming') {
-			throw new NotSupportedError(
-				'"accept" not supported for outgoing Message'
-			);
+			throw new UnsupportedError('"accept" not supported for outgoing Message');
 		}
 
 		if (this.#isReplied) {
@@ -413,15 +411,13 @@ export class Message extends EnhancedEventEmitter<MessageEvents> {
 	 *   fields of the response.
 	 *
 	 * @throws
-	 * - {@link NotSupportedError} if the message is outgoing.
+	 * - {@link UnsupportedError} if the message is outgoing.
 	 * - `Error` if the message was already replied.
 	 * - `TypeError` if `statusCode` is not between 300 and 699.
 	 */
 	reject(options: RejectOptions = {}): void {
 		if (this.#direction !== 'incoming') {
-			throw new NotSupportedError(
-				'"reject" not supported for outgoing Message'
-			);
+			throw new UnsupportedError('"reject" not supported for outgoing Message');
 		}
 
 		if (this.#isReplied) {

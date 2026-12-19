@@ -7,7 +7,7 @@
 import { Method } from './constants.js';
 import { Dialog, type DialogId } from './Dialog.js';
 import { EnhancedEventEmitter } from './enhancedEvents.js';
-import { InvalidStateError } from './exceptions.js';
+import { InvalidStateError } from './errors.js';
 import * as grammar from './grammar.js';
 import { Logger } from './Logger.js';
 import { RequestSender } from './RequestSender.js';

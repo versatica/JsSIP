@@ -9,7 +9,7 @@
  */
 
 import { EnhancedEventEmitter } from '../enhancedEvents.js';
-import { NotSupportedError } from '../exceptions.js';
+import { UnsupportedError } from '../errors.js';
 import { Logger } from '../Logger.js';
 import {
 	type InsertDTMFOptions,
@@ -121,7 +121,7 @@ export class WebRTCMediaHandler
 
 		// This handler needs WebRTC.
 		if (typeof RTCPeerConnection === 'undefined') {
-			throw new NotSupportedError('WebRTC not supported');
+			throw new UnsupportedError('WebRTC not supported');
 		}
 
 		this.#connection = new RTCPeerConnection(pcConfig);

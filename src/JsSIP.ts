@@ -1,6 +1,6 @@
 import debug from 'debug';
 import { Cause } from './constants.js';
-import * as exceptions from './exceptions.js';
+import * as errors from './errors.js';
 import * as grammar from './grammar.js';
 import { NameAddrHeader } from './NameAddrHeader.js';
 import { RTCSession } from './RTCSession.js';
@@ -9,7 +9,7 @@ import { URI } from './URI.js';
 import * as utils from './utils.js';
 import { WebSocketHandler } from './WebSocketHandler.js';
 
-export { exceptions, grammar, utils };
+export { errors, grammar, utils };
 export { NameAddrHeader, RTCSession, UA, URI, WebSocketHandler };
 export type { Direction, Originator } from './constants.js';
 export type { SocketHandler, WeightedSocket } from './SocketHandler.js';

@@ -11,7 +11,7 @@ import {
 	SIP,
 } from './constants.js';
 import { Credentials } from './Credentials.js';
-import { ConfigurationError } from './exceptions.js';
+import { ConfigurationError } from './errors.js';
 import * as grammar from './grammar.js';
 import { isSocketHandler, type WeightedSocket } from './SocketHandler.js';
 import { URI } from './URI.js';

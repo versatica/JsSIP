@@ -17,7 +17,7 @@ describe('the JsSIP module', () => {
 			'WebSocketHandler',
 			'constants',
 			'debug',
-			'exceptions',
+			'errors',
 			'grammar',
 			'name',
 			'utils',
@@ -37,7 +37,7 @@ describe('the JsSIP module', () => {
 		expect(JsSIP.constants.Cause.BUSY).toBe('Busy');
 		expect(typeof JsSIP.grammar.parse).toBe('function');
 		expect(typeof JsSIP.utils.newTag).toBe('function');
-		expect(typeof JsSIP.exceptions.InvalidStateError).toBe('function');
+		expect(typeof JsSIP.errors.InvalidStateError).toBe('function');
 
 		// The `debug` factory itself, so that an application can turn the
 		// logging on.
