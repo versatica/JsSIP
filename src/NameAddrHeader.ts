@@ -198,10 +198,6 @@ export class NameAddrHeader {
 		);
 	}
 
-	#quote(str: string): string {
-		return str.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
-	}
-
 	/**
 	 * The header field value as it is written in a SIP message, with the
 	 * display name quoted, the address between angle brackets and the
@@ -227,5 +223,9 @@ export class NameAddrHeader {
 		}
 
 		return body;
+	}
+
+	#quote(str: string): string {
+		return str.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
 	}
 }

@@ -1196,96 +1196,6 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 		return dialog;
 	}
 
-	#addTransaction(transaction: Transactions.Transaction): void {
-		// Each transaction goes in the table its own `type` names, a pairing
-		// the union cannot express.
-		const table = this.#transactions[transaction.type] as Map<
-			string,
-			Transactions.Transaction
-		>;
-
-		table.set(transaction.id, transaction);
-
-		// Typed down to what the table needs, since the four transaction
-		// classes report `@closed` through event maps of their own.
-		const registrable: Transactions.RegistrableTransaction = transaction;
-
-		registrable.on('@closed', () => {
-			this.#destroyTransaction(transaction);
-		});
-
-		this.emit('newTransaction', {
-			transaction,
-		});
-	}
-
-	#destroyTransaction(transaction: Transactions.Transaction): void {
-		const table = this.#transactions[transaction.type] as Map<
-			string,
-			Transactions.Transaction
-		>;
-
-		table.delete(transaction.id);
-
-		this.emit('transactionDestroyed', {
-			transaction,
-		});
-
-		this.#mayClose();
-	}
-
-	#handleMessage(message: Message): void {
-		message.once('@new', data => {
-			this.applicants.add(message);
-
-			message.once('@closed', () => {
-				this.applicants.delete(message);
-			});
-
-			this.emit('newMessage', data as IncomingMessageEvent);
-		});
-	}
-
-	#handleOptions(message: Options): void {
-		message.once('@new', data => {
-			this.applicants.add(message);
-
-			message.once('@closed', () => {
-				this.applicants.delete(message);
-			});
-
-			this.emit('newOptions', data as IncomingOptionsEvent);
-		});
-	}
-
-	#handleSubscriber(subscriber: Subscriber): void {
-		subscriber.once('@new', () => {
-			this.#subscribers.add(subscriber);
-
-			subscriber.once('@closed', () => {
-				this.#subscribers.delete(subscriber);
-			});
-		});
-	}
-
-	#handleRTCSession(session: RTCSession): void {
-		session.on('@newsession', spawned => {
-			this.#handleRTCSession(spawned);
-		});
-
-		session.once('@new', data => {
-			this.#sessions.set(session.id!, session);
-
-			session.once('@closed', () => {
-				this.#sessions.delete(session.id!);
-
-				this.#mayClose();
-			});
-
-			this.emit('newRTCSession', data);
-		});
-	}
-
 	// =========================
 	// ReceiveRequest.
 	// =========================
@@ -1494,6 +1404,96 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 	// =================
 	// Utils.
 	// =================
+
+	#addTransaction(transaction: Transactions.Transaction): void {
+		// Each transaction goes in the table its own `type` names, a pairing
+		// the union cannot express.
+		const table = this.#transactions[transaction.type] as Map<
+			string,
+			Transactions.Transaction
+		>;
+
+		table.set(transaction.id, transaction);
+
+		// Typed down to what the table needs, since the four transaction
+		// classes report `@closed` through event maps of their own.
+		const registrable: Transactions.RegistrableTransaction = transaction;
+
+		registrable.on('@closed', () => {
+			this.#destroyTransaction(transaction);
+		});
+
+		this.emit('newTransaction', {
+			transaction,
+		});
+	}
+
+	#destroyTransaction(transaction: Transactions.Transaction): void {
+		const table = this.#transactions[transaction.type] as Map<
+			string,
+			Transactions.Transaction
+		>;
+
+		table.delete(transaction.id);
+
+		this.emit('transactionDestroyed', {
+			transaction,
+		});
+
+		this.#mayClose();
+	}
+
+	#handleMessage(message: Message): void {
+		message.once('@new', data => {
+			this.applicants.add(message);
+
+			message.once('@closed', () => {
+				this.applicants.delete(message);
+			});
+
+			this.emit('newMessage', data as IncomingMessageEvent);
+		});
+	}
+
+	#handleOptions(message: Options): void {
+		message.once('@new', data => {
+			this.applicants.add(message);
+
+			message.once('@closed', () => {
+				this.applicants.delete(message);
+			});
+
+			this.emit('newOptions', data as IncomingOptionsEvent);
+		});
+	}
+
+	#handleSubscriber(subscriber: Subscriber): void {
+		subscriber.once('@new', () => {
+			this.#subscribers.add(subscriber);
+
+			subscriber.once('@closed', () => {
+				this.#subscribers.delete(subscriber);
+			});
+		});
+	}
+
+	#handleRTCSession(session: RTCSession): void {
+		session.on('@newsession', spawned => {
+			this.#handleRTCSession(spawned);
+		});
+
+		session.once('@new', data => {
+			this.#sessions.set(session.id!, session);
+
+			session.once('@closed', () => {
+				this.#sessions.delete(session.id!);
+
+				this.#mayClose();
+			});
+
+			this.emit('newRTCSession', data);
+		});
+	}
 
 	/**
 	 * Whether the UA has anything left to wait for.

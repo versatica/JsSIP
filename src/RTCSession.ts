@@ -1534,81 +1534,6 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 	}
 
 	/**
-	 * Answer the senders the given child asks for, which is how anything the
-	 * call owns gets a request out.
-	 */
-	#serveRequestSenders(child: {
-		on(
-			eventName: '@getrequestsender',
-			listener: (...args: GetRequestSender) => void
-		): unknown;
-	}): void {
-		child.on('@getrequestsender', (method, options, callback) => {
-			const requestSender = this.createRequestSender(method, options);
-
-			// Without a dialog there is nothing to send within, which leaves the
-			// child waiting for a sender that never comes.
-			if (requestSender) {
-				callback(requestSender);
-			}
-		});
-	}
-
-	/**
-	 * Build a DTMF handler, listening for what it reports.
-	 */
-	#createDTMF(): RTCSession_DTMF {
-		const dtmf = new RTCSession_DTMF();
-
-		this.#serveRequestSenders(dtmf);
-
-		dtmf.on('@newdtmf', ({ originator, request }) => {
-			this.emit('newDTMF', { originator, dtmf, request });
-		});
-
-		dtmf.on('@transporterror', () => {
-			this.onTransportError();
-		});
-
-		dtmf.on('@requesttimeout', () => {
-			this.onRequestTimeout();
-		});
-
-		dtmf.on('@dialogerror', () => {
-			this.onDialogError();
-		});
-
-		return dtmf;
-	}
-
-	/**
-	 * Build an INFO handler, listening for what it reports.
-	 */
-	#createInfo(): RTCSession_Info {
-		const info = new RTCSession_Info();
-
-		this.#serveRequestSenders(info);
-
-		info.on('@newinfo', ({ originator, request }) => {
-			this.emit('newInfo', { originator, info, request });
-		});
-
-		info.on('@transporterror', () => {
-			this.onTransportError();
-		});
-
-		info.on('@requesttimeout', () => {
-			this.onRequestTimeout();
-		});
-
-		info.on('@dialogerror', () => {
-			this.onDialogError();
-		});
-
-		return info;
-	}
-
-	/**
 	 * Mute the local audio and/or video.
 	 */
 	mute(options: MediaKinds = { audio: true, video: false }): void {
@@ -1936,23 +1861,6 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 	}
 
 	/**
-	 * The confirmed dialog, or any early one while there is none.
-	 */
-	#getCurrentDialog(): Dialog | undefined {
-		if (this.#dialog) {
-			return this.#dialog;
-		}
-
-		const earlyDialog = Object.values(this.#earlyDialogs)[0];
-
-		if (!earlyDialog) {
-			logger.warn('no valid early dialog found');
-		}
-
-		return earlyDialog;
-	}
-
-	/**
 	 * @internal
 	 */
 	receiveRequest(request: IncomingRequest): void {
@@ -2267,6 +2175,98 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 	 */
 	get #outgoing(): InitialOutgoingInviteRequest {
 		return this.#request as InitialOutgoingInviteRequest;
+	}
+
+	/**
+	 * Answer the senders the given child asks for, which is how anything the
+	 * call owns gets a request out.
+	 */
+	#serveRequestSenders(child: {
+		on(
+			eventName: '@getrequestsender',
+			listener: (...args: GetRequestSender) => void
+		): unknown;
+	}): void {
+		child.on('@getrequestsender', (method, options, callback) => {
+			const requestSender = this.createRequestSender(method, options);
+
+			// Without a dialog there is nothing to send within, which leaves the
+			// child waiting for a sender that never comes.
+			if (requestSender) {
+				callback(requestSender);
+			}
+		});
+	}
+
+	/**
+	 * Build a DTMF handler, listening for what it reports.
+	 */
+	#createDTMF(): RTCSession_DTMF {
+		const dtmf = new RTCSession_DTMF();
+
+		this.#serveRequestSenders(dtmf);
+
+		dtmf.on('@newdtmf', ({ originator, request }) => {
+			this.emit('newDTMF', { originator, dtmf, request });
+		});
+
+		dtmf.on('@transporterror', () => {
+			this.onTransportError();
+		});
+
+		dtmf.on('@requesttimeout', () => {
+			this.onRequestTimeout();
+		});
+
+		dtmf.on('@dialogerror', () => {
+			this.onDialogError();
+		});
+
+		return dtmf;
+	}
+
+	/**
+	 * Build an INFO handler, listening for what it reports.
+	 */
+	#createInfo(): RTCSession_Info {
+		const info = new RTCSession_Info();
+
+		this.#serveRequestSenders(info);
+
+		info.on('@newinfo', ({ originator, request }) => {
+			this.emit('newInfo', { originator, info, request });
+		});
+
+		info.on('@transporterror', () => {
+			this.onTransportError();
+		});
+
+		info.on('@requesttimeout', () => {
+			this.onRequestTimeout();
+		});
+
+		info.on('@dialogerror', () => {
+			this.onDialogError();
+		});
+
+		return info;
+	}
+
+	/**
+	 * The confirmed dialog, or any early one while there is none.
+	 */
+	#getCurrentDialog(): Dialog | undefined {
+		if (this.#dialog) {
+			return this.#dialog;
+		}
+
+		const earlyDialog = Object.values(this.#earlyDialogs)[0];
+
+		if (!earlyDialog) {
+			logger.warn('no valid early dialog found');
+		}
+
+		return earlyDialog;
 	}
 
 	#close(): void {
