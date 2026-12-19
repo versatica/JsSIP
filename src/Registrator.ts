@@ -113,22 +113,22 @@ export type RegistratorEvents = {
  * ```
  */
 export class Registrator extends EnhancedEventEmitter<RegistratorEvents> {
-	#ua: UACore;
-	#registrar: URI;
+	readonly #ua: UACore;
+	readonly #registrar: URI;
 	#expires: number;
-	#callId: string;
+	readonly #callId: string;
 	#cseq: number;
-	#toUri: URI;
+	readonly #toUri: URI;
 	#registrationTimer?: ReturnType<typeof setTimeout>;
 	// Ongoing Register request.
 	#registering = false;
 	#registered = false;
-	#contact: string;
+	readonly #contact: string;
 	// Custom headers for REGISTER and un-REGISTER.
 	#extraHeaders: string[] = [];
 	// Custom Contact header params for REGISTER and un-REGISTER.
 	#extraContactParams = '';
-	#sipInstance: string;
+	readonly #sipInstance: string;
 	// Forced to 1.
 	readonly #regId = 1;
 

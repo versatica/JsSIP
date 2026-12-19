@@ -7,17 +7,18 @@ import { Status as TransactionStatus } from '../Transactions';
 import type { UACore } from '../UACore';
 
 /**
- * What a child asks its owner for when it has a request to send. The sender
- * comes back through the callback, which is undefined when there is no
- * dialog to send the request within.
+ * Builds the sender a child uses to send an in-dialog request. The session
+ * passes one to each child it builds.
+ *
+ * @returns `undefined` if the call has no dialog. The child decides what to
+ *   do then.
  *
  * @internal
  */
-export type GetRequestSender = [
+export type CreateRequestSender = (
 	method: Method,
-	options: DialogRequestOptions,
-	callback: (requestSender: DialogRequestSender) => void,
-];
+	options: DialogRequestOptions
+) => DialogRequestSender | undefined;
 
 /**
  * What a dialog request sender reports to the applicant.
@@ -33,9 +34,9 @@ export type DialogRequestSenderEvents = {
 };
 
 export class DialogRequestSender extends EnhancedEventEmitter<DialogRequestSenderEvents> {
-	#dialog: Dialog;
-	#ua: UACore;
-	#request: OutgoingRequest;
+	readonly #dialog: Dialog;
+	readonly #ua: UACore;
+	readonly #request: OutgoingRequest;
 	/**
 	 * RFC3261 14.1 Modifying an Existing Session. UAC Behavior.
 	 */

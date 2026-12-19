@@ -28,8 +28,8 @@ const logger = new Logger('WebSocketHandler');
  * ```
  */
 export class WebSocketHandler implements SocketHandler {
-	#url: string;
-	#sipUri: string;
+	readonly #url: string;
+	readonly #sipUri: string;
 	#viaTransport: string;
 	#ws?: WebSocket;
 	/**

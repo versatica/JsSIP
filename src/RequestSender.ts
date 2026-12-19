@@ -29,8 +29,8 @@ export class RequestSender extends EnhancedEventEmitter<RequestSenderEvents> {
 	 * calls right after construction.
 	 */
 	clientTransaction?: ClientTransaction;
-	#ua: UACore;
-	#method: string;
+	readonly #ua: UACore;
+	readonly #method: string;
 	#request: OutgoingRequest;
 	#auth?: DigestAuthentication;
 	#challenged = false;

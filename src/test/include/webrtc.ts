@@ -317,6 +317,12 @@ export class MockRTCPeerConnection {
 		);
 	}
 
+	/** Report a failed ICE connection, as a browser does. */
+	failIce(): void {
+		this.iceConnectionState = 'failed';
+		this.dispatch('iceconnectionstatechange', {});
+	}
+
 	/** Gather again, to find a new way through. */
 	restartIce(): void {
 		this.pending = candidatesToGather;

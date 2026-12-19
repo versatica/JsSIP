@@ -5,10 +5,13 @@
  */
 
 import { type Direction, Method, type Originator } from '../constants';
-import type { GetRequestSender } from '../Dialog/RequestSender';
+import type { CreateRequestSender } from '../Dialog/RequestSender';
 import { EnhancedEventEmitter } from '../enhancedEvents';
+import { Logger } from '../Logger';
 import type { IncomingRequest, IncomingResponse } from '../SIPMessage';
 import { cloneArray } from '../utils';
+
+const logger = new Logger('RTCSession:Info');
 
 /**
  * Reported when the INFO got a final response.
@@ -61,10 +64,6 @@ export type InfoEvents = {
 	/**
 	 * @internal
 	 */
-	'@getrequestsender': GetRequestSender;
-	/**
-	 * @internal
-	 */
 	'@transporterror': [];
 	/**
 	 * @internal
@@ -110,6 +109,7 @@ export type SendInfoOptions = {
  * ```
  */
 export class Info extends EnhancedEventEmitter<InfoEvents> {
+	readonly #createRequestSender: CreateRequestSender;
 	#direction?: Direction;
 	#contentType?: string;
 	#body?: string;
@@ -117,6 +117,22 @@ export class Info extends EnhancedEventEmitter<InfoEvents> {
 	 * The received INFO request, only set on an incoming one.
 	 */
 	request?: IncomingRequest;
+
+	/**
+	 * @remarks
+	 * - Built by the `RTCSession`. The application must not build one.
+	 *
+	 * @internal
+	 */
+	constructor({
+		createRequestSender,
+	}: {
+		createRequestSender: CreateRequestSender;
+	}) {
+		super();
+
+		this.#createRequestSender = createRequestSender;
+	}
 
 	/**
 	 * Whether the INFO was sent or received.
@@ -167,45 +183,46 @@ export class Info extends EnhancedEventEmitter<InfoEvents> {
 
 		extraHeaders.push(`Content-Type: ${contentType}`);
 
+		const requestSender = this.#createRequestSender(Method.INFO, {
+			extraHeaders,
+			body,
+		});
+
+		if (!requestSender) {
+			logger.warn('send() | no dialog to send the INFO within');
+
+			return;
+		}
+
 		this.emit('@newinfo', { originator: 'local', request: this.request });
 
-		this.emit(
-			'@getrequestsender',
-			Method.INFO,
-			{
-				extraHeaders,
-				body,
-			},
-			requestSender => {
-				requestSender.on('@successresponse', response => {
-					this.emit('succeeded', {
-						originator: 'remote',
-						response,
-					});
-				});
+		requestSender.on('@successresponse', response => {
+			this.emit('succeeded', {
+				originator: 'remote',
+				response,
+			});
+		});
 
-				requestSender.on('@errorresponse', response => {
-					this.emit('failed', {
-						originator: 'remote',
-						response,
-					});
-				});
+		requestSender.on('@errorresponse', response => {
+			this.emit('failed', {
+				originator: 'remote',
+				response,
+			});
+		});
 
-				requestSender.on('@transporterror', () => {
-					this.emit('@transporterror');
-				});
+		requestSender.on('@transporterror', () => {
+			this.emit('@transporterror');
+		});
 
-				requestSender.on('@requesttimeout', () => {
-					this.emit('@requesttimeout');
-				});
+		requestSender.on('@requesttimeout', () => {
+			this.emit('@requesttimeout');
+		});
 
-				requestSender.on('@dialogerror', () => {
-					this.emit('@dialogerror');
-				});
+		requestSender.on('@dialogerror', () => {
+			this.emit('@dialogerror');
+		});
 
-				requestSender.send();
-			}
-		);
+		requestSender.send();
 	}
 
 	/**

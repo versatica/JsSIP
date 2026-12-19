@@ -97,12 +97,12 @@ export class Transport extends EnhancedEventEmitter<TransportEvents> {
 	// Current socket.
 	#socket: SocketHandler;
 	// Socket collection.
-	#sockets: TransportSocket[] = [];
-	#recoveryOptions: RecoveryOptions;
+	readonly #sockets: TransportSocket[] = [];
+	readonly #recoveryOptions: RecoveryOptions;
 	#recoverAttempts = 0;
 	#recoveryTimer?: ReturnType<typeof setTimeout>;
 	#closeRequested = false;
-	#textDecoder?: TextDecoder;
+	readonly #textDecoder?: TextDecoder;
 
 	constructor(
 		sockets: WeightedSocket | WeightedSocket[],

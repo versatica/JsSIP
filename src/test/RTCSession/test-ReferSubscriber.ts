@@ -66,12 +66,14 @@ function sendRefer(options: {
 }): string[] {
 	let extraHeaders: string[] = [];
 
-	const subscriber = new ReferSubscriber(LOCAL_AOR, CONTACT);
+	const subscriber = new ReferSubscriber({
+		localUri: LOCAL_AOR,
+		createRequestSender: (_method, sent) => {
+			extraHeaders = sent.extraHeaders ?? [];
 
-	subscriber.on('@getrequestsender', (_method, sent, callback) => {
-		extraHeaders = sent.extraHeaders ?? [];
-
-		callback(new FakeRequestSender() as unknown as DialogRequestSender);
+			return new FakeRequestSender() as unknown as DialogRequestSender;
+		},
+		contact: CONTACT,
 	});
 
 	subscriber.sendRefer({ ...options, target: TARGET });
@@ -88,10 +90,10 @@ function referOutcome(
 	respond: (sender: FakeRequestSender) => void
 ): [string, unknown][] {
 	const sender = new FakeRequestSender();
-	const subscriber = new ReferSubscriber(LOCAL_AOR, CONTACT);
-
-	subscriber.on('@getrequestsender', (_method, _options, callback) => {
-		callback(sender as unknown as DialogRequestSender);
+	const subscriber = new ReferSubscriber({
+		localUri: LOCAL_AOR,
+		createRequestSender: () => sender as unknown as DialogRequestSender,
+		contact: CONTACT,
 	});
 
 	const reported: [string, unknown][] = [];
@@ -217,7 +219,12 @@ function notify(body: string): IncomingRequest {
  * reported, as `[name, status code]` pairs.
  */
 function receiveNotify(...bodies: string[]): [string, number][] {
-	const subscriber = new ReferSubscriber(LOCAL_AOR, CONTACT);
+	const subscriber = new ReferSubscriber({
+		localUri: LOCAL_AOR,
+		// This subscriber never sends. It only receives NOTIFY requests.
+		createRequestSender: () => undefined,
+		contact: CONTACT,
+	});
 
 	const reported: [string, number][] = [];
 

@@ -5,7 +5,7 @@
  */
 
 import { type Direction, Method, type Originator } from '../constants';
-import type { GetRequestSender } from '../Dialog/RequestSender';
+import type { CreateRequestSender } from '../Dialog/RequestSender';
 import { EnhancedEventEmitter } from '../enhancedEvents';
 import { Logger } from '../Logger';
 import type { IncomingRequest, IncomingResponse } from '../SIPMessage';
@@ -94,10 +94,6 @@ export type DTMFEvents = {
 	/**
 	 * @internal
 	 */
-	'@getrequestsender': GetRequestSender;
-	/**
-	 * @internal
-	 */
 	'@transporterror': [];
 	/**
 	 * @internal
@@ -148,10 +144,27 @@ export type SendDTMFOptions = {
  * ```
  */
 export class DTMF extends EnhancedEventEmitter<DTMFEvents> {
+	readonly #createRequestSender: CreateRequestSender;
 	#direction?: Direction;
 	#tone?: string;
 	#duration?: number;
 	#request?: IncomingRequest;
+
+	/**
+	 * @remarks
+	 * - Built by the `RTCSession`. The application must not build one.
+	 *
+	 * @internal
+	 */
+	constructor({
+		createRequestSender,
+	}: {
+		createRequestSender: CreateRequestSender;
+	}) {
+		super();
+
+		this.#createRequestSender = createRequestSender;
+	}
 
 	/**
 	 * Whether the tone was sent or received.
@@ -223,45 +236,46 @@ export class DTMF extends EnhancedEventEmitter<DTMFEvents> {
 
 		body += `Duration=${this.#duration}`;
 
+		const requestSender = this.#createRequestSender(Method.INFO, {
+			extraHeaders,
+			body,
+		});
+
+		if (!requestSender) {
+			logger.warn('send() | no dialog to send the tone within');
+
+			return;
+		}
+
 		this.emit('@newdtmf', { originator: 'local', request: this.#request });
 
-		this.emit(
-			'@getrequestsender',
-			Method.INFO,
-			{
-				extraHeaders,
-				body,
-			},
-			requestSender => {
-				requestSender.on('@successresponse', response => {
-					this.emit('succeeded', {
-						originator: 'remote',
-						response,
-					});
-				});
+		requestSender.on('@successresponse', response => {
+			this.emit('succeeded', {
+				originator: 'remote',
+				response,
+			});
+		});
 
-				requestSender.on('@errorresponse', response => {
-					this.emit('failed', {
-						originator: 'remote',
-						response,
-					});
-				});
+		requestSender.on('@errorresponse', response => {
+			this.emit('failed', {
+				originator: 'remote',
+				response,
+			});
+		});
 
-				requestSender.on('@requesttimeout', () => {
-					this.emit('@requesttimeout');
-				});
+		requestSender.on('@requesttimeout', () => {
+			this.emit('@requesttimeout');
+		});
 
-				requestSender.on('@transporterror', () => {
-					this.emit('@transporterror');
-				});
+		requestSender.on('@transporterror', () => {
+			this.emit('@transporterror');
+		});
 
-				requestSender.on('@dialogerror', () => {
-					this.emit('@dialogerror');
-				});
+		requestSender.on('@dialogerror', () => {
+			this.emit('@dialogerror');
+		});
 
-				requestSender.send();
-			}
-		);
+		requestSender.send();
 	}
 
 	/**

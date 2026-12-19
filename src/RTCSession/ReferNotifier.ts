@@ -1,6 +1,5 @@
 import { Method, REASON_PHRASE } from '../constants';
-import type { GetRequestSender } from '../Dialog/RequestSender';
-import { EnhancedEventEmitter } from '../enhancedEvents';
+import type { CreateRequestSender } from '../Dialog/RequestSender';
 import { Logger } from '../Logger';
 
 const logger = new Logger('RTCSession:ReferNotifier');
@@ -14,11 +13,24 @@ const BODY_TYPE = 'message/sipfrag;version=2.0';
 const DEFAULT_EXPIRES_SEC = 300;
 
 /**
- * What a refer notifier asks of the session the transfer was asked on.
+ * What a refer notifier is built with.
+ *
+ * @internal
  */
-export type ReferNotifierEvents = {
-	// Private events.
-	'@getrequestsender': GetRequestSender;
+export type ReferNotifierOptions = {
+	/**
+	 * Value of the `id` parameter of the Event header field, which ties the
+	 * notifications to the REFER.
+	 */
+	id: number;
+	/**
+	 * Builds the sender that sends each NOTIFY.
+	 */
+	createRequestSender: CreateRequestSender;
+	/**
+	 * How long (in seconds) the subscription lasts.
+	 */
+	expires?: number;
 };
 
 /**
@@ -26,23 +38,19 @@ export type ReferNotifierEvents = {
  * sending a NOTIFY per
  * [RFC 3515](https://datatracker.ietf.org/doc/html/rfc3515).
  */
-export class ReferNotifier extends EnhancedEventEmitter<ReferNotifierEvents> {
-	#id: number;
-	#expires: number;
+export class ReferNotifier {
+	readonly #createRequestSender: CreateRequestSender;
+	readonly #id: number;
+	readonly #expires: number;
 	#active = true;
 
 	/**
-	 * @param id - Value of the `id` parameter of the Event header field, which
-	 *   ties the notifications to the REFER.
-	 * @param expires - How long (in seconds) the subscription lasts.
-	 *
 	 * @remarks
 	 * - The first NOTIFY is the `100` the session reports once it is
 	 *   listening, not one the constructor sends.
 	 */
-	constructor(id: number, expires?: number) {
-		super();
-
+	constructor({ id, createRequestSender, expires }: ReferNotifierOptions) {
+		this.#createRequestSender = createRequestSender;
 		this.#id = id;
 		this.#expires = expires || DEFAULT_EXPIRES_SEC;
 	}
@@ -72,25 +80,26 @@ export class ReferNotifier extends EnhancedEventEmitter<ReferNotifierEvents> {
 			state = `active;expires=${this.#expires}`;
 		}
 
-		this.emit(
-			'@getrequestsender',
-			Method.NOTIFY,
-			{
-				extraHeaders: [
-					`Event: ${EVENT_TYPE};id=${this.#id}`,
-					`Subscription-State: ${state}`,
-					`Content-Type: ${BODY_TYPE}`,
-				],
-				body: `SIP/2.0 ${code} ${reason}`,
-			},
-			requestSender => {
-				// If a negative response is received, subscription is canceled.
-				requestSender.on('@errorresponse', () => {
-					this.#active = false;
-				});
+		const requestSender = this.#createRequestSender(Method.NOTIFY, {
+			extraHeaders: [
+				`Event: ${EVENT_TYPE};id=${this.#id}`,
+				`Subscription-State: ${state}`,
+				`Content-Type: ${BODY_TYPE}`,
+			],
+			body: `SIP/2.0 ${code} ${reason}`,
+		});
 
-				requestSender.send();
-			}
-		);
+		if (!requestSender) {
+			logger.warn('notify() | no dialog to report the transfer within');
+
+			return;
+		}
+
+		// If a negative response is received, subscription is canceled.
+		requestSender.on('@errorresponse', () => {
+			this.#active = false;
+		});
+
+		requestSender.send();
 	}
 }

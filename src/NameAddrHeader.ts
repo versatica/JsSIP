@@ -53,9 +53,9 @@ export class NameAddrHeader {
 		}
 	}
 
-	#uri: URI;
+	readonly #uri: URI;
 	#displayName?: string;
-	#parameters: Parameters = new Map();
+	readonly #parameters: Parameters = new Map();
 
 	/**
 	 * @param uri - Address the header field points at.

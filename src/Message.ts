@@ -46,14 +46,14 @@ export type MessageFailedEvent = {
 	 */
 	originator: Originator;
 	/**
+	 * Why the MESSAGE was not delivered.
+	 */
+	cause: Cause;
+	/**
 	 * The negative response, and `undefined` when the originator is
 	 * `'system'`.
 	 */
 	response?: IncomingResponse;
-	/**
-	 * Why the MESSAGE was not delivered.
-	 */
-	cause: Cause;
 };
 
 /**
@@ -202,7 +202,7 @@ export type RejectOptions = {
  * ```
  */
 export class Message extends EnhancedEventEmitter<MessageEvents> {
-	#ua: UACore;
+	readonly #ua: UACore;
 	#request?: OutgoingRequest | IncomingRequest;
 	#closed = false;
 	#direction?: Direction;
@@ -470,7 +470,7 @@ export class Message extends EnhancedEventEmitter<MessageEvents> {
 			default: {
 				const cause = utils.sipErrorCause(response.statusCode);
 
-				this.#failed({ originator: 'remote', response, cause });
+				this.#failed({ originator: 'remote', cause, response });
 
 				break;
 			}

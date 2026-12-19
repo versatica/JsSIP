@@ -111,7 +111,7 @@ export enum ErrorCode {
  * ```
  */
 export type UAConfiguration = {
-	// Mandatory parameters.
+	// Mandatory.
 	/**
 	 * Transports the UA connects through. The only mandatory parameter
 	 * together with {@link UAConfiguration.uri}.
@@ -126,44 +126,7 @@ export type UAConfiguration = {
 	 * parameter together with {@link UAConfiguration.sockets}.
 	 */
 	uri: string;
-	// Optional parameters.
-	/**
-	 * Token used as authentication credential. Every outgoing request carries
-	 * an Authorization header field with the Bearer scheme and this value.
-	 *
-	 * @defaultValue `undefined`
-	 */
-	authorizationJwt?: string;
-	/**
-	 * Username used to authenticate, when it differs from the user part of
-	 * {@link UAConfiguration.uri}.
-	 *
-	 * @defaultValue `undefined`
-	 */
-	authorizationUser?: string;
-	/**
-	 * Maximum interval (in seconds) between transport reconnection attempts.
-	 *
-	 * @defaultValue `30`
-	 */
-	connectionRecoveryMaxInterval?: number;
-	/**
-	 * Minimum interval (in seconds) between transport reconnection attempts.
-	 *
-	 * @defaultValue `2`
-	 */
-	connectionRecoveryMinInterval?: number;
-	/**
-	 * URI to be used in the Contact header field.
-	 *
-	 * @defaultValue `undefined`
-	 *
-	 * @remarks
-	 * - Its host is the one the UA announces in the `sent-by` of the Via
-	 *   header field. When it is not given, both are built out of a random
-	 *   `.invalid` host name.
-	 */
-	contactUri?: string;
+	// Who the UA is.
 	/**
 	 * Descriptive name shown to the called party when calling or sending
 	 * messages.
@@ -176,6 +139,17 @@ export type UAConfiguration = {
 	 */
 	displayName?: string;
 	/**
+	 * URI to be used in the Contact header field.
+	 *
+	 * @defaultValue `undefined`
+	 *
+	 * @remarks
+	 * - Its host is the one the UA announces in the `sent-by` of the Via
+	 *   header field. When it is not given, both are built out of a random
+	 *   `.invalid` host name.
+	 */
+	contactUri?: string;
+	/**
 	 * UUID identifying this UA instance when using GRUU, announced in the
 	 * `+sip.instance` Contact parameter.
 	 *
@@ -186,35 +160,14 @@ export type UAConfiguration = {
 	 * - A random UUID is used when it is not given.
 	 */
 	instanceId?: string;
+	// Credentials.
 	/**
-	 * Time (in seconds) after which an incoming call is rejected if not
-	 * answered.
+	 * Username used to authenticate, when it differs from the user part of
+	 * {@link UAConfiguration.uri}.
 	 *
-	 * @defaultValue `60`
+	 * @defaultValue `undefined`
 	 */
-	noAnswerTimeout?: number;
-	/**
-	 * Whether to run the session timers of
-	 * [RFC 4028](https://datatracker.ietf.org/doc/html/rfc4028), which keep a
-	 * session alive by refreshing it.
-	 *
-	 * @defaultValue `true`
-	 */
-	sessionTimers?: boolean;
-	/**
-	 * Request method used to refresh a session, either `UPDATE` or `INVITE`.
-	 *
-	 * @defaultValue `'UPDATE'`
-	 */
-	sessionTimersRefreshMethod?: string;
-	/**
-	 * Whether to force being the refresher of the session timers of outgoing
-	 * calls, which adds the `refresher=uac` parameter to the Session-Expires
-	 * header field of the initial INVITE.
-	 *
-	 * @defaultValue `false`
-	 */
-	sessionTimersForceRefresher?: boolean;
+	authorizationUser?: string;
 	/**
 	 * The plain SIP authentication password.
 	 *
@@ -248,6 +201,14 @@ export type UAConfiguration = {
 	 */
 	ha1?: string;
 	/**
+	 * Token used as authentication credential. Every outgoing request carries
+	 * an Authorization header field with the Bearer scheme and this value.
+	 *
+	 * @defaultValue `undefined`
+	 */
+	authorizationJwt?: string;
+	// Registration.
+	/**
 	 * Whether to register as soon as the UA starts.
 	 *
 	 * @defaultValue `true`
@@ -260,13 +221,6 @@ export type UAConfiguration = {
 	 */
 	registerExpires?: number;
 	/**
-	 * Trail added to the tag of the From header field of each REGISTER
-	 * request, either a static string or a function returning one.
-	 *
-	 * @defaultValue `''`
-	 */
-	registerFromTagTrail?: string | (() => string);
-	/**
 	 * URI of the registrar, which must be a SIP URI without username.
 	 *
 	 * @defaultValue `undefined`
@@ -277,6 +231,61 @@ export type UAConfiguration = {
 	 */
 	registrarServer?: string;
 	/**
+	 * Trail added to the tag of the From header field of each REGISTER
+	 * request, either a static string or a function returning one.
+	 *
+	 * @defaultValue `''`
+	 */
+	registerFromTagTrail?: string | (() => string);
+	// Session timers, RFC 4028.
+	/**
+	 * Whether to run the session timers of
+	 * [RFC 4028](https://datatracker.ietf.org/doc/html/rfc4028), which keep a
+	 * session alive by refreshing it.
+	 *
+	 * @defaultValue `true`
+	 */
+	sessionTimers?: boolean;
+	/**
+	 * Request method used to refresh a session, either `UPDATE` or `INVITE`.
+	 *
+	 * @defaultValue `'UPDATE'`
+	 */
+	sessionTimersRefreshMethod?: string;
+	/**
+	 * Whether to force being the refresher of the session timers of outgoing
+	 * calls, which adds the `refresher=uac` parameter to the Session-Expires
+	 * header field of the initial INVITE.
+	 *
+	 * @defaultValue `false`
+	 */
+	sessionTimersForceRefresher?: boolean;
+	// Transport.
+	/**
+	 * Minimum interval (in seconds) between transport reconnection attempts.
+	 *
+	 * @defaultValue `2`
+	 */
+	connectionRecoveryMinInterval?: number;
+	/**
+	 * Maximum interval (in seconds) between transport reconnection attempts.
+	 *
+	 * @defaultValue `30`
+	 */
+	connectionRecoveryMaxInterval?: number;
+	// What the UA puts in its requests.
+	/**
+	 * Custom SIP header fields added to every request and response.
+	 *
+	 * @defaultValue `undefined`
+	 */
+	extraHeaders?: string[];
+	/**
+	 * Value of the User-Agent header field present in SIP messages. By
+	 * default `JsSIP` followed by our version.
+	 */
+	userAgent?: string;
+	/**
 	 * Whether every initial request carries a Route header field with the SIP
 	 * URI of the server. Some SIP outbound proxies require it.
 	 *
@@ -284,16 +293,12 @@ export type UAConfiguration = {
 	 */
 	usePreloadedRoute?: boolean;
 	/**
-	 * Value of the User-Agent header field present in SIP messages. By
-	 * default `JsSIP` followed by our version.
-	 */
-	userAgent?: string;
-	/**
-	 * Custom SIP header fields added to every request and response.
+	 * Time (in seconds) after which an incoming call is rejected if not
+	 * answered.
 	 *
-	 * @defaultValue `undefined`
+	 * @defaultValue `60`
 	 */
-	extraHeaders?: string[];
+	noAnswerTimeout?: number;
 };
 
 /**
@@ -319,6 +324,10 @@ export type UAContactOptions = {
  */
 export type UAContact = {
 	/**
+	 * The address itself.
+	 */
+	uri: URI;
+	/**
 	 * Public GRUU the registrar granted, if any.
 	 */
 	pubGruu?: string;
@@ -326,10 +335,6 @@ export type UAContact = {
 	 * Temporary GRUU the registrar granted, if any.
 	 */
 	tempGruu?: string;
-	/**
-	 * The address itself.
-	 */
-	uri: URI;
 	/**
 	 * The whole header field value, angle brackets included.
 	 */
@@ -364,12 +369,12 @@ export type OutgoingCallOptions = AnswerOptions & {
 /**
  * Options accepted by `call()`.
  */
-export type CallOptions = OutgoingCallOptions & {
+export type CallOptions = {
 	/**
 	 * Who to call.
 	 */
 	target: string | URI;
-};
+} & OutgoingCallOptions;
 
 /**
  * Reported when a call comes in.
@@ -638,23 +643,23 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 	 * @internal
 	 */
 	readonly applicants: Set<Message | Options> = new Set();
-	#configuration: Configuration;
-	#credentials: Credentials;
+	readonly #configuration: Configuration;
+	readonly #credentials: Credentials;
 	// Values the UA derives from its configuration and keeps for itself.
-	#callIdPrefix = createRandomToken(5);
-	#hostPortParams: string;
+	readonly #callIdPrefix = createRandomToken(5);
+	readonly #hostPortParams: string;
+	readonly #dialogs: Map<string, Dialog> = new Map();
+	readonly #sessions: Map<string, RTCSession> = new Map();
+	// Subscriber instances with a subscription sent or established.
+	readonly #subscribers: Set<Subscriber> = new Set();
+	readonly #transport: Transport;
+	readonly #contact: UAContact;
+	readonly #registrator: Registrator;
 	// Whether to register as soon as the transport is up, which starts as the
 	// configured `register` and is what `register()` and `unregister()`
 	// really change. Unset until `start()` decides.
 	#autoRegister?: boolean;
-	#dialogs: Map<string, Dialog> = new Map();
-	#sessions: Map<string, RTCSession> = new Map();
-	// Subscriber instances with a subscription sent or established.
-	#subscribers: Set<Subscriber> = new Set();
-	#transport: Transport;
-	#contact: UAContact;
 	#status: Status = Status.INIT;
-	#registrator: Registrator;
 	#closeTimer?: ReturnType<typeof setTimeout>;
 	#data: unknown = {};
 
@@ -1004,6 +1009,23 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 	}
 
 	/**
+	 * Send a SIP OPTIONS.
+	 *
+	 * @throws
+	 * - `TypeError` if the target is not a valid one.
+	 */
+	sendOptions(options: SendOptionsOptions): Options {
+		logger.debug('sendOptions()');
+
+		const message = new Options(this);
+
+		this.#handleOptions(message);
+		message.send(options);
+
+		return message;
+	}
+
+	/**
 	 * Subscribe to an event the peer reports. Nothing is sent until
 	 * `subscribe()` is called on the result.
 	 *
@@ -1037,23 +1059,6 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 		logger.debug('notify()');
 
 		return new Notifier(this, options);
-	}
-
-	/**
-	 * Send a SIP OPTIONS.
-	 *
-	 * @throws
-	 * - `TypeError` if the target is not a valid one.
-	 */
-	sendOptions(options: SendOptionsOptions): Options {
-		logger.debug('sendOptions()');
-
-		const message = new Options(this);
-
-		this.#handleOptions(message);
-		message.send(options);
-
-		return message;
 	}
 
 	/**
@@ -1443,6 +1448,24 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 		this.#mayClose();
 	}
 
+	#handleRTCSession(session: RTCSession): void {
+		session.on('@newsession', spawned => {
+			this.#handleRTCSession(spawned);
+		});
+
+		session.once('@new', data => {
+			this.#sessions.set(session.id!, session);
+
+			session.once('@closed', () => {
+				this.#sessions.delete(session.id!);
+
+				this.#mayClose();
+			});
+
+			this.emit('newRTCSession', data);
+		});
+	}
+
 	#handleMessage(message: Message): void {
 		message.once('@new', data => {
 			this.applicants.add(message);
@@ -1474,24 +1497,6 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 			subscriber.once('@closed', () => {
 				this.#subscribers.delete(subscriber);
 			});
-		});
-	}
-
-	#handleRTCSession(session: RTCSession): void {
-		session.on('@newsession', spawned => {
-			this.#handleRTCSession(spawned);
-		});
-
-		session.once('@new', data => {
-			this.#sessions.set(session.id!, session);
-
-			session.once('@closed', () => {
-				this.#sessions.delete(session.id!);
-
-				this.#mayClose();
-			});
-
-			this.emit('newRTCSession', data);
 		});
 	}
 
@@ -1870,9 +1875,9 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
  */
 function createContact(uri: URI): UAContact {
 	return {
+		uri,
 		pubGruu: undefined,
 		tempGruu: undefined,
-		uri,
 		toString(options: UAContactOptions = {}) {
 			const { anonymous, outbound } = options;
 			let contact = '<';

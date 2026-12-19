@@ -31,7 +31,7 @@ export type DigestAuthenticateRequest = {
 };
 
 export class DigestAuthentication {
-	#credentials: DigestCredentials;
+	readonly #credentials: DigestCredentials;
 	#nc = 0;
 	#ncHex = '00000000';
 	#cnonce?: string;

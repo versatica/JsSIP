@@ -92,14 +92,14 @@ class FakeSession {
  * so that what the tone reports lands in the fake session.
  */
 function createDTMF(session: FakeSession): DTMF {
-	const dtmf = new DTMF();
+	const dtmf = new DTMF({
+		createRequestSender: (sentMethod, options) => {
+			const sender = new FakeRequestSender();
 
-	dtmf.on('@getrequestsender', (name, options, callback) => {
-		const sender = new FakeRequestSender();
+			session.sent.push({ method: sentMethod, options, sender });
 
-		session.sent.push({ method: name, options, sender });
-
-		callback(sender as unknown as DialogRequestSender);
+			return sender as unknown as DialogRequestSender;
+		},
 	});
 
 	dtmf.on('@newdtmf', ({ originator }) => {

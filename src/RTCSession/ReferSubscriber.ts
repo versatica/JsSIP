@@ -6,7 +6,7 @@
 
 import { Cause, Method } from '../constants';
 import type { DialogId } from '../Dialog';
-import type { GetRequestSender } from '../Dialog/RequestSender';
+import type { CreateRequestSender } from '../Dialog/RequestSender';
 import { EnhancedEventEmitter } from '../enhancedEvents';
 import * as grammar from '../grammar';
 import { Logger } from '../Logger';
@@ -31,14 +31,14 @@ export type ReferRequestSucceededEvent = {
  */
 export type ReferRequestFailedEvent = {
 	/**
+	 * Why the REFER failed.
+	 */
+	cause: Cause;
+	/**
 	 * The response that failed the REFER, or `undefined` when the request
 	 * never got one.
 	 */
 	response?: IncomingResponse;
-	/**
-	 * Why the REFER failed.
-	 */
-	cause: Cause;
 };
 
 /**
@@ -74,11 +74,6 @@ export type ReferSubscriberEvents = {
 	 * has changed.
 	 */
 	authenticated: [];
-	// Private events.
-	/**
-	 * @internal
-	 */
-	'@getrequestsender': GetRequestSender;
 	/**
 	 * A NOTIFY reported a 100, so the transferred call is being placed.
 	 */
@@ -121,6 +116,26 @@ export interface ReplacedSession {
 	readonly fromTag?: string;
 	readonly toTag?: string;
 }
+
+/**
+ * What a refer subscriber is built with.
+ *
+ * @internal
+ */
+export type ReferSubscriberOptions = {
+	/**
+	 * Our own address, which the REFER is referred by.
+	 */
+	localUri: URI;
+	/**
+	 * Builds the sender that sends the REFER.
+	 */
+	createRequestSender: CreateRequestSender;
+	/**
+	 * The address the call puts in its Contact header field.
+	 */
+	contact?: string;
+};
 
 /**
  * Options accepted by `sendRefer()`.
@@ -167,19 +182,25 @@ export type SendReferOptions = {
  * ```
  */
 export class ReferSubscriber extends EnhancedEventEmitter<ReferSubscriberEvents> {
-	#localUri: URI;
-	#contact?: string;
+	readonly #createRequestSender: CreateRequestSender;
+	readonly #localUri: URI;
+	readonly #contact?: string;
 	#id?: number;
 
 	/**
-	 * @param localUri - Our own address, which the REFER is referred by.
-	 * @param contact - The address the call puts in its Contact header field.
+	 * @remarks
+	 * - Built by the `RTCSession`. The application must not build one.
 	 *
 	 * @internal
 	 */
-	constructor(localUri: URI, contact?: string) {
+	constructor({
+		localUri,
+		createRequestSender,
+		contact,
+	}: ReferSubscriberOptions) {
 		super();
 
+		this.#createRequestSender = createRequestSender;
 		this.#localUri = localUri;
 		this.#contact = contact;
 	}
@@ -284,41 +305,44 @@ export class ReferSubscriber extends EnhancedEventEmitter<ReferSubscriberEvents>
 
 		extraHeaders.push(`Contact: ${this.#contact}`);
 
-		this.emit(
-			'@getrequestsender',
-			Method.REFER,
-			{ extraHeaders },
-			requestSender => {
-				requestSender.on('@successresponse', response => {
-					this.#requestSucceeded(response);
-				});
+		const requestSender = this.#createRequestSender(Method.REFER, {
+			extraHeaders,
+		});
 
-				requestSender.on('@errorresponse', response => {
-					this.#requestFailed({ response, cause: Cause.REJECTED });
-				});
+		if (!requestSender) {
+			this.#requestFailed({ cause: Cause.DIALOG_ERROR });
 
-				requestSender.on('@transporterror', () => {
-					this.#requestFailed({ cause: Cause.CONNECTION_ERROR });
-				});
+			return;
+		}
 
-				requestSender.on('@requesttimeout', () => {
-					this.#requestFailed({ cause: Cause.REQUEST_TIMEOUT });
-				});
+		requestSender.on('@successresponse', response => {
+			this.#requestSucceeded(response);
+		});
 
-				requestSender.on('@dialogerror', () => {
-					this.#requestFailed({ cause: Cause.DIALOG_ERROR });
-				});
+		requestSender.on('@errorresponse', response => {
+			this.#requestFailed({ cause: Cause.REJECTED, response });
+		});
 
-				requestSender.on('@authenticated', authenticatedRequest => {
-					this.#id = authenticatedRequest.cseq;
-					this.emit('authenticated');
-				});
+		requestSender.on('@transporterror', () => {
+			this.#requestFailed({ cause: Cause.CONNECTION_ERROR });
+		});
 
-				requestSender.send();
+		requestSender.on('@requesttimeout', () => {
+			this.#requestFailed({ cause: Cause.REQUEST_TIMEOUT });
+		});
 
-				this.#id = requestSender.request.cseq;
-			}
-		);
+		requestSender.on('@dialogerror', () => {
+			this.#requestFailed({ cause: Cause.DIALOG_ERROR });
+		});
+
+		requestSender.on('@authenticated', authenticatedRequest => {
+			this.#id = authenticatedRequest.cseq;
+			this.emit('authenticated');
+		});
+
+		requestSender.send();
+
+		this.#id = requestSender.request.cseq;
 	}
 
 	/**

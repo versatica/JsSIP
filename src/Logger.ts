@@ -3,9 +3,9 @@ import debug from 'debug';
 const APP_NAME = 'JsSIP';
 
 export class Logger {
-	#debug: debug.Debugger;
-	#warn: debug.Debugger;
-	#error: debug.Debugger;
+	readonly #debug: debug.Debugger;
+	readonly #warn: debug.Debugger;
+	readonly #error: debug.Debugger;
 
 	constructor(prefix?: string) {
 		if (prefix) {

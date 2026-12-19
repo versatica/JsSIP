@@ -112,9 +112,9 @@ export class WebRTCMediaHandler
 	#audioMuted = false;
 	#videoMuted = false;
 	// Track of each sender before the hold. `resume()` puts them back.
-	#heldTracks: Map<RTCRtpSender, MediaStreamTrack> = new Map();
+	readonly #heldTracks: Map<RTCRtpSender, MediaStreamTrack> = new Map();
 	// MediaDirection asked for, per kind. Hold narrows it, it does not replace it.
-	#mediaDirections: Map<MediaKind, MediaDirection> = new Map();
+	readonly #mediaDirections: Map<MediaKind, MediaDirection> = new Map();
 
 	constructor({ pcConfig, tracks = [] }: WebRTCMediaHandlerOptions = {}) {
 		super();

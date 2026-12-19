@@ -106,8 +106,8 @@ export class URI {
 	#user?: string;
 	#host: string;
 	#port?: number;
-	#parameters: Parameters = new Map();
-	#headers: Headers = new Map();
+	readonly #parameters: Parameters = new Map();
+	readonly #headers: Headers = new Map();
 
 	/**
 	 * @param scheme - URI scheme, `sip` when not given.

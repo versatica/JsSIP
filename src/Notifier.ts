@@ -285,17 +285,17 @@ export class Notifier extends EnhancedEventEmitter<NotifierEvents> {
 		}
 	}
 
-	#ua: UACore;
-	#initialSubscribe: IncomingRequest;
+	readonly #ua: UACore;
+	readonly #initialSubscribe: IncomingRequest;
 	#dialog?: Dialog;
 	#expires: number = 0;
 	#expiresTimestamp?: number;
 	#expiresTimer?: ReturnType<typeof setTimeout>;
-	#defaultExpires: number;
+	readonly #defaultExpires: number;
 	#state: State;
-	#contentType: string;
-	#headers: string[];
-	#contact: string;
+	readonly #contentType: string;
+	readonly #headers: string[];
+	readonly #contact: string;
 	#data: unknown = {};
 
 	/**

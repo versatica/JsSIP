@@ -242,8 +242,8 @@ export type SubscriberOptions = {
 
 // A SUBSCRIBE held back until the dialog exists.
 type QueuedSubscribe = {
-	body?: string;
 	headers: string[];
+	body?: string;
 };
 
 /**
@@ -268,11 +268,11 @@ type QueuedSubscribe = {
  * ```
  */
 export class Subscriber extends EnhancedEventEmitter<SubscriberEvents> {
-	#ua: UACore;
-	#target: URI;
-	#expires: number;
-	#contentType?: string;
-	#params: OutgoingRequestParams;
+	readonly #ua: UACore;
+	readonly #target: URI;
+	readonly #expires: number;
+	readonly #contentType?: string;
+	readonly #params: OutgoingRequestParams;
 	#state: State = State.INIT;
 	#dialog?: Dialog;
 	// Whether the 2xx response to the initial SUBSCRIBE was already processed.
@@ -285,9 +285,9 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEvents> {
 	#expiresTimestamp?: number;
 	// To prevent duplicate terminated call.
 	#terminated = false;
-	#eventName: string;
-	#eventId?: string;
-	#headers: string[];
+	readonly #eventName: string;
+	readonly #eventId?: string;
+	readonly #headers: string[];
 	// To enqueue SUBSCRIBE requests created before the reception of the
 	// initial subscribe OK response.
 	#queue: QueuedSubscribe[] = [];
@@ -671,9 +671,9 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEvents> {
 		logger.debug('subscribe()');
 
 		if (this.#state === State.INIT) {
-			this.#sendInitialSubscribe({ body, headers: this.#headers });
+			this.#sendInitialSubscribe({ headers: this.#headers, body });
 		} else {
-			this.#sendSubsequentSubscribe({ body, headers: this.#headers });
+			this.#sendSubsequentSubscribe({ headers: this.#headers, body });
 		}
 	}
 
@@ -714,7 +714,7 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEvents> {
 			return header.startsWith('Expires') ? 'Expires: 0' : header;
 		});
 
-		this.#sendSubsequentSubscribe({ body, headers });
+		this.#sendSubsequentSubscribe({ headers, body });
 	}
 
 	#terminateDialog(event: SubscriberTerminatedEvent): void {
@@ -740,7 +740,7 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEvents> {
 		this.emit('terminated', event);
 	}
 
-	#sendInitialSubscribe({ body, headers }: QueuedSubscribe): void {
+	#sendInitialSubscribe({ headers, body }: QueuedSubscribe): void {
 		if (body) {
 			if (!this.#contentType) {
 				throw new TypeError('contentType is undefined');
@@ -791,7 +791,7 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEvents> {
 		requestSender.send();
 	}
 
-	#sendSubsequentSubscribe({ body, headers }: QueuedSubscribe): void {
+	#sendSubsequentSubscribe({ headers, body }: QueuedSubscribe): void {
 		if (this.#state === State.TERMINATED) {
 			return;
 		}

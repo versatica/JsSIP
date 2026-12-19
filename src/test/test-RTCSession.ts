@@ -27,6 +27,7 @@ import {
 	fakeTracks,
 	gatherCandidates,
 	installWebRTC,
+	type MockRTCPeerConnection,
 	sdp,
 } from './include/webrtc';
 
@@ -1045,6 +1046,30 @@ describe('RTCSession', () => {
 		// A failed INVITE is still acknowledged, and no BYE follows it.
 		expect(socket.requests('ACK')).toHaveLength(1);
 		expect(socket.requests('BYE')).toHaveLength(0);
+	});
+
+	// The media handler failed. Only the session can end the call.
+	test('media that fails ends the call', async () => {
+		const socket = new PeerSocket();
+		const [ua, session, mediaHandler] = await placeCall(socket);
+
+		const ended = once(session, 'ended');
+
+		// What a browser does if ICE fails. `WebRTCMediaHandler` reports it
+		// as 'failed'.
+		(mediaHandler.connection as unknown as MockRTCPeerConnection).failIce();
+
+		const [event] = await ended;
+
+		expect(event).toMatchObject({
+			originator: 'local',
+			cause: constants.Cause.MEDIA_ERROR,
+		});
+
+		// The call was up, so a BYE is sent.
+		expect(socket.requests('BYE')).toHaveLength(1);
+
+		await stopUA(ua);
 	});
 
 	test('an incoming call, answered and then hung up by the peer', async () => {

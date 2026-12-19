@@ -22,7 +22,7 @@ const logger = new Logger('IncomingMessageBuilder');
  * at construction time, rather than assigned onto a half built instance.
  */
 export class IncomingMessageBuilder {
-	#headers: IncomingHeaders = {};
+	readonly #headers: IncomingHeaders = {};
 	#via?: grammar.ViaHeader;
 	#viaBranch?: string;
 	#callId?: string;

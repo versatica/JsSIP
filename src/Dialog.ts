@@ -158,7 +158,7 @@ export class Dialog extends EnhancedEventEmitter<DialogEvents> {
 		);
 	}
 
-	#ua: UACore;
+	readonly #ua: UACore;
 	#uacPendingReply = false;
 	#uasPendingReply = false;
 	// CSeq carried by the ACK of the INVITE of each direction.
@@ -168,10 +168,10 @@ export class Dialog extends EnhancedEventEmitter<DialogEvents> {
 	// an incoming request.
 	#localSeqnum?: number;
 	#remoteSeqnum?: number;
-	#id: DialogId;
+	readonly #id: DialogId;
 	#state: Status;
-	#localUri: URI;
-	#remoteUri: URI;
+	readonly #localUri: URI;
+	readonly #remoteUri: URI;
 	#remoteTarget: URI;
 	#routeSet: string[];
 

@@ -46,14 +46,14 @@ export type OptionsFailedEvent = {
 	 */
 	originator: Originator;
 	/**
+	 * Why the OPTIONS was not answered.
+	 */
+	cause: Cause;
+	/**
 	 * The negative response, and `undefined` when the originator is
 	 * `'system'`.
 	 */
 	response?: IncomingResponse;
-	/**
-	 * Why the OPTIONS was not answered.
-	 */
-	cause: Cause;
 };
 
 /**
@@ -191,7 +191,7 @@ export type RejectOptions = {
  * ```
  */
 export class Options extends EnhancedEventEmitter<OptionsEvents> {
-	#ua: UACore;
+	readonly #ua: UACore;
 	#request?: OutgoingRequest | IncomingRequest;
 	#closed = false;
 	#direction?: Direction;
@@ -444,7 +444,7 @@ export class Options extends EnhancedEventEmitter<OptionsEvents> {
 			default: {
 				const cause = utils.sipErrorCause(response.statusCode);
 
-				this.#failed({ originator: 'remote', response, cause });
+				this.#failed({ originator: 'remote', cause, response });
 
 				break;
 			}
