@@ -65,13 +65,13 @@ describe('UA', () => {
 		expect({
 			sockets: transport.sockets.map(({ socket, weight }) => ({
 				socket: {
-					via_transport: socket.via_transport,
-					sip_uri: socket.sip_uri,
+					viaTransport: socket.viaTransport,
+					sipUri: socket.sipUri,
 					url: socket.url,
 				},
 				weight,
 			})),
-			recovery_options: transport.recovery_options,
+			recoveryOptions: transport.recoveryOptions,
 		}).toEqual(consts.UA_TRANSPORT_AFTER_START);
 
 		ua.sendMessage('test', 'FAIL WITH CONNECTION_ERROR PLEASE', {

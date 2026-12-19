@@ -92,7 +92,7 @@ describe('parser', () => {
 		// Parsed data.
 		expectDefined(name);
 		expect(name instanceof NameAddrHeader).toBeTruthy();
-		expect(name.display_name).toBe(
+		expect(name.displayName).toBe(
 			'Iñaki ðđøþ foo "bar" \\\\ \\ \\d \\\\d \\\' \\"sdf\\"'
 		);
 		expect(name.hasParam('qwe')).toBe(true);
@@ -120,10 +120,10 @@ describe('parser', () => {
 		expect(uri.getHeader('nooo')).toBe(undefined);
 
 		// Alter data.
-		name.display_name = 'Foo Bar';
-		expect(name.display_name).toBe('Foo Bar');
-		name.display_name = undefined;
-		expect(name.display_name).toBeUndefined();
+		name.displayName = 'Foo Bar';
+		expect(name.displayName).toBe('Foo Bar');
+		name.displayName = undefined;
+		expect(name.displayName).toBeUndefined();
 		expect(name.toString()).toBe(
 			'<sip:aliCE@versatica.com:6060;transport=tcp;foo=ABc;baz?X-Header-1=AaA1&X-Header-1=AAA2&X-Header-2=BbB>;qwe=QWE;asd'
 		);
@@ -139,7 +139,7 @@ describe('parser', () => {
 		// Parsed data.
 		expectDefined(name);
 		expect(name instanceof NameAddrHeader).toBeTruthy();
-		expect(name.display_name).toBe(buffer.toString());
+		expect(name.displayName).toBe(buffer.toString());
 
 		const uri = name.uri;
 
@@ -151,7 +151,7 @@ describe('parser', () => {
 		expect(uri.port).toBe(undefined);
 	});
 
-	test('parse NameAddr with token display_name', () => {
+	test('parse NameAddr with token displayName', () => {
 		const data =
 			'Foo    Foo Bar\tBaz<SIP:%61liCE@versaTICA.Com:6060;TRansport=TCp;Foo=ABc;baz?X-Header-1=AaA1&X-Header-2=BbB&x-header-1=AAA2>;QWE=QWE;ASd';
 		const name = NameAddrHeader.parse(data);
@@ -159,7 +159,7 @@ describe('parser', () => {
 		// Parsed data.
 		expectDefined(name);
 		expect(name instanceof NameAddrHeader).toBeTruthy();
-		expect(name.display_name).toBe('Foo Foo Bar Baz');
+		expect(name.displayName).toBe('Foo Foo Bar Baz');
 	});
 
 	test('parse NameAddr with no space between DQUOTE and LAQUOT', () => {
@@ -170,10 +170,10 @@ describe('parser', () => {
 		// Parsed data.
 		expectDefined(name);
 		expect(name instanceof NameAddrHeader).toBeTruthy();
-		expect(name.display_name).toBe('Foo');
+		expect(name.displayName).toBe('Foo');
 	});
 
-	test('parse NameAddr with no display_name', () => {
+	test('parse NameAddr with no displayName', () => {
 		const data =
 			'<SIP:%61liCE@versaTICA.Com:6060;TRansport=TCp;Foo=ABc;baz?X-Header-1=AaA1&X-Header-2=BbB&x-header-1=AAA2>;QWE=QWE;ASd';
 		const name = NameAddrHeader.parse(data);
@@ -181,7 +181,7 @@ describe('parser', () => {
 		// Parsed data.
 		expectDefined(name);
 		expect(name instanceof NameAddrHeader).toBeTruthy();
-		expect(name.display_name).toBe(undefined);
+		expect(name.displayName).toBe(undefined);
 	});
 
 	test('parse multiple Contact', () => {
@@ -197,7 +197,7 @@ describe('parser', () => {
 
 		// Parsed data.
 		expect(c1 instanceof NameAddrHeader).toBeTruthy();
-		expect(c1.display_name).toBe('Iñaki @ł€');
+		expect(c1.displayName).toBe('Iñaki @ł€');
 		expect(c1.hasParam('+sip.instance')).toBe(true);
 		expect(c1.hasParam('nooo')).toBe(false);
 		expect(c1.getParam('+SIP.instance')).toBe('"abCD"');
@@ -215,8 +215,8 @@ describe('parser', () => {
 		);
 
 		// Alter data.
-		c1.display_name = '€€€';
-		expect(c1.display_name).toBe('€€€');
+		c1.displayName = '€€€';
+		expect(c1.displayName).toBe('€€€');
 		c1.uri.user = '+999';
 		expect(c1.uri.user).toBe('+999');
 		c1.setParam('+sip.instance', '"zxCV"');
@@ -230,7 +230,7 @@ describe('parser', () => {
 
 		// Parsed data.
 		expect(c2 instanceof NameAddrHeader).toBeTruthy();
-		expect(c2.display_name).toBe(undefined);
+		expect(c2.displayName).toBe(undefined);
 		expect(c2.hasParam('HEADERPARAM')).toBe(true);
 		expect(c2.uri instanceof URI).toBeTruthy();
 		expect(c2.uri.scheme).toBe('sip');
@@ -241,12 +241,12 @@ describe('parser', () => {
 		expect(c2.toString()).toBe('<sip:bob@biloxi.com>;headerparam');
 
 		// Alter data.
-		c2.display_name = '@ł€ĸłæß';
+		c2.displayName = '@ł€ĸłæß';
 		expect(c2.toString()).toBe('"@ł€ĸłæß" <sip:bob@biloxi.com>;headerparam');
 
 		// Parsed data.
 		expect(c3 instanceof NameAddrHeader).toBeTruthy();
-		expect(c3.display_name).toBe(undefined);
+		expect(c3.displayName).toBe(undefined);
 		expect(c3.uri instanceof URI).toBeTruthy();
 		expect(c3.uri.scheme).toBe('sip');
 		expect(c3.uri.user).toBe(undefined);
@@ -271,7 +271,7 @@ describe('parser', () => {
 		expect(via.protocol).toBe('SIP');
 		expect(via.transport).toBe('UDP');
 		expect(via.host).toBe('[1:ab::FF]');
-		expect(via.host_type).toBe('IPv6');
+		expect(via.hostType).toBe('IPv6');
 		expect(via.port).toBe(6060);
 		expect(via.branch).toBe('1234');
 		expect(via.params).toEqual(
@@ -289,7 +289,7 @@ describe('parser', () => {
 		expect(via.protocol).toBe('SIP');
 		expect(via.transport).toBe('UDP');
 		expect(via.host).toBe('[1:ab::FF]');
-		expect(via.host_type).toBe('IPv6');
+		expect(via.hostType).toBe('IPv6');
 		expect(via.port).toBe(6060);
 		expect(via.branch).toBe('1234');
 		expect(via.rport).toBe(1111);
@@ -308,7 +308,7 @@ describe('parser', () => {
 		expect(via.protocol).toBe('SIP');
 		expect(via.transport).toBe('UDP');
 		expect(via.host).toBe('[1:ab::FF]');
-		expect(via.host_type).toBe('IPv6');
+		expect(via.hostType).toBe('IPv6');
 		expect(via.port).toBe(6060);
 		expect(via.branch).toBe('1234');
 		expect(via.rport).toBe(undefined);
@@ -385,7 +385,7 @@ describe('parser', () => {
 
 		expect(state.state).toBe('terminated');
 		expect(state.reason).toBe('Timeout');
-		expect(state.retry_after).toBe(30);
+		expect(state.retryAfter).toBe(30);
 
 		data = 'pending';
 		state = grammar.parse(data, 'Subscription_State');
@@ -448,19 +448,19 @@ describe('parser', () => {
 
 		data = 'versatica.com';
 		expect((parsed = grammar.parse(data, 'host'))).not.toBe(-1);
-		expect(parsed.host_type).toBe('domain');
+		expect(parsed.hostType).toBe('domain');
 
 		data = 'myhost123';
 		expect((parsed = grammar.parse(data, 'host'))).not.toBe(-1);
-		expect(parsed.host_type).toBe('domain');
+		expect(parsed.hostType).toBe('domain');
 
 		data = '1.2.3.4';
 		expect((parsed = grammar.parse(data, 'host'))).not.toBe(-1);
-		expect(parsed.host_type).toBe('IPv4');
+		expect(parsed.hostType).toBe('IPv4');
 
 		data = '[1:0:fF::432]';
 		expect((parsed = grammar.parse(data, 'host'))).not.toBe(-1);
-		expect(parsed.host_type).toBe('IPv6');
+		expect(parsed.hostType).toBe('IPv6');
 
 		data = '1.2.3.444';
 		expect(grammar.parse(data, 'host')).toBe(-1);
@@ -470,11 +470,11 @@ describe('parser', () => {
 
 		data = '1.2.3.bar.qwe-asd.foo';
 		expect((parsed = grammar.parse(data, 'host'))).not.toBe(-1);
-		expect(parsed.host_type).toBe('domain');
+		expect(parsed.hostType).toBe('domain');
 
 		data = '1.2.3.4.bar.qwe-asd.foo';
 		expect((parsed = grammar.parse(data, 'host'))).not.toBe(-1);
-		expect(parsed.host_type).toBe('domain');
+		expect(parsed.hostType).toBe('domain');
 	});
 
 	test('parse Refer-To', () => {
@@ -500,9 +500,9 @@ describe('parser', () => {
 		const data = '5t2gpbrbi72v79p1i8mr;to-tag=03aq91cl9n;from-tag=kun98clbf7';
 
 		expect((parsed = grammar.parse(data, 'Replaces'))).not.toBe(-1);
-		expect(parsed.call_id).toBe('5t2gpbrbi72v79p1i8mr');
-		expect(parsed.to_tag).toBe('03aq91cl9n');
-		expect(parsed.from_tag).toBe('kun98clbf7');
+		expect(parsed.callId).toBe('5t2gpbrbi72v79p1i8mr');
+		expect(parsed.toTag).toBe('03aq91cl9n');
+		expect(parsed.fromTag).toBe('kun98clbf7');
 	});
 
 	test('parse Status Line', () => {
@@ -510,7 +510,7 @@ describe('parser', () => {
 		let parsed;
 
 		expect((parsed = grammar.parse(data, 'Status_Line'))).not.toBe(-1);
-		expect(parsed.status_code).toBe(420);
+		expect(parsed.statusCode).toBe(420);
 	});
 
 	test('parse message', () => {

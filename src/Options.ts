@@ -158,11 +158,11 @@ export type RejectOptions = {
 	 *
 	 * @defaultValue `480`
 	 */
-	status_code?: number;
+	statusCode?: number;
 	/**
 	 * Reason phrase of the response.
 	 */
-	reason_phrase?: string;
+	reasonPhrase?: string;
 };
 
 /**
@@ -236,7 +236,7 @@ export class Options extends EnhancedEventEmitter<OptionsEvents> {
 	 * Local identity. The From header field value when the direction is
 	 * `outgoing`, the To header field value when it is `incoming`.
 	 */
-	get local_identity(): NameAddrHeader | null {
+	get localIdentity(): NameAddrHeader | null {
 		return this.#localIdentity ?? null;
 	}
 
@@ -244,7 +244,7 @@ export class Options extends EnhancedEventEmitter<OptionsEvents> {
 	 * Remote identity. The To header field value when the direction is
 	 * `outgoing`, the From header field value when it is `incoming`.
 	 */
-	get remote_identity(): NameAddrHeader | null {
+	get remoteIdentity(): NameAddrHeader | null {
 		return this.#remoteIdentity ?? null;
 	}
 
@@ -337,7 +337,7 @@ export class Options extends EnhancedEventEmitter<OptionsEvents> {
 	 *
 	 * @internal
 	 */
-	init_incoming(request: IncomingRequest): void {
+	initIncoming(request: IncomingRequest): void {
 		this.#request = request;
 
 		this.#newOptions('remote', request);
@@ -387,7 +387,7 @@ export class Options extends EnhancedEventEmitter<OptionsEvents> {
 	 * @throws
 	 * - {@link NotSupportedError} if the OPTIONS is outgoing.
 	 * - `Error` if the OPTIONS was already replied.
-	 * - `TypeError` if `status_code` is not between 300 and 699.
+	 * - `TypeError` if `statusCode` is not between 300 and 699.
 	 */
 	reject(options: RejectOptions = {}): void {
 		if (this.#direction !== 'incoming') {
@@ -400,13 +400,13 @@ export class Options extends EnhancedEventEmitter<OptionsEvents> {
 			throw new Error('incoming Options already replied');
 		}
 
-		const statusCode = options.status_code || 480;
+		const statusCode = options.statusCode || 480;
 
 		if (statusCode < 300 || statusCode >= 700) {
-			throw new TypeError(`Invalid status_code: ${statusCode}`);
+			throw new TypeError(`Invalid statusCode: ${statusCode}`);
 		}
 
-		const reasonPhrase = options.reason_phrase;
+		const reasonPhrase = options.reasonPhrase;
 		const extraHeaders = utils.cloneArray(options.extraHeaders);
 		const body = options.body;
 
@@ -428,19 +428,19 @@ export class Options extends EnhancedEventEmitter<OptionsEvents> {
 		}
 
 		switch (true) {
-			case /^1[0-9]{2}$/.test(String(response.status_code)): {
+			case /^1[0-9]{2}$/.test(String(response.statusCode)): {
 				// Ignore provisional responses.
 				break;
 			}
 
-			case /^2[0-9]{2}$/.test(String(response.status_code)): {
+			case /^2[0-9]{2}$/.test(String(response.statusCode)): {
 				this.#succeeded('remote', response);
 
 				break;
 			}
 
 			default: {
-				const cause = utils.sipErrorCause(response.status_code);
+				const cause = utils.sipErrorCause(response.statusCode);
 
 				this.#failed('remote', response, cause);
 

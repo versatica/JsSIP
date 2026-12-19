@@ -4,7 +4,7 @@ import { URI } from './URI';
 
 export const noop = (): void => {};
 
-export const str_utf8_length = (string: string): number =>
+export const strUtf8Length = (string: string): number =>
 	unescape(encodeURIComponent(string)).length;
 
 // Used by 'hasMethods'.
@@ -92,7 +92,7 @@ export const hostType = (host?: string): string | undefined => {
 		const parsed = grammar.parse(host, 'host');
 
 		if (parsed !== -1) {
-			return parsed.host_type;
+			return parsed.hostType;
 		}
 
 		return undefined;
@@ -256,9 +256,9 @@ export const headerize = (string: string): string => {
 	return HEADER_EXCEPTIONS.get(hname) ?? hname;
 };
 
-export const sipErrorCause = (status_code: number): Cause => {
+export const sipErrorCause = (statusCode: number): Cause => {
 	for (const cause in SIP_ERROR_CAUSES) {
-		if (SIP_ERROR_CAUSES[cause]!.includes(status_code)) {
+		if (SIP_ERROR_CAUSES[cause]!.includes(statusCode)) {
 			return (Cause as Record<string, Cause>)[cause]!;
 		}
 	}

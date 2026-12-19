@@ -6,6 +6,7 @@ The media of a call is carried by a `MediaHandler` the application builds and gi
 
 **Breaking changes**
 
+- Every public name is `camelCase`. For example `authorization_user` is `authorizationUser`, `call_id` is `callId` and `status_code` is `statusCode`.
 - RTCSession: `call()` and `answer()` take a required `mediaHandler`.
 - RTCSession: JsSIP no longer calls `getUserMedia()`.
 - RTCSession: `mediaConstraints` and `mediaStream` are removed. Use the `tracks` option of `WebRTCMediaHandler`.

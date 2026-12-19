@@ -53,7 +53,7 @@ export type ReferNotifyEvent = {
 	 * Status line of the `message/sipfrag` body of the NOTIFY, so the status
 	 * the transferred call has reached.
 	 */
-	status_line: grammar.StatusLine;
+	statusLine: grammar.StatusLine;
 };
 
 /**
@@ -117,9 +117,9 @@ export type ReferSubscriberEventHandlers = {
  */
 export interface ReplacedSession {
 	readonly dialog: { id: DialogId } | null;
-	readonly request: { call_id?: string } | null;
-	readonly from_tag: string | null;
-	readonly to_tag: string | null;
+	readonly request: { callId?: string } | null;
+	readonly fromTag: string | null;
+	readonly toTag: string | null;
 }
 
 /**
@@ -246,13 +246,13 @@ export class ReferSubscriber extends EnhancedEventEmitter<ReferSubscriberEvents>
 			// RFC 3891 section 3: to-tag is the remote tag and from-tag the local
 			// tag of the dialog to replace, whoever sent the initial INVITE.
 			if (dialog) {
-				replaces = dialog.id.call_id;
-				replaces += `;to-tag=${dialog.id.remote_tag}`;
-				replaces += `;from-tag=${dialog.id.local_tag}`;
+				replaces = dialog.id.callId;
+				replaces += `;to-tag=${dialog.id.remoteTag}`;
+				replaces += `;from-tag=${dialog.id.localTag}`;
 			} else {
-				replaces = `${options.replaces.request?.call_id}`;
-				replaces += `;to-tag=${options.replaces.to_tag}`;
-				replaces += `;from-tag=${options.replaces.from_tag}`;
+				replaces = `${options.replaces.request?.callId}`;
+				replaces += `;to-tag=${options.replaces.toTag}`;
+				replaces += `;from-tag=${options.replaces.fromTag}`;
 			}
 
 			replaces = encodeURIComponent(replaces);
@@ -303,8 +303,8 @@ export class ReferSubscriber extends EnhancedEventEmitter<ReferSubscriberEvents>
 					this.#requestFailed(null, Cause.DIALOG_ERROR);
 				});
 
-				requestSender.on('@authenticated', authenticated_request => {
-					this.#id = authenticated_request.cseq;
+				requestSender.on('@authenticated', authenticatedRequest => {
+					this.#id = authenticatedRequest.cseq;
 					this.emit('authenticated');
 				});
 
@@ -331,12 +331,12 @@ export class ReferSubscriber extends EnhancedEventEmitter<ReferSubscriberEvents>
 			return;
 		}
 
-		const status_line: grammar.StatusLine | -1 = grammar.parse(
+		const statusLine: grammar.StatusLine | -1 = grammar.parse(
 			request.body.trim().split('\r\n', 1)[0]!,
 			'Status_Line'
 		);
 
-		if (status_line === -1) {
+		if (statusLine === -1) {
 			logger.debug(
 				`receiveNotify() | error parsing NOTIFY body: "${request.body}"`
 			);
@@ -344,16 +344,16 @@ export class ReferSubscriber extends EnhancedEventEmitter<ReferSubscriberEvents>
 			return;
 		}
 
-		const statusCode = status_line.status_code;
+		const statusCode = statusLine.statusCode;
 
 		if (statusCode === 100) {
-			this.emit('trying', { request, status_line });
+			this.emit('trying', { request, statusLine });
 		} else if (statusCode < 200) {
-			this.emit('progress', { request, status_line });
+			this.emit('progress', { request, statusLine });
 		} else if (statusCode < 300) {
-			this.emit('accepted', { request, status_line });
+			this.emit('accepted', { request, statusLine });
 		} else {
-			this.emit('failed', { request, status_line });
+			this.emit('failed', { request, statusLine });
 		}
 	}
 

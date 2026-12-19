@@ -78,9 +78,9 @@ describe('Dialog.Create()', () => {
 
 		// RFC 3261 12.1.1: the local tag of a UAS dialog is the To tag.
 		expect(dialog.id).toMatchObject({
-			call_id: 'the-call-id',
-			local_tag: 'localtag',
-			remote_tag: 'remotetag',
+			callId: 'the-call-id',
+			localTag: 'localtag',
+			remoteTag: 'remotetag',
 		});
 
 		// The key the UA indexes dialogs by.
@@ -214,7 +214,7 @@ async function receiveInvite(
 }
 
 describe('a session receiving an INVITE that cannot establish a dialog', () => {
-	// The counterpart of the SUBSCRIBE cases above. `init_incoming()` creates
+	// The counterpart of the SUBSCRIBE cases above. `initIncoming()` creates
 	// the early dialog before the UA emits 'newRTCSession', so an INVITE that
 	// cannot form one is answered before any session reaches the application
 	// and none is ever registered with the UA.

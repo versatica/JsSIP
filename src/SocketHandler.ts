@@ -38,12 +38,12 @@ export interface SocketHandler {
 	 * requests when the UA is configured with a preloaded route (for example
 	 * `sip:sip.example.com:443;transport=ws`).
 	 */
-	readonly sip_uri: string;
+	readonly sipUri: string;
 	/**
 	 * Transport protocol to announce in the Via header field of outgoing
 	 * requests (for example `WSS`).
 	 */
-	via_transport: string;
+	viaTransport: string;
 
 	/**
 	 * Called by us when the socket availability for sending and
@@ -167,22 +167,20 @@ export const isSocketHandler = (socket: unknown): socket is SocketHandler => {
 			throw new Error('Missing or invalid JsSIP.SocketHandler url property');
 		}
 
-		if (!isString(candidate.via_transport)) {
+		if (!isString(candidate.viaTransport)) {
 			logger.warn(
-				'missing or invalid JsSIP.SocketHandler via_transport property'
+				'missing or invalid JsSIP.SocketHandler viaTransport property'
 			);
 
 			throw new Error(
-				'Missing or invalid JsSIP.SocketHandler via_transport property'
+				'Missing or invalid JsSIP.SocketHandler viaTransport property'
 			);
 		}
 
-		if (grammar.parse(candidate.sip_uri!, 'SIP_URI') === -1) {
-			logger.warn('missing or invalid JsSIP.SocketHandler sip_uri property');
+		if (grammar.parse(candidate.sipUri!, 'SIP_URI') === -1) {
+			logger.warn('missing or invalid JsSIP.SocketHandler sipUri property');
 
-			throw new Error(
-				'missing or invalid JsSIP.SocketHandler sip_uri property'
-			);
+			throw new Error('missing or invalid JsSIP.SocketHandler sipUri property');
 		}
 	} catch (error) {
 		return false;

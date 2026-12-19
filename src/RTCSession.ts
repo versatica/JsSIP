@@ -135,11 +135,11 @@ export type RejectOptions = ExtraHeaders & {
 	/**
 	 * Status code of the response, between 300 and 699.
 	 */
-	status_code?: number;
+	statusCode?: number;
 	/**
 	 * Reason phrase of the response.
 	 */
-	reason_phrase?: string;
+	reasonPhrase?: string;
 };
 
 /**
@@ -466,7 +466,7 @@ export type ReInviteEvent = {
  */
 export type ReferEvent = {
 	/**
-	 * The REFER that arrived, whose `refer_to` holds the target.
+	 * The REFER that arrived, whose `referTo` holds the target.
 	 */
 	request: IncomingRequest;
 	/**
@@ -795,7 +795,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 	 * Our own identity, so the From of an outgoing call and the To of an
 	 * incoming one.
 	 */
-	get local_identity(): NameAddrHeader | null {
+	get localIdentity(): NameAddrHeader | null {
 		return this.#localIdentity ?? null;
 	}
 
@@ -803,21 +803,21 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 	 * The peer's identity, so the To of an outgoing call and the From of an
 	 * incoming one.
 	 */
-	get remote_identity(): NameAddrHeader | null {
+	get remoteIdentity(): NameAddrHeader | null {
 		return this.#remoteIdentity ?? null;
 	}
 
 	/**
 	 * When the call was answered, taken at the `accepted` event.
 	 */
-	get start_time(): Date | null {
+	get startTime(): Date | null {
 		return this.#startTime ?? null;
 	}
 
 	/**
 	 * When the call ended, taken at the `ended` event.
 	 */
-	get end_time(): Date | null {
+	get endTime(): Date | null {
 		return this.#endTime ?? null;
 	}
 
@@ -974,7 +974,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 		const anonymous = options.anonymous || false;
 
 		const requestParams: OutgoingRequestParams = {
-			from_tag: this.#fromTag,
+			fromTag: this.#fromTag,
 		};
 
 		this.#contact = this.#ua.contact.toString({
@@ -983,15 +983,15 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 		});
 
 		if (anonymous) {
-			requestParams.from_display_name = 'Anonymous';
-			requestParams.from_uri = new URI('sip', 'anonymous', 'anonymous.invalid');
+			requestParams.fromDisplayName = 'Anonymous';
+			requestParams.fromUri = new URI('sip', 'anonymous', 'anonymous.invalid');
 
 			extraHeaders.push(
 				`P-Preferred-Identity: ${this.#ua.configuration.uri.toString()}`
 			);
 			extraHeaders.push('Privacy: id');
 		} else if (options.fromUserName) {
-			requestParams.from_uri = new URI(
+			requestParams.fromUri = new URI(
 				'sip',
 				options.fromUserName,
 				this.#ua.configuration.uri.host
@@ -1003,7 +1003,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 		}
 
 		if (options.fromDisplayName) {
-			requestParams.from_display_name = options.fromDisplayName;
+			requestParams.fromDisplayName = options.fromDisplayName;
 		}
 
 		extraHeaders.push(`Contact: ${this.#contact}`);
@@ -1022,7 +1022,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 			extraHeaders
 		);
 
-		this.#id = `${this.#request.call_id}${this.#fromTag}`;
+		this.#id = `${this.#request.callId}${this.#fromTag}`;
 
 		// Set internal properties.
 		this.#direction = 'outgoing';
@@ -1045,8 +1045,8 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 	 *
 	 * @internal
 	 */
-	init_incoming(request: IncomingRequest, initCallback?: InitCallback): void {
-		logger.debug('init_incoming()');
+	initIncoming(request: IncomingRequest, initCallback?: InitCallback): void {
+		logger.debug('initIncoming()');
 
 		let expires;
 		const contentType = request.hasHeader('Content-Type')
@@ -1061,7 +1061,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 		}
 
 		// The From tag is mandatory to create a dialog.
-		if (!request.from_tag) {
+		if (!request.fromTag) {
 			logger.debug('invalid INVITE, no From tag');
 
 			request.reply(400, 'Missing From tag');
@@ -1071,8 +1071,8 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 
 		// Session parameter initialization.
 		this.#status = Status.INVITE_RECEIVED;
-		this.#fromTag = request.from_tag;
-		this.#id = `${request.call_id}${request.from_tag}`;
+		this.#fromTag = request.fromTag;
+		this.#id = `${request.callId}${request.fromTag}`;
 		this.#request = request;
 		this.#contact = this.#ua.contact.toString();
 
@@ -1081,9 +1081,9 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 			expires = Number(request.getHeader('expires')) * 1000;
 		}
 
-		// Set the to_tag before
+		// Set the toTag before
 		// replying a response code that will create a dialog.
-		request.to_tag = utils.newTag();
+		request.toTag = utils.newTag();
 
 		/**
 		 * A dialog creation error can only be caused by the received request,
@@ -1222,8 +1222,8 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 		const body = options.body;
 
 		let cancelReason;
-		let statusCode = options.status_code;
-		let reasonPhrase = options.reason_phrase;
+		let statusCode = options.statusCode;
+		let reasonPhrase = options.reasonPhrase;
 
 		switch (this.#status) {
 			// - UAC -
@@ -1233,7 +1233,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 				logger.debug('canceling session');
 
 				if (statusCode && (statusCode < 200 || statusCode >= 700)) {
-					throw new TypeError(`Invalid status_code: ${statusCode}`);
+					throw new TypeError(`Invalid statusCode: ${statusCode}`);
 				} else if (statusCode) {
 					reasonPhrase =
 						reasonPhrase || JsSIP_C.REASON_PHRASE[statusCode] || '';
@@ -1266,7 +1266,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 				statusCode = statusCode || 480;
 
 				if (statusCode < 300 || statusCode >= 700) {
-					throw new TypeError(`Invalid status_code: ${statusCode}`);
+					throw new TypeError(`Invalid statusCode: ${statusCode}`);
 				}
 
 				this.#incoming.reply(statusCode, reasonPhrase, extraHeaders, body);
@@ -1280,10 +1280,10 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 				logger.debug('terminating session');
 
 				reasonPhrase =
-					options.reason_phrase || JsSIP_C.REASON_PHRASE[statusCode!] || '';
+					options.reasonPhrase || JsSIP_C.REASON_PHRASE[statusCode!] || '';
 
 				if (statusCode && (statusCode < 200 || statusCode >= 700)) {
-					throw new TypeError(`Invalid status_code: ${statusCode}`);
+					throw new TypeError(`Invalid statusCode: ${statusCode}`);
 				} else if (statusCode) {
 					extraHeaders.push(
 						`Reason: SIP ;cause=${statusCode}; text="${reasonPhrase}"`
@@ -1298,7 +1298,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 				if (
 					this.#status === Status.WAITING_FOR_ACK &&
 					this.#direction === 'incoming' &&
-					this.#incoming.server_transaction!.state !==
+					this.#incoming.serverTransaction!.state !==
 						TransactionStatus.TERMINATED
 				) {
 					// The teardown below leaves the dialog alive: the ACK comes in
@@ -1330,9 +1330,9 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 					};
 
 					// .., or when the INVITE transaction times out
-					this.#incoming.server_transaction!.on('@statechanged', () => {
+					this.#incoming.serverTransaction!.on('@statechanged', () => {
 						if (
-							this.#incoming.server_transaction!.state ===
+							this.#incoming.serverTransaction!.state ===
 							TransactionStatus.TERMINATED
 						) {
 							sendBye();
@@ -1688,8 +1688,8 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 		const onFailed = (): void => {
 			this.terminate({
 				cause: Cause.MEDIA_ERROR,
-				status_code: 500,
-				reason_phrase: 'Hold Failed',
+				statusCode: 500,
+				reasonPhrase: 'Hold Failed',
 			});
 		};
 
@@ -1754,8 +1754,8 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 		const onFailed = (): void => {
 			this.terminate({
 				cause: Cause.MEDIA_ERROR,
-				status_code: 500,
-				reason_phrase: 'Unhold Failed',
+				statusCode: 500,
+				reasonPhrase: 'Unhold Failed',
 			});
 		};
 
@@ -1808,8 +1808,8 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 		const onFailed = (): void => {
 			this.terminate({
 				cause: Cause.MEDIA_ERROR,
-				status_code: 500,
-				reason_phrase: 'Media Renegotiation Failed',
+				statusCode: 500,
+				reasonPhrase: 'Media Renegotiation Failed',
 			});
 		};
 
@@ -1989,7 +1989,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 						if (!request.body) {
 							this.terminate({
 								cause: Cause.MISSING_SDP,
-								status_code: 400,
+								statusCode: 400,
 							});
 
 							break;
@@ -2019,7 +2019,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 
 								this.terminate({
 									cause: Cause.BAD_MEDIA_DESCRIPTION,
-									status_code: 488,
+									statusCode: 488,
 								});
 							});
 					} else if (!this.#isConfirmed) {
@@ -2073,9 +2073,9 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 							: undefined;
 
 						if (contentType?.match(/^application\/dtmf-relay/i)) {
-							this.#createDTMF().init_incoming(request);
+							this.#createDTMF().initIncoming(request);
 						} else if (contentType !== undefined) {
-							this.#createInfo().init_incoming(request);
+							this.#createInfo().initIncoming(request);
 						} else {
 							request.reply(415);
 						}
@@ -2131,8 +2131,8 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 
 		if (this.#status !== Status.TERMINATED) {
 			this.terminate({
-				status_code: 500,
-				reason_phrase: Cause.CONNECTION_ERROR,
+				statusCode: 500,
+				reasonPhrase: Cause.CONNECTION_ERROR,
 				cause: Cause.CONNECTION_ERROR,
 			});
 		}
@@ -2146,8 +2146,8 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 
 		if (this.#status !== Status.TERMINATED) {
 			this.terminate({
-				status_code: 408,
-				reason_phrase: Cause.REQUEST_TIMEOUT,
+				statusCode: 408,
+				reasonPhrase: Cause.REQUEST_TIMEOUT,
 				cause: Cause.REQUEST_TIMEOUT,
 			});
 		}
@@ -2161,8 +2161,8 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 
 		if (this.#status !== Status.TERMINATED) {
 			this.terminate({
-				status_code: 500,
-				reason_phrase: Cause.DIALOG_ERROR,
+				statusCode: 500,
+				reasonPhrase: Cause.DIALOG_ERROR,
 				cause: Cause.DIALOG_ERROR,
 			});
 		}
@@ -2188,8 +2188,8 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 
 		// Another INVITE transaction is in progress.
 		if (
-			this.#dialog.uac_pending_reply === true ||
-			this.#dialog.uas_pending_reply === true
+			this.#dialog.uacPendingReply === true ||
+			this.#dialog.uasPendingReply === true
 		) {
 			logger.debug(
 				'isReadyToReOffer() | there is another INVITE/UPDATE transaction in progress'
@@ -2224,7 +2224,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 	 *
 	 * @internal
 	 */
-	get from_tag(): string | null {
+	get fromTag(): string | null {
 		return this.#fromTag ?? null;
 	}
 
@@ -2233,7 +2233,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 	 *
 	 * @internal
 	 */
-	get to_tag(): string | null {
+	get toTag(): string | null {
 		return this.#toTag ?? null;
 	}
 
@@ -2515,12 +2515,12 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 		type: DialogType,
 		early?: boolean
 	): boolean {
-		const localTag = type === 'UAS' ? message.to_tag : message.from_tag;
-		const remoteTag = type === 'UAS' ? message.from_tag : message.to_tag;
+		const localTag = type === 'UAS' ? message.toTag : message.fromTag;
+		const remoteTag = type === 'UAS' ? message.fromTag : message.toTag;
 		// `String()` because the three come off a message and may be missing, in
 		// which case the key names no stored dialog, as it always has.
 		const id = new DialogId(
-			String(message.call_id),
+			String(message.callId),
 			String(localTag),
 			String(remoteTag)
 		).toString();
@@ -2565,8 +2565,8 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 
 		// Confirmed Dialog.
 		else {
-			this.#fromTag = message.from_tag ?? undefined;
-			this.#toTag = message.to_tag ?? undefined;
+			this.#fromTag = message.fromTag ?? undefined;
+			this.#toTag = message.toTag ?? undefined;
 
 			// In case the dialog is in _early_ state, update it.
 			if (earlyDialog) {
@@ -2630,8 +2630,8 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 		): false | void {
 			rejected = true;
 
-			const statusCode = options.status_code || 403;
-			const reasonPhrase = options.reason_phrase || '';
+			const statusCode = options.statusCode || 403;
+			const reasonPhrase = options.reasonPhrase || '';
 			const extraHeaders = utils.cloneArray(options.extraHeaders);
 
 			if (this.#status !== Status.CONFIRMED) {
@@ -2639,7 +2639,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 			}
 
 			if (statusCode < 300 || statusCode >= 700) {
-				throw new TypeError(`Invalid status_code: ${statusCode}`);
+				throw new TypeError(`Invalid statusCode: ${statusCode}`);
 			}
 
 			request.reply(statusCode, reasonPhrase, extraHeaders);
@@ -2734,8 +2734,8 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 		): false | void {
 			rejected = true;
 
-			const statusCode = options.status_code || 403;
-			const reasonPhrase = options.reason_phrase || '';
+			const statusCode = options.statusCode || 403;
+			const reasonPhrase = options.reasonPhrase || '';
 			const extraHeaders = utils.cloneArray(options.extraHeaders);
 
 			if (this.#status !== Status.CONFIRMED) {
@@ -2743,7 +2743,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 			}
 
 			if (statusCode < 300 || statusCode >= 700) {
-				throw new TypeError(`Invalid status_code: ${statusCode}`);
+				throw new TypeError(`Invalid statusCode: ${statusCode}`);
 			}
 
 			request.reply(statusCode, reasonPhrase, extraHeaders);
@@ -2851,14 +2851,14 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 	#receiveRefer(request: IncomingRequest): void {
 		logger.debug('receiveRefer()');
 
-		if (!request.refer_to) {
+		if (!request.referTo) {
 			logger.debug('no Refer-To header field present in REFER');
 			request.reply(400);
 
 			return;
 		}
 
-		if (request.refer_to.uri.scheme !== JsSIP_C.SIP) {
+		if (request.referTo.uri.scheme !== JsSIP_C.SIP) {
 			logger.debug('Refer-To header field points to a non-SIP URI scheme');
 			request.reply(416);
 
@@ -2867,8 +2867,8 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 
 		let replaces: string | undefined;
 
-		if (request.refer_to.uri.hasHeader('replaces')) {
-			replaces = utils.validateReplaces(request.refer_to.uri);
+		if (request.referTo.uri.hasHeader('replaces')) {
+			replaces = utils.validateReplaces(request.referTo.uri);
 
 			if (replaces === undefined) {
 				logger.debug('Refer-To header field carries an unusable Replaces');
@@ -2923,8 +2923,8 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 			session.on('progress', event => {
 				if (event.originator === 'remote') {
 					notifier.notify(
-						event.response.status_code,
-						event.response.reason_phrase
+						event.response.statusCode,
+						event.response.reasonPhrase
 					);
 				}
 			});
@@ -2933,8 +2933,8 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 			session.on('accepted', event => {
 				if (event.originator === 'remote') {
 					notifier.notify(
-						event.response.status_code,
-						event.response.reason_phrase
+						event.response.statusCode,
+						event.response.reasonPhrase
 					);
 				}
 			});
@@ -2942,8 +2942,8 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 			session.on('@failed', ({ message, cause }) => {
 				if (message) {
 					notifier.notify(
-						(message as IncomingResponse).status_code,
-						(message as IncomingResponse).reason_phrase
+						(message as IncomingResponse).statusCode,
+						(message as IncomingResponse).reasonPhrase
 					);
 				} else {
 					notifier.notify(487, cause);
@@ -2956,7 +2956,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 				options.extraHeaders.push(`Replaces: ${replaces}`);
 			}
 
-			const targetUri = request.refer_to!.uri.clone();
+			const targetUri = request.referTo!.uri.clone();
 
 			targetUri.clearHeaders();
 			session.connect(targetUri, options, initCallback);
@@ -3058,7 +3058,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 				this.terminate();
 			});
 
-			session.init_incoming(request, initCallback);
+			session.initIncoming(request, initCallback);
 		}
 
 		function reject(this: RTCSession): void {
@@ -3152,15 +3152,15 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 		// Handle 2XX retransmissions and responses from forked requests.
 		if (
 			this.#dialog &&
-			response.status_code >= 200 &&
-			response.status_code <= 299
+			response.statusCode >= 200 &&
+			response.statusCode <= 299
 		) {
 			// If it is a retransmission from the endpoint that established
 			// the dialog, send an ACK
 			if (
-				this.#dialog.id.call_id === response.call_id &&
-				this.#dialog.id.local_tag === response.from_tag &&
-				this.#dialog.id.remote_tag === response.to_tag
+				this.#dialog.id.callId === response.callId &&
+				this.#dialog.id.localTag === response.fromTag &&
+				this.#dialog.id.remoteTag === response.toTag
 			) {
 				this.sendRequest(Method.ACK);
 
@@ -3194,9 +3194,9 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 
 		// Proceed to cancellation if the user requested.
 		if (this.#isCanceled) {
-			if (response.status_code >= 100 && response.status_code < 200) {
+			if (response.statusCode >= 100 && response.statusCode < 200) {
 				this.#outgoing.cancel(this.#cancelReason);
-			} else if (response.status_code >= 200 && response.status_code < 299) {
+			} else if (response.statusCode >= 200 && response.statusCode < 299) {
 				this.#acceptAndTerminate(response);
 			}
 
@@ -3211,15 +3211,15 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 		}
 
 		switch (true) {
-			case /^100$/.test(String(response.status_code)): {
+			case /^100$/.test(String(response.statusCode)): {
 				this.#status = Status.PROVISIONAL_RESPONSE_RECEIVED;
 
 				break;
 			}
 
-			case /^1[0-9]{2}$/.test(String(response.status_code)): {
+			case /^1[0-9]{2}$/.test(String(response.statusCode)): {
 				// Do nothing with 1xx responses without To tag.
-				if (!response.to_tag) {
+				if (!response.toTag) {
 					logger.debug('1xx response received without to tag');
 
 					break;
@@ -3259,7 +3259,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 				break;
 			}
 
-			case /^2[0-9]{2}$/.test(String(response.status_code)): {
+			case /^2[0-9]{2}$/.test(String(response.statusCode)): {
 				this.#status = Status.CONFIRMED;
 
 				if (!response.body) {
@@ -3321,7 +3321,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 			}
 
 			default: {
-				const cause = utils.sipErrorCause(response.status_code);
+				const cause = utils.sipErrorCause(response.statusCode);
 
 				this.#failed('remote', response, cause);
 			}
@@ -3611,17 +3611,17 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 
 	#acceptAndTerminate(
 		response: IncomingResponse,
-		status_code?: number,
-		reason_phrase?: string
+		statusCode?: number,
+		reasonPhrase?: string
 	): void {
 		logger.debug('acceptAndTerminate()');
 
 		const extraHeaders = [];
 
-		if (status_code) {
-			reason_phrase = reason_phrase || JsSIP_C.REASON_PHRASE[status_code] || '';
+		if (statusCode) {
+			reasonPhrase = reasonPhrase || JsSIP_C.REASON_PHRASE[statusCode] || '';
 			extraHeaders.push(
-				`Reason: SIP ;cause=${status_code}; text="${reason_phrase}"`
+				`Reason: SIP ;cause=${statusCode}; text="${reasonPhrase}"`
 			);
 		}
 
@@ -3707,11 +3707,11 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 		let sessionExpiresRefresher;
 
 		if (
-			request.session_expires &&
-			request.session_expires >= JsSIP_C.MIN_SESSION_EXPIRES_SEC
+			request.sessionExpires &&
+			request.sessionExpires >= JsSIP_C.MIN_SESSION_EXPIRES_SEC
 		) {
-			this.#sessionTimers.currentExpires = request.session_expires;
-			sessionExpiresRefresher = request.session_expires_refresher || 'uas';
+			this.#sessionTimers.currentExpires = request.sessionExpires;
+			sessionExpiresRefresher = request.sessionExpiresRefresher || 'uas';
 		} else {
 			this.#sessionTimers.currentExpires = this.#sessionTimers.defaultExpires;
 			sessionExpiresRefresher = 'uas';
@@ -3737,11 +3737,11 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 		let sessionExpiresRefresher;
 
 		if (
-			response.session_expires &&
-			response.session_expires >= JsSIP_C.MIN_SESSION_EXPIRES_SEC
+			response.sessionExpires &&
+			response.sessionExpires >= JsSIP_C.MIN_SESSION_EXPIRES_SEC
 		) {
-			this.#sessionTimers.currentExpires = response.session_expires;
-			sessionExpiresRefresher = response.session_expires_refresher || 'uac';
+			this.#sessionTimers.currentExpires = response.sessionExpires;
+			sessionExpiresRefresher = response.sessionExpiresRefresher || 'uac';
 		} else {
 			this.#sessionTimers.currentExpires = this.#sessionTimers.defaultExpires;
 			sessionExpiresRefresher = 'uac';
@@ -3792,8 +3792,8 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 
 				this.terminate({
 					cause: Cause.REQUEST_TIMEOUT,
-					status_code: 408,
-					reason_phrase: 'Session Timer Expired',
+					statusCode: 408,
+					reasonPhrase: 'Session Timer Expired',
 				});
 			}, expires! * 1100);
 		}

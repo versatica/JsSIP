@@ -336,8 +336,8 @@ export class IncomingMessageBuilder {
 	 */
 	buildResponse(
 		data: string,
-		status_code: number,
-		reason_phrase: string,
+		statusCode: number,
+		reasonPhrase: string,
 		body: string
 	): IncomingResponse | undefined {
 		// RFC 3261 8.1.3.3. A response takes its method from its CSeq.
@@ -353,7 +353,7 @@ export class IncomingMessageBuilder {
 			return undefined;
 		}
 
-		return new IncomingResponse({ ...params, status_code, reason_phrase });
+		return new IncomingResponse({ ...params, statusCode, reasonPhrase });
 	}
 
 	#params(
@@ -379,17 +379,17 @@ export class IncomingMessageBuilder {
 			headers: this.#headers,
 			method,
 			via: this.#via,
-			via_branch: this.#viaBranch,
-			call_id: this.#callId,
+			viaBranch: this.#viaBranch,
+			callId: this.#callId,
 			cseq: this.#cseq,
 			from: this.#from,
-			from_tag: this.#fromTag,
+			fromTag: this.#fromTag,
 			to: this.#to,
-			to_tag: this.#toTag,
+			toTag: this.#toTag,
 			body,
-			session_expires: this.#sessionExpires,
-			session_expires_refresher: this.#sessionExpiresRefresher,
-			refer_to: this.#referTo,
+			sessionExpires: this.#sessionExpires,
+			sessionExpiresRefresher: this.#sessionExpiresRefresher,
+			referTo: this.#referTo,
 			replaces: this.#replaces,
 			event: this.#event,
 		};

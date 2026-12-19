@@ -24,7 +24,7 @@ import {
 	createRandomToken,
 	headerize,
 	newTag,
-	str_utf8_length,
+	strUtf8Length,
 } from './utils';
 
 const logger = new Logger('SIPMessage');
@@ -70,36 +70,36 @@ export type OutgoingRequestParams = {
 	/**
 	 * Value of the Call-ID header field. A random one when not given.
 	 */
-	call_id?: string;
+	callId?: string;
 	/**
 	 * Address of the From header field. The one the UA is configured with when
 	 * not given.
 	 */
-	from_uri?: URI;
+	fromUri?: URI;
 	/**
 	 * Tag parameter of the From header field. A random one when not given.
 	 */
-	from_tag?: string;
+	fromTag?: string;
 	/**
 	 * Display name of the From header field.
 	 */
-	from_display_name?: string;
+	fromDisplayName?: string;
 	/**
 	 * Address of the To header field. The Request-URI when not given.
 	 */
-	to_uri?: URI;
+	toUri?: URI;
 	/**
 	 * Tag parameter of the To header field.
 	 */
-	to_tag?: string;
+	toTag?: string;
 	/**
 	 * Display name of the To header field.
 	 */
-	to_display_name?: string;
+	toDisplayName?: string;
 	/**
 	 * Values of the Route header field, in the order they are written.
 	 */
-	route_set?: OutgoingHeaderValue[];
+	routeSet?: OutgoingHeaderValue[];
 };
 
 // TODO: The `*Like` types below are structural views of modules that are still
@@ -190,7 +190,7 @@ export class OutgoingRequest {
 	/**
 	 * Value of the Call-ID header field.
 	 */
-	call_id: string;
+	callId: string;
 	/**
 	 * The CSeq number.
 	 */
@@ -258,10 +258,10 @@ export class OutgoingRequest {
 		// Fill the Common SIP Request Headers.
 
 		// Route.
-		if (params.route_set) {
-			this.setHeader('route', params.route_set);
+		if (params.routeSet) {
+			this.setHeader('route', params.routeSet);
 		} else if (context.configuration.usePreloadedRoute) {
-			this.setHeader('route', `<${context.transport.sip_uri};lr>`);
+			this.setHeader('route', `<${context.transport.sipUri};lr>`);
 		}
 
 		// Via. Empty header, will be filled by the client transaction.
@@ -271,26 +271,24 @@ export class OutgoingRequest {
 		this.setHeader('max-forwards', JsSIP_C.MAX_FORWARDS);
 
 		// To
-		const toUri = params.to_uri || ruri;
-		const toParams = params.to_tag ? new Map([['tag', params.to_tag]]) : null;
+		const toUri = params.toUri || ruri;
+		const toParams = params.toTag ? new Map([['tag', params.toTag]]) : null;
 		// NOTE: `NameAddrHeader` tolerates a `null` display name, its setter
 		// stores it as is, hence the cast.
 		const toDisplayName = (
-			typeof params.to_display_name !== 'undefined'
-				? params.to_display_name
-				: null
+			typeof params.toDisplayName !== 'undefined' ? params.toDisplayName : null
 		) as string | undefined;
 
 		this.to = new NameAddrHeader(toUri, toDisplayName, toParams);
 		this.setHeader('to', this.to.toString());
 
 		// From.
-		const fromUri = params.from_uri || context.configuration.uri;
-		const fromParams = new Map([['tag', params.from_tag || newTag()]]);
+		const fromUri = params.fromUri || context.configuration.uri;
+		const fromParams = new Map([['tag', params.fromTag || newTag()]]);
 		let displayName: string | null;
 
-		if (typeof params.from_display_name !== 'undefined') {
-			displayName = params.from_display_name;
+		if (typeof params.fromDisplayName !== 'undefined') {
+			displayName = params.fromDisplayName;
 		} else if (context.configuration.displayName) {
 			displayName = context.configuration.displayName;
 		} else {
@@ -306,9 +304,9 @@ export class OutgoingRequest {
 
 		// Call-ID.
 		const callId =
-			params.call_id || context.callIdPrefix + createRandomToken(15);
+			params.callId || context.callIdPrefix + createRandomToken(15);
 
-		this.call_id = callId;
+		this.callId = callId;
 		this.setHeader('call-id', callId);
 
 		// CSeq.
@@ -473,7 +471,7 @@ export class OutgoingRequest {
 					supported.push('timer');
 				}
 
-				if (this.context.contact.pub_gruu || this.context.contact.temp_gruu) {
+				if (this.context.contact.pubGruu || this.context.contact.tempGruu) {
 					supported.push('gruu');
 				}
 
@@ -504,7 +502,7 @@ export class OutgoingRequest {
 		msg += `User-Agent: ${userAgent}\r\n`;
 
 		if (this.body) {
-			const length = str_utf8_length(this.body);
+			const length = strUtf8Length(this.body);
 
 			msg += `Content-Length: ${length}\r\n\r\n`;
 			msg += this.body;
@@ -532,7 +530,7 @@ export class OutgoingRequest {
 		request.extraHeaders = cloneArray(this.extraHeaders);
 		request.to = this.to;
 		request.from = this.from;
-		request.call_id = this.call_id;
+		request.callId = this.callId;
 		request.cseq = this.cseq;
 
 		return request;
@@ -588,7 +586,7 @@ export class InitialOutgoingInviteRequest extends OutgoingRequest {
 		request.extraHeaders = cloneArray(this.extraHeaders);
 		request.to = this.to;
 		request.from = this.from;
-		request.call_id = this.call_id;
+		request.callId = this.callId;
 		request.cseq = this.cseq;
 
 		request.transaction = this.transaction;
@@ -630,11 +628,11 @@ export type IncomingMessageParams = {
 	/**
 	 * Branch parameter of the topmost Via header field.
 	 */
-	via_branch?: string;
+	viaBranch?: string;
 	/**
 	 * Value of the Call-ID header field.
 	 */
-	call_id?: string;
+	callId?: string;
 	/**
 	 * Sequence number of the CSeq header field.
 	 */
@@ -650,16 +648,16 @@ export type IncomingMessageParams = {
 	 * - `null` when the tag parameter is present but valueless (`;tag`),
 	 *   `undefined` when it is absent altogether.
 	 */
-	from_tag?: string | null;
+	fromTag?: string | null;
 	/**
 	 * Value of the To header field.
 	 */
 	to: NameAddrHeader;
 	/**
 	 * Tag parameter of the To header field, with the same distinction between
-	 * `null` and `undefined` as {@link IncomingMessageParams.from_tag}.
+	 * `null` and `undefined` as {@link IncomingMessageParams.fromTag}.
 	 */
-	to_tag?: string | null;
+	toTag?: string | null;
 	/**
 	 * Body of the message, an empty string when it carries none.
 	 */
@@ -667,15 +665,15 @@ export type IncomingMessageParams = {
 	/**
 	 * Interval (in seconds) of the Session-Expires header field.
 	 */
-	session_expires?: number;
+	sessionExpires?: number;
 	/**
 	 * Refresher parameter of the Session-Expires header field.
 	 */
-	session_expires_refresher?: string;
+	sessionExpiresRefresher?: string;
 	/**
 	 * Value of the Refer-To header field.
 	 */
-	refer_to?: grammar.ReferToHeader;
+	referTo?: grammar.ReferToHeader;
 	/**
 	 * Value of the Replaces header field.
 	 */
@@ -707,11 +705,11 @@ export type IncomingResponseParams = IncomingMessageParams & {
 	/**
 	 * Status code of the response, between 100 and 699.
 	 */
-	status_code: number;
+	statusCode: number;
 	/**
 	 * Reason phrase of the response, as the peer wrote it.
 	 */
-	reason_phrase: string;
+	reasonPhrase: string;
 };
 
 /**
@@ -885,11 +883,11 @@ export class IncomingMessage {
 	 * Branch parameter of the topmost Via header field, which identifies the
 	 * transaction.
 	 */
-	via_branch?: string;
+	viaBranch?: string;
 	/**
 	 * Value of the Call-ID header field.
 	 */
-	call_id?: string;
+	callId?: string;
 	/**
 	 * Sequence number of the CSeq header field.
 	 */
@@ -901,7 +899,7 @@ export class IncomingMessage {
 	/**
 	 * Tag parameter of the From header field.
 	 */
-	from_tag?: string | null;
+	fromTag?: string | null;
 	/**
 	 * Value of the To header field of the incoming SIP message.
 	 */
@@ -909,7 +907,7 @@ export class IncomingMessage {
 	/**
 	 * Tag parameter of the To header field.
 	 */
-	to_tag?: string | null;
+	toTag?: string | null;
 	/**
 	 * Body of the SIP message, an empty string when it carries none.
 	 */
@@ -925,17 +923,17 @@ export class IncomingMessage {
 	 * Interval (in seconds) of the Session-Expires header field, only set when
 	 * the message carries one.
 	 */
-	session_expires?: number;
+	sessionExpires?: number;
 	/**
 	 * Refresher parameter of the Session-Expires header field, so which side
 	 * refreshes the session. Only set when the message carries one.
 	 */
-	session_expires_refresher?: string;
+	sessionExpiresRefresher?: string;
 	/**
 	 * Value of the Refer-To header field, only set when the message carries
 	 * one.
 	 */
-	refer_to?: grammar.ReferToHeader;
+	referTo?: grammar.ReferToHeader;
 	/**
 	 * Value of the Replaces header field, only set when the message carries
 	 * one.
@@ -951,17 +949,17 @@ export class IncomingMessage {
 		headers,
 		method,
 		via,
-		via_branch,
-		call_id,
+		viaBranch,
+		callId,
 		cseq,
 		from,
-		from_tag,
+		fromTag,
 		to,
-		to_tag,
+		toTag,
 		body,
-		session_expires,
-		session_expires_refresher,
-		refer_to,
+		sessionExpires,
+		sessionExpiresRefresher,
+		referTo,
 		replaces,
 		event,
 	}: IncomingMessageParams) {
@@ -969,18 +967,18 @@ export class IncomingMessage {
 		this.headers = headers;
 		this.method = method;
 		this.via = via;
-		this.via_branch = via_branch;
-		this.call_id = call_id;
+		this.viaBranch = viaBranch;
+		this.callId = callId;
 		this.cseq = cseq;
 		this.from = from;
-		this.from_tag = from_tag;
+		this.fromTag = fromTag;
 		this.to = to;
-		this.to_tag = to_tag;
+		this.toTag = toTag;
 		this.body = body;
 		this.sdp = null;
-		this.session_expires = session_expires;
-		this.session_expires_refresher = session_expires_refresher;
-		this.refer_to = refer_to;
+		this.sessionExpires = sessionExpires;
+		this.sessionExpiresRefresher = sessionExpiresRefresher;
+		this.referTo = referTo;
 		this.replaces = replaces;
 		this.event = event;
 	}
@@ -1099,7 +1097,7 @@ export class IncomingRequest extends IncomingMessage {
 	 *
 	 * @internal
 	 */
-	server_transaction: ServerTransactionLike | null;
+	serverTransaction: ServerTransactionLike | null;
 
 	constructor({ context, ruri, ...params }: IncomingRequestParams) {
 		super(params);
@@ -1107,7 +1105,7 @@ export class IncomingRequest extends IncomingMessage {
 		this.context = context;
 		this.ruri = ruri;
 		this.transport = null;
-		this.server_transaction = null;
+		this.serverTransaction = null;
 	}
 
 	/**
@@ -1157,7 +1155,7 @@ export class IncomingRequest extends IncomingMessage {
 
 		// Validate code and reason values.
 		if (!statusCode || statusCode < 100 || statusCode > 699) {
-			throw new TypeError(`Invalid status_code: ${statusCode}`);
+			throw new TypeError(`Invalid statusCode: ${statusCode}`);
 		} else if (
 			reason &&
 			typeof reason !== 'string' &&
@@ -1165,7 +1163,7 @@ export class IncomingRequest extends IncomingMessage {
 			// kept as is for JavaScript callers passing a `String` object.
 			!((reason as unknown) instanceof String)
 		) {
-			throw new TypeError(`Invalid reason_phrase: ${reason}`);
+			throw new TypeError(`Invalid reasonPhrase: ${reason}`);
 		}
 
 		reason = reason || JsSIP_C.REASON_PHRASE[statusCode] || '';
@@ -1197,15 +1195,15 @@ export class IncomingRequest extends IncomingMessage {
 			response += `Via: ${via}\r\n`;
 		}
 
-		if (!this.to_tag && statusCode > 100) {
+		if (!this.toTag && statusCode > 100) {
 			to += `;tag=${newTag()}`;
-		} else if (this.to_tag && !this.to.hasParam('tag')) {
-			to += `;tag=${this.to_tag}`;
+		} else if (this.toTag && !this.to.hasParam('tag')) {
+			to += `;tag=${this.toTag}`;
 		}
 
 		response += `To: ${to}\r\n`;
 		response += `From: ${this.getHeader('From')}\r\n`;
-		response += `Call-ID: ${this.call_id}\r\n`;
+		response += `Call-ID: ${this.callId}\r\n`;
 		response += `CSeq: ${this.cseq} ${this.method}\r\n`;
 
 		for (const header of extraHeaders) {
@@ -1219,7 +1217,7 @@ export class IncomingRequest extends IncomingMessage {
 					supported.push('timer');
 				}
 
-				if (this.context.contact.pub_gruu || this.context.contact.temp_gruu) {
+				if (this.context.contact.pubGruu || this.context.contact.tempGruu) {
 					supported.push('gruu');
 				}
 
@@ -1256,7 +1254,7 @@ export class IncomingRequest extends IncomingMessage {
 		response += `Supported: ${supported}\r\n`;
 
 		if (body) {
-			const length = str_utf8_length(body);
+			const length = strUtf8Length(body);
 
 			// Only label the body when the caller did not, or the response would
 			// carry two Content-Type header fields.
@@ -1272,7 +1270,7 @@ export class IncomingRequest extends IncomingMessage {
 			response += `Content-Length: ${0}\r\n\r\n`;
 		}
 
-		this.server_transaction!.receiveResponse(
+		this.serverTransaction!.receiveResponse(
 			statusCode,
 			response,
 			onSuccess,
@@ -1297,12 +1295,12 @@ export class IncomingRequest extends IncomingMessage {
 	 *
 	 * @internal
 	 */
-	reply_sl(code: number | null = null, reason: string | null = null): void {
+	replySl(code: number | null = null, reason: string | null = null): void {
 		const vias = this.getHeaders('via');
 
 		// Validate code and reason values.
 		if (!code || code < 100 || code > 699) {
-			throw new TypeError(`Invalid status_code: ${code}`);
+			throw new TypeError(`Invalid statusCode: ${code}`);
 		} else if (
 			reason &&
 			typeof reason !== 'string' &&
@@ -1310,7 +1308,7 @@ export class IncomingRequest extends IncomingMessage {
 			// kept as is for JavaScript callers passing a `String` object.
 			!((reason as unknown) instanceof String)
 		) {
-			throw new TypeError(`Invalid reason_phrase: ${reason}`);
+			throw new TypeError(`Invalid reasonPhrase: ${reason}`);
 		}
 
 		reason = reason || JsSIP_C.REASON_PHRASE[code] || '';
@@ -1326,15 +1324,15 @@ export class IncomingRequest extends IncomingMessage {
 		// whose To header field is missing or unparseable.
 		let to = this.getHeader('To');
 
-		if (!this.to_tag && code > 100) {
+		if (!this.toTag && code > 100) {
 			to += `;tag=${newTag()}`;
-		} else if (this.to_tag && !this.to.hasParam('tag')) {
-			to += `;tag=${this.to_tag}`;
+		} else if (this.toTag && !this.to.hasParam('tag')) {
+			to += `;tag=${this.toTag}`;
 		}
 
 		response += `To: ${to}\r\n`;
 		response += `From: ${this.getHeader('From')}\r\n`;
-		response += `Call-ID: ${this.call_id}\r\n`;
+		response += `Call-ID: ${this.callId}\r\n`;
 		response += `CSeq: ${this.cseq} ${this.method}\r\n`;
 
 		if (this.context.configuration.extraHeaders) {
@@ -1356,20 +1354,16 @@ export class IncomingResponse extends IncomingMessage {
 	/**
 	 * Status code of the response, between 100 and 699.
 	 */
-	status_code: number;
+	statusCode: number;
 	/**
 	 * Reason phrase of the response, as the peer wrote it.
 	 */
-	reason_phrase: string;
+	reasonPhrase: string;
 
-	constructor({
-		status_code,
-		reason_phrase,
-		...params
-	}: IncomingResponseParams) {
+	constructor({ statusCode, reasonPhrase, ...params }: IncomingResponseParams) {
 		super(params);
 
-		this.status_code = status_code;
-		this.reason_phrase = reason_phrase;
+		this.statusCode = statusCode;
+		this.reasonPhrase = reasonPhrase;
 	}
 }

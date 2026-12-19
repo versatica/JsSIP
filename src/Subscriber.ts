@@ -184,7 +184,7 @@ export type SubscriberOptions = {
 	 * the UA is configured with.
 	 *
 	 * @remarks
-	 * - `from_tag`, `to_tag` and `call_id` are always the subscriber's own.
+	 * - `fromTag`, `toTag` and `callId` are always the subscriber's own.
 	 */
 	params?: OutgoingRequestParams | null;
 	/**
@@ -323,13 +323,13 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEvents> {
 		// Set initial subscribe parameters.
 		this.#params = utils.cloneObject(params);
 
-		if (!this.#params.from_uri) {
-			this.#params.from_uri = this.#ua.configuration.uri;
+		if (!this.#params.fromUri) {
+			this.#params.fromUri = this.#ua.configuration.uri;
 		}
 
-		this.#params.from_tag = utils.newTag();
-		this.#params.to_tag = undefined;
-		this.#params.call_id = utils.createRandomToken(20);
+		this.#params.fromTag = utils.newTag();
+		this.#params.toTag = undefined;
+		this.#params.callId = utils.createRandomToken(20);
 
 		// Create subscribe cseq if not defined custom cseq.
 		if (this.#params.cseq === undefined) {
@@ -411,8 +411,8 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEvents> {
 	 * the subscription dialog and the given NOTIFY belongs to its initial
 	 * SUBSCRIBE.
 	 *
-	 * @param call_id - Call-ID of the received NOTIFY.
-	 * @param to_tag - To tag of the received NOTIFY.
+	 * @param callId - Call-ID of the received NOTIFY.
+	 * @param toTag - To tag of the received NOTIFY.
 	 *
 	 * @remarks
 	 * - Called by the `UA`. The application must not call it.
@@ -423,14 +423,14 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEvents> {
 	 * @internal
 	 */
 	matchEarlyNotify(
-		call_id: string | undefined,
-		to_tag: string | null | undefined
+		callId: string | undefined,
+		toTag: string | null | undefined
 	): boolean {
 		return (
 			this.#dialog === undefined &&
 			this.#state === State.WAITING_NOTIFY &&
-			call_id === this.#params.call_id &&
-			to_tag === this.#params.from_tag
+			callId === this.#params.callId &&
+			toTag === this.#params.fromTag
 		);
 	}
 
@@ -458,7 +458,7 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEvents> {
 		// The dialog is created by an incoming request, so it has no local
 		// sequence number yet. Continue the sequence of the initial SUBSCRIBE,
 		// otherwise the refresh would use a random (possibly lower) CSeq.
-		dialog.local_seqnum = this.#initialCseq;
+		dialog.localSeqnum = this.#initialCseq;
 
 		dialog.on('@request', received => {
 			this.receiveRequest(received);
@@ -691,7 +691,7 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEvents> {
 	#sendInitialSubscribe(body: string | null, headers: string[]): void {
 		if (body) {
 			if (!this.#contentType) {
-				throw new TypeError('content_type is undefined');
+				throw new TypeError('contentType is undefined');
 			}
 
 			headers = utils.cloneArray(headers);
@@ -725,12 +725,12 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEvents> {
 			this.onTransportError();
 		});
 
-		requestSender.on('@authenticated', authenticated_request => {
+		requestSender.on('@authenticated', authenticatedRequest => {
 			// The SUBSCRIBE is re-sent with an increased CSeq.
-			this.#initialCseq = authenticated_request.cseq;
+			this.#initialCseq = authenticatedRequest.cseq;
 
 			if (this.#dialog) {
-				this.#dialog.local_seqnum = this.#initialCseq;
+				this.#dialog.localSeqnum = this.#initialCseq;
 			}
 		});
 
@@ -756,7 +756,7 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEvents> {
 
 		if (body) {
 			if (!this.#contentType) {
-				throw new TypeError('content_type is undefined');
+				throw new TypeError('contentType is undefined');
 			}
 
 			headers = utils.cloneArray(headers);
@@ -796,7 +796,7 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEvents> {
 			return;
 		}
 
-		if (response.status_code >= 200 && response.status_code < 300) {
+		if (response.statusCode >= 200 && response.statusCode < 300) {
 			// Create dialog, unless an early NOTIFY already created it.
 			if (this.#dialog === undefined) {
 				let dialog;
@@ -876,14 +876,14 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEvents> {
 			if (expires > 0) {
 				this.#scheduleSubscribe(expires);
 			}
-		} else if (response.status_code === 401 || response.status_code === 407) {
+		} else if (response.statusCode === 401 || response.statusCode === 407) {
 			this.#terminateDialog(
 				TerminationCode.SUBSCRIBE_AUTHENTICATION_FAILED,
 				undefined,
 				undefined,
 				response
 			);
-		} else if (response.status_code >= 300) {
+		} else if (response.statusCode >= 300) {
 			this.#terminateDialog(
 				TerminationCode.SUBSCRIBE_NON_OK_RESPONSE,
 				undefined,
@@ -955,7 +955,7 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEvents> {
 				return State.INIT;
 			}
 
-			case 'notify_wait': {
+			case 'notifyWait': {
 				return State.WAITING_NOTIFY;
 			}
 

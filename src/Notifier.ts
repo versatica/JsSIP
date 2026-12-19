@@ -168,12 +168,12 @@ export class Notifier extends EnhancedEventEmitter<NotifierEvents> {
 	 *
 	 * @internal
 	 */
-	static init_incoming(request: IncomingRequest, callback: () => void): void {
+	static initIncoming(request: IncomingRequest, callback: () => void): void {
 		try {
 			Notifier.checkSubscribe(request);
 		} catch (error) {
 			logger.warn(
-				'Notifier.init_incoming: invalid request. Error: ',
+				'Notifier.initIncoming: invalid request. Error: ',
 				(error as Error).message
 			);
 
@@ -298,7 +298,7 @@ export class Notifier extends EnhancedEventEmitter<NotifierEvents> {
 			this.#headers.push(`Allow-Events: ${allowEvents}`);
 		}
 
-		subscribe.to_tag = utils.newTag();
+		subscribe.toTag = utils.newTag();
 	}
 
 	/**
@@ -448,7 +448,7 @@ export class Notifier extends EnhancedEventEmitter<NotifierEvents> {
 			(this.#expiresTimestamp! - new Date().getTime()) / 1000
 		);
 
-		// expires_timer is about to trigger. Clean up the timer and terminate.
+		// expiresTimer is about to trigger. Clean up the timer and terminate.
 		if (expires <= 0) {
 			if (!this.#expiresTimer) {
 				logger.error('expires timer is not set');
@@ -504,7 +504,7 @@ export class Notifier extends EnhancedEventEmitter<NotifierEvents> {
 		);
 	}
 
-	#terminateDialog(termination_code: TerminationCode): void {
+	#terminateDialog(terminationCode: TerminationCode): void {
 		if (this.#state === State.TERMINATED) {
 			return;
 		}
@@ -518,9 +518,9 @@ export class Notifier extends EnhancedEventEmitter<NotifierEvents> {
 			this.#dialog = undefined;
 		}
 
-		logger.debug(`emit "terminated" code=${termination_code}`);
+		logger.debug(`emit "terminated" code=${terminationCode}`);
 
-		this.emit('terminated', termination_code);
+		this.emit('terminated', terminationCode);
 	}
 
 	#setExpires(request: IncomingRequest): void {
@@ -589,7 +589,7 @@ export class Notifier extends EnhancedEventEmitter<NotifierEvents> {
 		});
 
 		requestSender.on('@errorresponse', response => {
-			if (response.status_code === 401 || response.status_code === 407) {
+			if (response.statusCode === 401 || response.statusCode === 407) {
 				this.#terminateDialog(TerminationCode.NOTIFY_AUTHENTICATION_FAILED);
 			} else {
 				this.#terminateDialog(TerminationCode.NOTIFY_NON_OK_RESPONSE);

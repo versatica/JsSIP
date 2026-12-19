@@ -67,17 +67,17 @@ export type DialogType = 'UAS' | 'UAC';
  */
 export class DialogId {
 	/**
-	 * @param call_id - Value of the Call-ID header field of the request that
+	 * @param callId - Value of the Call-ID header field of the request that
 	 *   created the dialog.
-	 * @param local_tag - The local tag, so the one of the From header field
+	 * @param localTag - The local tag, so the one of the From header field
 	 *   for a UAC and the one of the To header field for a UAS.
-	 * @param remote_tag - The remote tag, so the one of the To header field
+	 * @param remoteTag - The remote tag, so the one of the To header field
 	 *   for a UAC and the one of the From header field for a UAS.
 	 */
 	constructor(
-		readonly call_id: string,
-		readonly local_tag: string,
-		readonly remote_tag: string
+		readonly callId: string,
+		readonly localTag: string,
+		readonly remoteTag: string
 	) {}
 
 	/**
@@ -85,7 +85,7 @@ export class DialogId {
 	 * by.
 	 */
 	toString(): string {
-		return `${this.call_id}${this.local_tag}${this.remote_tag}`;
+		return `${this.callId}${this.localTag}${this.remoteTag}`;
 	}
 }
 
@@ -133,9 +133,9 @@ export class Dialog extends EnhancedEventEmitter<DialogEvents> {
 		}
 
 		// RFC 3261 12.1.1 and 12.1.2.
-		const callId = message.call_id;
-		const localTag = type === 'UAS' ? message.to_tag : message.from_tag;
-		const remoteTag = type === 'UAS' ? message.from_tag : message.to_tag;
+		const callId = message.callId;
+		const localTag = type === 'UAS' ? message.toTag : message.fromTag;
+		const remoteTag = type === 'UAS' ? message.fromTag : message.toTag;
 
 		if (!callId || !localTag || !remoteTag) {
 			const error = new DialogError(DialogErrorReason.NO_ID);
@@ -193,7 +193,7 @@ export class Dialog extends EnhancedEventEmitter<DialogEvents> {
 		this.#id = id;
 
 		if (message instanceof IncomingResponse) {
-			state = message.status_code < 200 ? Status.EARLY : Status.CONFIRMED;
+			state = message.statusCode < 200 ? Status.EARLY : Status.CONFIRMED;
 		}
 
 		// NOTE: The non-null assertions below throw if a mandatory header field
@@ -239,23 +239,23 @@ export class Dialog extends EnhancedEventEmitter<DialogEvents> {
 		return this.#ua;
 	}
 
-	get local_seqnum(): number | undefined {
+	get localSeqnum(): number | undefined {
 		return this.#localSeqnum;
 	}
 
-	set local_seqnum(num: number | undefined) {
+	set localSeqnum(num: number | undefined) {
 		this.#localSeqnum = num;
 	}
 
-	get uac_pending_reply(): boolean {
+	get uacPendingReply(): boolean {
 		return this.#uacPendingReply;
 	}
 
-	set uac_pending_reply(pending: boolean) {
+	set uacPendingReply(pending: boolean) {
 		this.#uacPendingReply = pending;
 	}
 
-	get uas_pending_reply(): boolean {
+	get uasPendingReply(): boolean {
 		return this.#uasPendingReply;
 	}
 
@@ -305,7 +305,7 @@ export class Dialog extends EnhancedEventEmitter<DialogEvents> {
 			// number.
 			this.#localSeqnum = (this.#localSeqnum ?? 0) + 1;
 
-			// In case of re-INVITE store outgoing ack_seqnum for its CANCEL or ACK.
+			// In case of re-INVITE store outgoing ackSeqnum for its CANCEL or ACK.
 			if (request.method === Method.INVITE) {
 				this.#outgoingAckSeqnum = this.#localSeqnum;
 			}
@@ -384,7 +384,7 @@ export class Dialog extends EnhancedEventEmitter<DialogEvents> {
 				? this.#outgoingAckSeqnum
 				: (this.#localSeqnum += 1);
 
-		// In case of re-INVITE store ack_seqnum for future CANCEL or ACK.
+		// In case of re-INVITE store ackSeqnum for future CANCEL or ACK.
 		if (method === Method.INVITE) {
 			this.#outgoingAckSeqnum = cseq;
 		}
@@ -395,12 +395,12 @@ export class Dialog extends EnhancedEventEmitter<DialogEvents> {
 			this.#ua,
 			{
 				cseq: cseq ?? undefined,
-				call_id: this.#id.call_id,
-				from_uri: this.#localUri,
-				from_tag: this.#id.local_tag,
-				to_uri: this.#remoteUri,
-				to_tag: this.#id.remote_tag,
-				route_set: this.#routeSet,
+				callId: this.#id.callId,
+				fromUri: this.#localUri,
+				fromTag: this.#id.localTag,
+				toUri: this.#remoteUri,
+				toTag: this.#id.remoteTag,
+				routeSet: this.#routeSet,
 			},
 			extraHeaders,
 			body
@@ -438,7 +438,7 @@ export class Dialog extends EnhancedEventEmitter<DialogEvents> {
 
 		// NOTE: An in-dialog request always reaches the dialog through its server
 		// transaction, which the `UA` creates before routing it.
-		const serverTransaction = request.server_transaction!;
+		const serverTransaction = request.serverTransaction!;
 
 		// RFC3261 14.2 Modifying an Existing Session -UAS BEHAVIOR-.
 		if (

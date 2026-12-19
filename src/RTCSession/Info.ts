@@ -190,7 +190,7 @@ export class Info extends EnhancedEventEmitter<InfoEvents> {
 	 *
 	 * @internal
 	 */
-	init_incoming(request: IncomingRequest): void {
+	initIncoming(request: IncomingRequest): void {
 		this.#direction = 'incoming';
 		this.request = request;
 

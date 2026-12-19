@@ -342,7 +342,7 @@ async function placeCall(
 	const ua = new UA({
 		sockets: socket,
 		uri: LOCAL_URI,
-		contact_uri: LOCAL_CONTACT,
+		contactUri: LOCAL_CONTACT,
 		register: false,
 	});
 
@@ -475,7 +475,7 @@ async function receiveCall(socket: CallerSocket): Promise<{
 	const ua = new UA({
 		sockets: socket,
 		uri: LOCAL_URI,
-		contact_uri: LOCAL_CONTACT,
+		contactUri: LOCAL_CONTACT,
 		register: false,
 	});
 
@@ -540,7 +540,7 @@ describe('RTCSession', () => {
 		const ua = new UA({
 			sockets: socket,
 			uri: LOCAL_URI,
-			contact_uri: LOCAL_CONTACT,
+			contactUri: LOCAL_CONTACT,
 			register: false,
 		});
 
@@ -604,7 +604,7 @@ describe('RTCSession', () => {
 		const ua = new UA({
 			sockets: socket,
 			uri: LOCAL_URI,
-			contact_uri: LOCAL_CONTACT,
+			contactUri: LOCAL_CONTACT,
 			register: false,
 		});
 
@@ -638,7 +638,7 @@ describe('RTCSession', () => {
 		const ua = new UA({
 			sockets: socket,
 			uri: LOCAL_URI,
-			contact_uri: LOCAL_CONTACT,
+			contactUri: LOCAL_CONTACT,
 			register: false,
 		});
 
@@ -690,7 +690,7 @@ describe('RTCSession', () => {
 		const ua = new UA({
 			sockets: socket,
 			uri: LOCAL_URI,
-			contact_uri: LOCAL_CONTACT,
+			contactUri: LOCAL_CONTACT,
 			register: false,
 		});
 
@@ -731,7 +731,7 @@ describe('RTCSession', () => {
 		const ua = new UA({
 			sockets: socket,
 			uri: LOCAL_URI,
-			contact_uri: LOCAL_CONTACT,
+			contactUri: LOCAL_CONTACT,
 			register: false,
 		});
 
@@ -761,7 +761,7 @@ describe('RTCSession', () => {
 		const ua = new UA({
 			sockets: socket,
 			uri: LOCAL_URI,
-			contact_uri: LOCAL_CONTACT,
+			contactUri: LOCAL_CONTACT,
 			register: false,
 		});
 
@@ -795,7 +795,7 @@ describe('RTCSession', () => {
 		const ua = new UA({
 			sockets: socket,
 			uri: LOCAL_URI,
-			contact_uri: LOCAL_CONTACT,
+			contactUri: LOCAL_CONTACT,
 			register: false,
 		});
 
@@ -830,7 +830,7 @@ describe('RTCSession', () => {
 		const ua = new UA({
 			sockets: socket,
 			uri: LOCAL_URI,
-			contact_uri: LOCAL_CONTACT,
+			contactUri: LOCAL_CONTACT,
 			register: false,
 		});
 
@@ -872,7 +872,7 @@ describe('RTCSession', () => {
 		const ua = new UA({
 			sockets: socket,
 			uri: LOCAL_URI,
-			contact_uri: LOCAL_CONTACT,
+			contactUri: LOCAL_CONTACT,
 			register: false,
 		});
 
@@ -907,7 +907,7 @@ describe('RTCSession', () => {
 		const ua = new UA({
 			sockets: socket,
 			uri: LOCAL_URI,
-			contact_uri: LOCAL_CONTACT,
+			contactUri: LOCAL_CONTACT,
 			register: false,
 		});
 
@@ -941,7 +941,7 @@ describe('RTCSession', () => {
 		const ua = new UA({
 			sockets: socket,
 			uri: LOCAL_URI,
-			contact_uri: LOCAL_CONTACT,
+			contactUri: LOCAL_CONTACT,
 			register: false,
 		});
 
@@ -975,7 +975,7 @@ describe('RTCSession', () => {
 		const ua = new UA({
 			sockets: socket,
 			uri: LOCAL_URI,
-			contact_uri: LOCAL_CONTACT,
+			contactUri: LOCAL_CONTACT,
 			register: false,
 		});
 
@@ -1008,7 +1008,7 @@ describe('RTCSession', () => {
 		const ua = new UA({
 			sockets: socket,
 			uri: LOCAL_URI,
-			contact_uri: LOCAL_CONTACT,
+			contactUri: LOCAL_CONTACT,
 			register: false,
 		});
 
@@ -1048,7 +1048,7 @@ describe('RTCSession', () => {
 
 		const answered = {
 			direction: session.direction,
-			remote: session.remote_identity!.uri.toString(),
+			remote: session.remoteIdentity!.uri.toString(),
 		};
 
 		const mediaHandler = handler();
@@ -1341,7 +1341,7 @@ describe('RTCSession', () => {
 
 		const failed = once(session, 'failed');
 
-		session.terminate({ status_code: 486 });
+		session.terminate({ statusCode: 486 });
 
 		const [failure] = await failed;
 
@@ -1444,7 +1444,7 @@ describe('call transfer', () => {
 
 		const [transfer] = await asked;
 
-		const referTo = transfer.request.refer_to.uri.toString();
+		const referTo = transfer.request.referTo.uri.toString();
 
 		transfer.reject();
 
@@ -1690,9 +1690,9 @@ describe('session timers', () => {
 		const ua = new UA({
 			sockets: socket,
 			uri: LOCAL_URI,
-			contact_uri: LOCAL_CONTACT,
+			contactUri: LOCAL_CONTACT,
 			register: false,
-			session_timers: false,
+			sessionTimers: false,
 		});
 
 		await startUA(ua);
@@ -1724,7 +1724,7 @@ describe('a browser that refuses to set the call up', () => {
 		const ua = new UA({
 			sockets: socket,
 			uri: LOCAL_URI,
-			contact_uri: LOCAL_CONTACT,
+			contactUri: LOCAL_CONTACT,
 			register: false,
 		});
 

@@ -121,7 +121,7 @@ SIP_URI_noparams  = uri_scheme ":"  userinfo ? hostport {
                         delete data.scheme;
                         delete data.user;
                         delete data.host;
-                        delete data.host_type;
+                        delete data.hostType;
                         delete data.port;
                       } catch(e) {
                         setData(-1);
@@ -130,13 +130,13 @@ SIP_URI_noparams  = uri_scheme ":"  userinfo ? hostport {
 SIP_URI         = uri_scheme ":"  userinfo ? hostport uri_parameters headers ? {
                     var header;
                     try {
-                        data.uri = new URI(data.scheme, data.user, data.host, data.port, data.uri_params, data.uri_headers);
+                        data.uri = new URI(data.scheme, data.user, data.host, data.port, data.uriParams, data.uriHeaders);
                         delete data.scheme;
                         delete data.user;
                         delete data.host;
-                        delete data.host_type;
+                        delete data.hostType;
                         delete data.port;
-                        delete data.uri_params;
+                        delete data.uriParams;
 
                         if (options.startRule === 'SIP_URI') { setData(data.uri);}
                       } catch(e) {
@@ -180,7 +180,7 @@ host            = ( hostname / IPv4address / IPv6reference ) {
 // 'domainlabel' and 'toplabel' can end with dash or hypen
 
 hostname        = ( domainlabel "." )* toplabel  "." ? {
-                  data.host_type = 'domain';
+                  data.hostType = 'domain';
                   return text(); }
 
 domainlabel     = alphanum ( alphanum / "-" / "_" )*
@@ -188,7 +188,7 @@ domainlabel     = alphanum ( alphanum / "-" / "_" )*
 toplabel        = ALPHA ( alphanum / "-" / "_" )*
 
 IPv6reference   = "[" IPv6address "]" {
-                    data.host_type = 'IPv6';
+                    data.hostType = 'IPv6';
                     return text(); }
 
 IPv6address     = ( h16 ":" h16 ":" h16 ":" h16 ":" h16 ":" h16 ":" ls32
@@ -207,7 +207,7 @@ IPv6address     = ( h16 ":" h16 ":" h16 ":" h16 ":" h16 ":" h16 ":" ls32
                   / h16 (":" h16)? (":" h16)? (":" h16)? (":" h16)? (":" h16)? "::" h16
                   / h16 (":" h16)? (":" h16)? (":" h16)? (":" h16)? (":" h16)? (":" h16)? "::"
                   ) {
-                  data.host_type = 'IPv6';
+                  data.hostType = 'IPv6';
                   return text(); }
 
 
@@ -217,7 +217,7 @@ ls32            = ( h16 ":" h16 ) / IPv4address
 
 
 IPv4address     = dec_octet "." dec_octet "." dec_octet "." dec_octet {
-                    data.host_type = 'IPv4';
+                    data.hostType = 'IPv4';
                     return text(); }
 
 dec_octet       = "25" [\x30-\x35]          // 250-255
@@ -240,37 +240,37 @@ uri_parameter     = transport_param / user_param / method_param
 
 transport_param   = "transport="i transport: ( "udp"i / "tcp"i / "sctp"i
                     / "tls"i / other_transport) {
-                      if(!data.uri_params) data.uri_params = new Map();
-                      data.uri_params.set('transport', transport.toLowerCase()); }
+                      if(!data.uriParams) data.uriParams = new Map();
+                      data.uriParams.set('transport', transport.toLowerCase()); }
 
 other_transport   = token
 
 user_param        = "user="i user:( "phone"i / "ip"i / other_user) {
-                      if(!data.uri_params) data.uri_params = new Map();
-                      data.uri_params.set('user', user.toLowerCase()); }
+                      if(!data.uriParams) data.uriParams = new Map();
+                      data.uriParams.set('user', user.toLowerCase()); }
 
 other_user        = token
 
 method_param      = "method="i method: Method {
-                      if(!data.uri_params) data.uri_params = new Map();
-                      data.uri_params.set('method', method); }
+                      if(!data.uriParams) data.uriParams = new Map();
+                      data.uriParams.set('method', method); }
 
 ttl_param         = "ttl="i ttl: ttl {
                       if(!data.params) data.params = new Map();
                       data.params.set('ttl', ttl); }
 
 maddr_param       = "maddr="i maddr: host {
-                      if(!data.uri_params) data.uri_params = new Map();
-                      data.uri_params.set('maddr', maddr); }
+                      if(!data.uriParams) data.uriParams = new Map();
+                      data.uriParams.set('maddr', maddr); }
 
 lr_param          = "lr"i ('=' token)? {
-                      if(!data.uri_params) data.uri_params = new Map();
-                      data.uri_params.set('lr', undefined); }
+                      if(!data.uriParams) data.uriParams = new Map();
+                      data.uriParams.set('lr', undefined); }
 
 other_param       = param: pname value: ( "=" pvalue )? {
-                      if(!data.uri_params) data.uri_params = new Map();
+                      if(!data.uriParams) data.uriParams = new Map();
                       // A parameter with no value matches the optional as null.
-                      data.uri_params.set(param.toLowerCase(),
+                      data.uriParams.set(param.toLowerCase(),
                         value === null ? undefined : value[1]);}
 
 pname             = pname: paramchar + {return pname.join(''); }
@@ -289,12 +289,12 @@ headers           = "?" header ( "&" header )*
 header            = hname: hname "=" hvalue: hvalue  {
                       hname = hname.join('').toLowerCase();
                       hvalue = hvalue.join('');
-                      if(!data.uri_headers) data.uri_headers = new Map();
-                      var values = data.uri_headers.get(hname);
+                      if(!data.uriHeaders) data.uriHeaders = new Map();
+                      var values = data.uriHeaders.get(hname);
                       if (values) {
                         values.push(hvalue);
                       } else {
-                        data.uri_headers.set(hname, [hvalue]);
+                        data.uriHeaders.set(hname, [hvalue]);
                       }}
 
 hname             = ( hnv_unreserved / unreserved / escaped )+
@@ -356,7 +356,7 @@ srvr              = userinfo? hostport?
 query             = uric *
 
 SIP_Version       = "SIP"i "/" DIGIT + "." DIGIT + {
-                    data.sip_version = text(); }
+                    data.sipVersion = text(); }
 
 // SIP METHODS
 
@@ -391,13 +391,13 @@ extension_method  = token
 Status_Line     = SIP_Version SP Status_Code SP Reason_Phrase
 
 Status_Code     = status_code: extension_code {
-                  data.status_code = parseInt(status_code.join('')); }
+                  data.statusCode = parseInt(status_code.join('')); }
 
 extension_code  = DIGIT DIGIT DIGIT
 
 Reason_Phrase   = (reserved / unreserved / escaped
                   / UTF8_NONASCII / UTF8_CONT / SP / HTAB)* {
-                  data.reason_phrase = text(); }
+                  data.reasonPhrase = text(); }
 
 
 //=======================
@@ -420,32 +420,32 @@ Contact             = ( STAR / (contact_param (COMMA contact_param)*) ) {
                         var idx, length;
                         // A lone STAR matches no contact_param, so there is
                         // nothing to collect and nothing to turn down.
-                        if (!data.multi_header) data.multi_header = [];
-                        length = data.multi_header.length;
+                        if (!data.multiHeader) data.multiHeader = [];
+                        length = data.multiHeader.length;
                         for (idx = 0; idx < length; idx++) {
-                          if (data.multi_header[idx].parsed === null) {
+                          if (data.multiHeader[idx].parsed === null) {
                             setData(null);
                             break;
                           }
                         }
                         if (data !== null) {
-                          setData(data.multi_header);
+                          setData(data.multiHeader);
                         } else {
                           setData(-1);
                         }}
 
 contact_param       = (addr_spec / name_addr) (SEMI contact_params)* {
                         var header;
-                        if(!data.multi_header) data.multi_header = [];
+                        if(!data.multiHeader) data.multiHeader = [];
                         try {
-                          header = new NameAddrHeader(data.uri, data.display_name, data.params);
+                          header = new NameAddrHeader(data.uri, data.displayName, data.params);
                           delete data.uri;
-                          delete data.display_name;
+                          delete data.displayName;
                           delete data.params;
                         } catch(e) {
                           header = null;
                         }
-                        data.multi_header.push( { 'possition': location().end.offset,
+                        data.multiHeader.push( { 'possition': location().end.offset,
                                                   'offset': location().start.offset,
                                                   'parsed': header
                                                 });}
@@ -456,9 +456,9 @@ addr_spec           = SIP_URI_noparams
 
 display_name        = display_name: (token ( LWS token )* / quoted_string_clean) {
                         if (typeof display_name === 'string') { // quoted_string_clean
-                            data.display_name = display_name;
+                            data.displayName = display_name;
                         } else { // token ( LWS token )*
-                            data.display_name = display_name[1].reduce(function(acc, cur) {
+                            data.displayName = display_name[1].reduce(function(acc, cur) {
                                 return acc + cur[0] + cur[1];
                             }, display_name[0]);
                         }}
@@ -581,7 +581,7 @@ event_param       = generic_param
 From        = ( addr_spec / name_addr ) ( SEMI from_param )* {
                 var tag = data.tag;
                 try {
-                  setData(new NameAddrHeader(data.uri, data.display_name, data.params));
+                  setData(new NameAddrHeader(data.uri, data.displayName, data.params));
                   if (tag) {data.setParam('tag',tag)}
                 } catch(e) {
                   setData(-1);
@@ -606,7 +606,7 @@ Min_Expires  = min_expires: delta_seconds {setData(min_expires); }
 
 Name_Addr_Header =  ( display_name )* LAQUOT SIP_URI RAQUOT ( SEMI generic_param )* {
                       try {
-                        setData(new NameAddrHeader(data.uri, data.display_name, data.params));
+                        setData(new NameAddrHeader(data.uri, data.displayName, data.params));
                       } catch(e) {
                         setData(-1);
                       }}
@@ -667,31 +667,31 @@ option_tag     = token
 
 Record_Route  = rec_route (COMMA rec_route)* {
                   var idx, length;
-                  length = data.multi_header.length;
+                  length = data.multiHeader.length;
                   for (idx = 0; idx < length; idx++) {
-                    if (data.multi_header[idx].parsed === null) {
+                    if (data.multiHeader[idx].parsed === null) {
                       setData(null);
                       break;
                     }
                   }
                   if (data !== null) {
-                    setData(data.multi_header);
+                    setData(data.multiHeader);
                   } else {
                     setData(-1);
                   }}
 
 rec_route     = name_addr ( SEMI rr_param )* {
                   var header;
-                  if(!data.multi_header) data.multi_header = [];
+                  if(!data.multiHeader) data.multiHeader = [];
                   try {
-                    header = new NameAddrHeader(data.uri, data.display_name, data.params);
+                    header = new NameAddrHeader(data.uri, data.displayName, data.params);
                     delete data.uri;
-                    delete data.display_name;
+                    delete data.displayName;
                     delete data.params;
                   } catch(e) {
                     header = null;
                   }
-                  data.multi_header.push( { 'possition': location().end.offset,
+                  data.multiHeader.push( { 'possition': location().end.offset,
                                             'offset': location().start.offset,
                                             'parsed': header
                                           });}
@@ -759,7 +759,7 @@ subexp_params        = "reason"i EQUAL reason: event_reason_value {
                        / "expires"i EQUAL expires: delta_seconds {
                         if (typeof expires !== 'undefined') data.expires = expires; }
                        / "retry_after"i EQUAL retry_after: delta_seconds {
-                        if (typeof retry_after !== 'undefined') data.retry_after = retry_after; }
+                        if (typeof retry_after !== 'undefined') data.retryAfter = retry_after; }
                        / generic_param
 
 event_reason_value   = "deactivated"i
@@ -789,7 +789,7 @@ Supported  = ( option_tag (COMMA option_tag)* )?
 To         = ( addr_spec / name_addr ) ( SEMI to_param )* {
               var tag = data.tag;
               try {
-                setData(new NameAddrHeader(data.uri, data.display_name, data.params));
+                setData(new NameAddrHeader(data.uri, data.displayName, data.params));
                 if (tag) {data.setParam('tag',tag)}
               } catch(e) {
                 setData(-1);
@@ -889,7 +889,7 @@ hex12         = hex4 hex4 hex4
 
 Refer_To        = ( addr_spec / name_addr ) ( SEMI generic_param )* {
                 try {
-                  setData(new NameAddrHeader(data.uri, data.display_name, data.params));
+                  setData(new NameAddrHeader(data.uri, data.displayName, data.params));
                 } catch(e) {
                   setData(-1);
                 }}
@@ -898,15 +898,15 @@ Refer_To        = ( addr_spec / name_addr ) ( SEMI generic_param )* {
 Replaces        = call_id: call_id (SEMI replaces_param)*
 
 call_id          =  word ( "@" word )? {
-                  data.call_id = text(); }
+                  data.callId = text(); }
 
 replaces_param  = to_tag / from_tag / early_flag / generic_param
 
 to_tag          = "to-tag" EQUAL to_tag: token {
-                    data.to_tag = to_tag; }
+                    data.toTag = to_tag; }
 
 from_tag        = "from-tag" EQUAL from_tag: token {
-                    data.from_tag = from_tag; }
+                    data.fromTag = from_tag; }
 
 early_flag      = "early-only" {
-                    data.early_only = true; }
+                    data.earlyOnly = true; }

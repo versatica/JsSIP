@@ -436,7 +436,7 @@ export class URI {
 	 * The address of record of the URI, so its scheme, user and host without
 	 * any parameter nor header.
 	 *
-	 * @param show_port - Whether to include the port, which is left out by
+	 * @param showPort - Whether to include the port, which is left out by
 	 *   default.
 	 *
 	 * @example
@@ -445,7 +445,7 @@ export class URI {
 	 * uri.toAor(true); // 'sip:alice@example.com:5060'
 	 * ```
 	 */
-	toAor(show_port?: boolean): string {
+	toAor(showPort?: boolean): string {
 		let aor = `${this.#scheme}:`;
 
 		if (this.#user) {
@@ -454,7 +454,7 @@ export class URI {
 
 		aor += this.#host;
 
-		if (show_port && (this.#port || this.#port === 0)) {
+		if (showPort && (this.#port || this.#port === 0)) {
 			aor += `:${this.#port}`;
 		}
 

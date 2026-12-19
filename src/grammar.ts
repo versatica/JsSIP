@@ -9,7 +9,7 @@ import type { URI } from './URI';
 export type Grammar = any;
 
 /**
- * Generic header field parameters, as collected by the `generic_param` rule.
+ * Generic header field parameters, as collected by the `genericParam` rule.
  *
  * @remarks
  * - A `Map` rather than an object, so that a name the prototype already
@@ -31,7 +31,7 @@ export type ViaHeader = {
 	protocol: string;
 	transport: string;
 	host: string;
-	host_type: HostType;
+	hostType: HostType;
 	port?: number;
 	ttl?: number;
 	maddr?: string;
@@ -62,10 +62,10 @@ export type SessionExpiresHeader = {
  * Result of the `Replaces` start rule.
  */
 export type ReplacesHeader = {
-	call_id: string;
-	to_tag?: string;
-	from_tag?: string;
-	early_only?: true;
+	callId: string;
+	toTag?: string;
+	fromTag?: string;
+	earlyOnly?: true;
 	params?: GenericParams;
 };
 
@@ -84,7 +84,7 @@ export type SubscriptionStateHeader = {
 	state: string;
 	reason?: string;
 	expires?: number;
-	retry_after?: number;
+	retryAfter?: number;
 	params?: GenericParams;
 };
 
@@ -97,8 +97,8 @@ export type ReferToHeader = NameAddrHeader;
  * Result of the `Request_Response` start rule when it matches a `Status_Line`.
  */
 export type StatusLine = {
-	status_code: number;
-	reason_phrase: string;
+	statusCode: number;
+	reasonPhrase: string;
 };
 
 /**
@@ -115,7 +115,7 @@ export type RequestLine = {
 
 /**
  * Result of the `Request_Response` start rule. Which of the two it is can be
- * told apart with `'status_code' in parsed`, as the grammar only creates the
+ * told apart with `'statusCode' in parsed`, as the grammar only creates the
  * properties the matched rule sets.
  */
 export type RequestResponse = StatusLine | RequestLine;

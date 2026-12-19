@@ -251,7 +251,7 @@ export class DTMF extends EnhancedEventEmitter<DTMFEvents> {
 	 *
 	 * @internal
 	 */
-	init_incoming(request: IncomingRequest): void {
+	initIncoming(request: IncomingRequest): void {
 		const regTone = /^(Signal\s*?=\s*?)([0-9A-D#*]{1})(\s)?.*/;
 		const regDuration = /^(Duration\s?=\s?)([0-9]{1,4})(\s)?.*/;
 

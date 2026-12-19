@@ -262,13 +262,13 @@ describe('DTMF.send()', () => {
 	});
 });
 
-describe('DTMF.init_incoming()', () => {
+describe('DTMF.initIncoming()', () => {
 	test('the INFO is answered and the tone reported', () => {
 		const session = new FakeSession();
 		const dtmf = createDTMF(session);
 		const request = new FakeRequest('Signal=5\r\nDuration=250');
 
-		dtmf.init_incoming(request.asRequest);
+		dtmf.initIncoming(request.asRequest);
 
 		expect(request.replies).toEqual([200]);
 		expect(dtmf.direction).toBe('incoming');
@@ -283,7 +283,7 @@ describe('DTMF.init_incoming()', () => {
 		const session = new FakeSession();
 		const dtmf = createDTMF(session);
 
-		dtmf.init_incoming(new FakeRequest('Signal=*').asRequest);
+		dtmf.initIncoming(new FakeRequest('Signal=*').asRequest);
 
 		expect(dtmf.tone).toBe('*');
 		expect(dtmf.duration).toBe(DEFAULT_DURATION_MS);
@@ -293,7 +293,7 @@ describe('DTMF.init_incoming()', () => {
 		const session = new FakeSession();
 		const request = new FakeRequest('what you will');
 
-		createDTMF(session).init_incoming(request.asRequest);
+		createDTMF(session).initIncoming(request.asRequest);
 
 		expect(request.replies).toEqual([200]);
 		expect(session.reported).toHaveLength(0);
@@ -398,7 +398,7 @@ async function establish(socket: PeerSocket): Promise<[UA, RTCSession]> {
 	const ua = new UA({
 		sockets: socket,
 		uri: LOCAL_URI,
-		contact_uri: LOCAL_CONTACT,
+		contactUri: LOCAL_CONTACT,
 		register: false,
 	});
 

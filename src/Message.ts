@@ -167,11 +167,11 @@ export type RejectOptions = {
 	 *
 	 * @defaultValue `480`
 	 */
-	status_code?: number;
+	statusCode?: number;
 	/**
 	 * Reason phrase of the response.
 	 */
-	reason_phrase?: string;
+	reasonPhrase?: string;
 };
 
 /**
@@ -244,14 +244,14 @@ export class Message extends EnhancedEventEmitter<MessageEvents> {
 	/**
 	 * Address of the local peer.
 	 */
-	get local_identity(): NameAddrHeader | null {
+	get localIdentity(): NameAddrHeader | null {
 		return this.#localIdentity ?? null;
 	}
 
 	/**
 	 * Address of the remote peer.
 	 */
-	get remote_identity(): NameAddrHeader | null {
+	get remoteIdentity(): NameAddrHeader | null {
 		return this.#remoteIdentity ?? null;
 	}
 
@@ -293,7 +293,7 @@ export class Message extends EnhancedEventEmitter<MessageEvents> {
 		const requestParams: OutgoingRequestParams = {};
 
 		if (options.fromUserName) {
-			requestParams.from_uri = new URI(
+			requestParams.fromUri = new URI(
 				'sip',
 				options.fromUserName,
 				this.#ua.configuration.uri.host
@@ -305,7 +305,7 @@ export class Message extends EnhancedEventEmitter<MessageEvents> {
 		}
 
 		if (options.fromDisplayName) {
-			requestParams.from_display_name = options.fromDisplayName;
+			requestParams.fromDisplayName = options.fromDisplayName;
 		}
 
 		// Set event handlers. They are registered one by one, rather than by
@@ -362,7 +362,7 @@ export class Message extends EnhancedEventEmitter<MessageEvents> {
 	 *
 	 * @internal
 	 */
-	init_incoming(request: IncomingRequest): void {
+	initIncoming(request: IncomingRequest): void {
 		this.#request = request;
 
 		this.#newMessage('remote', request);
@@ -412,7 +412,7 @@ export class Message extends EnhancedEventEmitter<MessageEvents> {
 	 * @throws
 	 * - {@link NotSupportedError} if the message is outgoing.
 	 * - `Error` if the message was already replied.
-	 * - `TypeError` if `status_code` is not between 300 and 699.
+	 * - `TypeError` if `statusCode` is not between 300 and 699.
 	 */
 	reject(options: RejectOptions = {}): void {
 		if (this.#direction !== 'incoming') {
@@ -425,13 +425,13 @@ export class Message extends EnhancedEventEmitter<MessageEvents> {
 			throw new Error('incoming Message already replied');
 		}
 
-		const statusCode = options.status_code || 480;
+		const statusCode = options.statusCode || 480;
 
 		if (statusCode < 300 || statusCode >= 700) {
-			throw new TypeError(`Invalid status_code: ${statusCode}`);
+			throw new TypeError(`Invalid statusCode: ${statusCode}`);
 		}
 
-		const reasonPhrase = options.reason_phrase;
+		const reasonPhrase = options.reasonPhrase;
 		const extraHeaders = utils.cloneArray(options.extraHeaders);
 		const body = options.body;
 
@@ -453,19 +453,19 @@ export class Message extends EnhancedEventEmitter<MessageEvents> {
 		}
 
 		switch (true) {
-			case /^1[0-9]{2}$/.test(String(response.status_code)): {
+			case /^1[0-9]{2}$/.test(String(response.statusCode)): {
 				// Ignore provisional responses.
 				break;
 			}
 
-			case /^2[0-9]{2}$/.test(String(response.status_code)): {
+			case /^2[0-9]{2}$/.test(String(response.statusCode)): {
 				this.#succeeded('remote', response);
 
 				break;
 			}
 
 			default: {
-				const cause = utils.sipErrorCause(response.status_code);
+				const cause = utils.sipErrorCause(response.statusCode);
 
 				this.#failed('remote', response, cause);
 

@@ -83,11 +83,11 @@ export const parseMessage = (
 		body = data.substring(bodyStart);
 	}
 
-	if ('status_code' in parsed) {
+	if ('statusCode' in parsed) {
 		return builder.buildResponse(
 			data,
-			parsed.status_code,
-			parsed.reason_phrase,
+			parsed.statusCode,
+			parsed.reasonPhrase,
 			body
 		);
 	}

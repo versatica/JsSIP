@@ -7,16 +7,16 @@ describe('NameAddrHeader', () => {
 		const uri = new URI('sip', 'alice', 'jssip.net');
 		const name = new NameAddrHeader(uri, 'Alice æßð');
 
-		expect(name.display_name).toBe('Alice æßð');
+		expect(name.displayName).toBe('Alice æßð');
 		expect(name.toString()).toBe('"Alice æßð" <sip:alice@jssip.net>');
 
-		name.display_name = undefined;
+		name.displayName = undefined;
 		expect(name.toString()).toBe('<sip:alice@jssip.net>');
 
-		name.display_name = 0;
+		name.displayName = 0;
 		expect(name.toString()).toBe('"0" <sip:alice@jssip.net>');
 
-		name.display_name = '';
+		name.displayName = '';
 		expect(name.toString()).toBe('<sip:alice@jssip.net>');
 
 		name.setParam('Foo', null);
@@ -34,7 +34,7 @@ describe('NameAddrHeader', () => {
 		const name2 = name.clone();
 
 		expect(name2.toString()).toBe(name.toString());
-		name2.display_name = '@ł€';
-		expect(name2.display_name).toBe('@ł€');
+		name2.displayName = '@ł€';
+		expect(name2.displayName).toBe('@ł€');
 	});
 });

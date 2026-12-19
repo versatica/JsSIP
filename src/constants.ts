@@ -11,7 +11,7 @@
 
 /**
  * Value of the User-Agent header field of outgoing requests, unless the
- * `user_agent` configuration parameter overrides it.
+ * `userAgent` configuration parameter overrides it.
  *
  * @remarks
  * - The two placeholders are rewritten in `lib/` by `npm-scripts.mjs` with
@@ -134,7 +134,7 @@ export enum Cause {
 	CANCELED = 'Canceled',
 	/**
 	 * The incoming call was not answered within the time given by the
-	 * `no_answer_timeout` configuration parameter.
+	 * `noAnswerTimeout` configuration parameter.
 	 */
 	NO_ANSWER = 'No Answer',
 	/**
@@ -330,7 +330,7 @@ export const MIN_SESSION_EXPIRES_SEC = 60;
 
 /**
  * Longest the UA waits before retrying a lost transport, unless the
- * `connection_recovery_max_interval` configuration parameter overrides it.
+ * `connectionRecoveryMaxInterval` configuration parameter overrides it.
  *
  * @internal
  */
@@ -338,7 +338,7 @@ export const CONNECTION_RECOVERY_MAX_INTERVAL_SEC = 30;
 
 /**
  * Shortest the UA waits before retrying a lost transport, unless the
- * `connection_recovery_min_interval` configuration parameter overrides it.
+ * `connectionRecoveryMinInterval` configuration parameter overrides it.
  *
  * @internal
  */

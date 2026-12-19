@@ -1,8 +1,8 @@
 import type { UAConfiguration } from '../../UA';
 
 export const SOCKET_DESCRIPTION = {
-	via_transport: 'WS',
-	sip_uri: 'sip:localhost:12345;transport=ws',
+	viaTransport: 'WS',
+	sipUri: 'sip:localhost:12345;transport=ws',
 	url: 'ws://localhost:12345',
 };
 
@@ -16,17 +16,17 @@ export function uaConfiguration(
 	return {
 		uri: 'sip:f%61keUA@jssip.net',
 		password: '1234ññññ',
-		display_name: 'Fake UA ð→€ł !!!',
-		authorization_user: 'fakeUA',
-		instance_id: 'uuid:8f1fa16a-1165-4a96-8341-785b1ef24f12',
-		registrar_server: 'registrar.jssip.NET:6060;TRansport=TCP',
-		register_expires: 600,
+		displayName: 'Fake UA ð→€ł !!!',
+		authorizationUser: 'fakeUA',
+		instanceId: 'uuid:8f1fa16a-1165-4a96-8341-785b1ef24f12',
+		registrarServer: 'registrar.jssip.NET:6060;TRansport=TCP',
+		registerExpires: 600,
 		register: false,
-		connection_recovery_min_interval: 2,
-		connection_recovery_max_interval: 30,
-		use_preloaded_route: true,
-		no_answer_timeout: 60000,
-		session_timers: true,
+		connectionRecoveryMinInterval: 2,
+		connectionRecoveryMaxInterval: 30,
+		usePreloadedRoute: true,
+		noAnswerTimeout: 60000,
+		sessionTimers: true,
 		...overrides,
 	};
 }
@@ -51,8 +51,8 @@ export const UA_CONFIGURATION_AFTER_START = {
 
 export const UA_TRANSPORT_AFTER_START = {
 	sockets: [{ socket: SOCKET_DESCRIPTION, weight: 0 }],
-	recovery_options: {
-		min_interval: 2,
-		max_interval: 30,
+	recoveryOptions: {
+		minInterval: 2,
+		maxInterval: 30,
 	},
 };

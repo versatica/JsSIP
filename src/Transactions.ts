@@ -120,7 +120,7 @@ export class NonInviteClientTransaction extends EnhancedEventEmitter<ClientTrans
 		this.transport = context.transport;
 		this.request = request;
 
-		let via = `SIP/2.0/${this.transport.via_transport}`;
+		let via = `SIP/2.0/${this.transport.viaTransport}`;
 
 		via += ` ${context.viaHost};branch=${this.id}`;
 
@@ -168,7 +168,7 @@ export class NonInviteClientTransaction extends EnhancedEventEmitter<ClientTrans
 	}
 
 	receiveResponse(response: IncomingResponse): void {
-		const statusCode = response.status_code;
+		const statusCode = response.statusCode;
 
 		if (statusCode < 200) {
 			switch (this.state) {
@@ -233,7 +233,7 @@ export class InviteClientTransaction extends EnhancedEventEmitter<ClientTransact
 		this.request = request;
 		request.transaction = this;
 
-		let via = `SIP/2.0/${this.transport.via_transport}`;
+		let via = `SIP/2.0/${this.transport.viaTransport}`;
 
 		via += ` ${context.viaHost};branch=${this.id}`;
 
@@ -309,8 +309,8 @@ export class InviteClientTransaction extends EnhancedEventEmitter<ClientTransact
 			this.request.ruri,
 			this.context,
 			{
-				route_set: this.request.getHeaders('route'),
-				call_id: this.request.getHeader('call-id') as string,
+				routeSet: this.request.getHeaders('route'),
+				callId: this.request.getHeader('call-id') as string,
 				cseq: this.request.cseq,
 			}
 		);
@@ -337,8 +337,8 @@ export class InviteClientTransaction extends EnhancedEventEmitter<ClientTransact
 			this.request.ruri,
 			this.context,
 			{
-				route_set: this.request.getHeaders('route'),
-				call_id: this.request.getHeader('call-id') as string,
+				routeSet: this.request.getHeaders('route'),
+				callId: this.request.getHeader('call-id') as string,
 				cseq: this.request.cseq,
 			}
 		);
@@ -355,7 +355,7 @@ export class InviteClientTransaction extends EnhancedEventEmitter<ClientTransact
 	}
 
 	receiveResponse(response: IncomingResponse): void {
-		const statusCode = response.status_code;
+		const statusCode = response.statusCode;
 
 		if (statusCode >= 100 && statusCode <= 199) {
 			switch (this.state) {
@@ -424,7 +424,7 @@ export class AckClientTransaction extends EnhancedEventEmitter<ClientTransaction
 		this.transport = context.transport;
 		this.request = request;
 
-		let via = `SIP/2.0/${this.transport.via_transport}`;
+		let via = `SIP/2.0/${this.transport.viaTransport}`;
 
 		via += ` ${context.viaHost};branch=${this.id}`;
 
@@ -448,7 +448,7 @@ export class NonInviteServerTransaction extends EnhancedEventEmitter<ServerTrans
 	id: string;
 	transport: Transport;
 	request: IncomingRequest;
-	last_response: string;
+	lastResponse: string;
 	state: Status;
 	/**
 	 * Not set by the constructor. `transportError` is set by
@@ -461,11 +461,11 @@ export class NonInviteServerTransaction extends EnhancedEventEmitter<ServerTrans
 		super();
 
 		this.type = Type.NON_INVITE_SERVER;
-		this.id = request.via_branch!;
+		this.id = request.viaBranch!;
 		this.transport = context.transport;
 		this.request = request;
-		this.last_response = '';
-		request.server_transaction = this;
+		this.lastResponse = '';
+		request.serverTransaction = this;
 
 		this.state = Status.TRYING;
 	}
@@ -498,12 +498,12 @@ export class NonInviteServerTransaction extends EnhancedEventEmitter<ServerTrans
 	}
 
 	receiveResponse(
-		status_code: number,
+		statusCode: number,
 		response: string,
 		onSuccess?: () => void,
 		onFailure?: () => void
 	): void {
-		if (status_code === 100) {
+		if (statusCode === 100) {
 			// RFC 4320 4.1 'A SIP element MUST NOT send any provisional response
 			// with a Status-Code other than 100 to a non-INVITE request.'
 			switch (this.state) {
@@ -518,7 +518,7 @@ export class NonInviteServerTransaction extends EnhancedEventEmitter<ServerTrans
 				}
 
 				case Status.PROCEEDING: {
-					this.last_response = response;
+					this.lastResponse = response;
 
 					if (!this.transport.send(response)) {
 						this.onTransportError();
@@ -533,12 +533,12 @@ export class NonInviteServerTransaction extends EnhancedEventEmitter<ServerTrans
 					break;
 				}
 			}
-		} else if (status_code >= 200 && status_code <= 699) {
+		} else if (statusCode >= 200 && statusCode <= 699) {
 			switch (this.state) {
 				case Status.TRYING:
 				case Status.PROCEEDING: {
 					this.stateChanged(Status.COMPLETED);
-					this.last_response = response;
+					this.lastResponse = response;
 					this.J = setTimeout(() => {
 						this.timer_J();
 					}, timers.TIMER_J);
@@ -569,7 +569,7 @@ export class InviteServerTransaction extends EnhancedEventEmitter<ServerTransact
 	id: string;
 	transport: Transport;
 	request: IncomingRequest;
-	last_response: string;
+	lastResponse: string;
 	state: Status;
 	resendProvisionalTimer: ReturnType<typeof setInterval> | undefined;
 	/**
@@ -585,11 +585,11 @@ export class InviteServerTransaction extends EnhancedEventEmitter<ServerTransact
 		super();
 
 		this.type = Type.INVITE_SERVER;
-		this.id = request.via_branch!;
+		this.id = request.viaBranch!;
 		this.transport = context.transport;
 		this.request = request;
-		this.last_response = '';
-		request.server_transaction = this;
+		this.lastResponse = '';
+		request.serverTransaction = this;
 
 		this.state = Status.PROCEEDING;
 
@@ -651,27 +651,27 @@ export class InviteServerTransaction extends EnhancedEventEmitter<ServerTransact
 		}
 	}
 
-	resend_provisional(): void {
-		if (!this.transport.send(this.last_response)) {
+	resendProvisional(): void {
+		if (!this.transport.send(this.lastResponse)) {
 			this.onTransportError();
 		}
 	}
 
 	// INVITE Server Transaction RFC 3261 17.2.1.
 	receiveResponse(
-		status_code: number,
+		statusCode: number,
 		response: string,
 		onSuccess?: () => void,
 		onFailure?: () => void
 	): void {
-		if (status_code >= 100 && status_code <= 199) {
+		if (statusCode >= 100 && statusCode <= 199) {
 			switch (this.state) {
 				case Status.PROCEEDING: {
 					if (!this.transport.send(response)) {
 						this.onTransportError();
 					}
 
-					this.last_response = response;
+					this.lastResponse = response;
 
 					break;
 				}
@@ -679,17 +679,17 @@ export class InviteServerTransaction extends EnhancedEventEmitter<ServerTransact
 		}
 
 		if (
-			status_code > 100 &&
-			status_code <= 199 &&
+			statusCode > 100 &&
+			statusCode <= 199 &&
 			this.state === Status.PROCEEDING
 		) {
 			// Trigger the resendProvisionalTimer only for the first non 100 provisional response.
 			if (!this.resendProvisionalTimer) {
 				this.resendProvisionalTimer = setInterval(() => {
-					this.resend_provisional();
+					this.resendProvisional();
 				}, timers.PROVISIONAL_RESPONSE_INTERVAL_MS);
 			}
-		} else if (status_code >= 200 && status_code <= 299) {
+		} else if (statusCode >= 200 && statusCode <= 299) {
 			// NOTE: `noFallthroughCasesInSwitch` forbids falling from the
 			// `Status.PROCEEDING` case into the `Status.ACCEPTED` one, so the
 			// proceeding part is guarded by the state read before entering the
@@ -701,7 +701,7 @@ export class InviteServerTransaction extends EnhancedEventEmitter<ServerTransact
 				case Status.ACCEPTED: {
 					if (wasProceeding) {
 						this.stateChanged(Status.ACCEPTED);
-						this.last_response = response;
+						this.lastResponse = response;
 						this.L = setTimeout(() => {
 							this.timer_L();
 						}, timers.TIMER_L);
@@ -726,7 +726,7 @@ export class InviteServerTransaction extends EnhancedEventEmitter<ServerTransact
 					break;
 				}
 			}
-		} else if (status_code >= 300 && status_code <= 699) {
+		} else if (statusCode >= 300 && statusCode <= 699) {
 			switch (this.state) {
 				case Status.PROCEEDING: {
 					if (this.resendProvisionalTimer) {
@@ -816,12 +816,12 @@ export function checkTransaction(
 	// transaction type.
 	switch (request.method) {
 		case Method.INVITE: {
-			const tr = transactions.ist.get(request.via_branch!);
+			const tr = transactions.ist.get(request.viaBranch!);
 
 			if (tr) {
 				switch (tr.state) {
 					case Status.PROCEEDING: {
-						tr.transport.send(tr.last_response);
+						tr.transport.send(tr.lastResponse);
 
 						break;
 					}
@@ -840,7 +840,7 @@ export function checkTransaction(
 		}
 
 		case Method.ACK: {
-			const tr = transactions.ist.get(request.via_branch!);
+			const tr = transactions.ist.get(request.viaBranch!);
 
 			// RFC 6026 7.1.
 			if (tr) {
@@ -864,10 +864,10 @@ export function checkTransaction(
 		}
 
 		case Method.CANCEL: {
-			const tr = transactions.ist.get(request.via_branch!);
+			const tr = transactions.ist.get(request.viaBranch!);
 
 			if (tr) {
-				request.reply_sl(200);
+				request.replySl(200);
 
 				if (tr.state === Status.PROCEEDING) {
 					return false;
@@ -875,7 +875,7 @@ export function checkTransaction(
 					return true;
 				}
 			} else {
-				request.reply_sl(481);
+				request.replySl(481);
 
 				return true;
 			}
@@ -883,7 +883,7 @@ export function checkTransaction(
 
 		default: {
 			// Non-INVITE Server Transaction RFC 3261 17.2.2.
-			const tr = transactions.nist.get(request.via_branch!);
+			const tr = transactions.nist.get(request.viaBranch!);
 
 			if (tr) {
 				switch (tr.state) {
@@ -893,7 +893,7 @@ export function checkTransaction(
 
 					case Status.PROCEEDING:
 					case Status.COMPLETED: {
-						tr.transport.send(tr.last_response);
+						tr.transport.send(tr.lastResponse);
 
 						break;
 					}

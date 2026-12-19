@@ -105,7 +105,7 @@ describe('subscriber/notifier communication', () => {
 		const ua = new UA({
 			sockets: socket,
 			uri: REQUEST_URI,
-			contact_uri: CONTACT_URI,
+			contactUri: CONTACT_URI,
 			register: false,
 		});
 
@@ -308,7 +308,7 @@ describe('subscriber/notifier communication', () => {
 		};
 
 		subscriber.on('terminated', (code, reason, retryAfter, response) => {
-			termination = { code, reason, retryAfter, status: response?.status_code };
+			termination = { code, reason, retryAfter, status: response?.statusCode };
 
 			ua.stop();
 		});
@@ -333,14 +333,14 @@ describe('subscriber/notifier communication', () => {
 		const subscriberUA = new UA({
 			sockets: subscriberSocket,
 			uri: 'sip:alice@example.com',
-			contact_uri: 'sip:alice@abcdefabcdef.invalid;transport=ws',
+			contactUri: 'sip:alice@abcdefabcdef.invalid;transport=ws',
 			register: false,
 		});
 
 		const notifierUA = new UA({
 			sockets: notifierSocket,
 			uri: 'sip:ikq@example.com',
-			contact_uri: 'sip:ikq@abcdefabcdef.invalid;transport=ws',
+			contactUri: 'sip:ikq@abcdefabcdef.invalid;transport=ws',
 			register: false,
 		});
 
@@ -503,7 +503,7 @@ describe('subscriber receiving the initial NOTIFY', () => {
 		const ua = new UA({
 			sockets: socket,
 			uri: SUBSCRIBER_URI,
-			contact_uri: SUBSCRIBER_CONTACT_URI,
+			contactUri: SUBSCRIBER_CONTACT_URI,
 			register: false,
 		});
 

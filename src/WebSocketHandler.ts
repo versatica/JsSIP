@@ -98,14 +98,14 @@ export class WebSocketHandler implements SocketHandler {
 	 *
 	 * @example
 	 * ```ts
-	 * socket.via_transport; // 'WSS'
+	 * socket.viaTransport; // 'WSS'
 	 * ```
 	 */
-	get via_transport(): string {
+	get viaTransport(): string {
 		return this.#viaTransport;
 	}
 
-	set via_transport(value: string) {
+	set viaTransport(value: string) {
 		this.#viaTransport = value.toUpperCase();
 	}
 
@@ -115,10 +115,10 @@ export class WebSocketHandler implements SocketHandler {
 	 *
 	 * @example
 	 * ```ts
-	 * socket.sip_uri; // 'sip:sip.example.com:8443;transport=ws'
+	 * socket.sipUri; // 'sip:sip.example.com:8443;transport=ws'
 	 * ```
 	 */
-	get sip_uri(): string {
+	get sipUri(): string {
 		return this.#sipUri;
 	}
 

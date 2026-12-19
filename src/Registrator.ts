@@ -48,7 +48,7 @@ export type RegisteredEvent = {
 	/**
 	 * How long (in seconds) the registrar granted the binding for. Taken from
 	 * the `expires` parameter of the Contact header field pointing at this UA,
-	 * from the Expires header field, or from the `register_expires`
+	 * from the Expires header field, or from the `registerExpires`
 	 * configuration parameter when the response carries neither.
 	 */
 	expires: number;
@@ -269,10 +269,10 @@ export class Registrator extends EnhancedEventEmitter<RegistratorEvents> {
 			this.#registrar,
 			this.#ua,
 			{
-				to_uri: this.#toUri,
-				call_id: this.#callId,
+				toUri: this.#toUri,
+				callId: this.#callId,
 				cseq: (this.#cseq += 1),
-				from_tag: fromTag,
+				fromTag: fromTag,
 			},
 			extraHeaders
 		);
@@ -305,12 +305,12 @@ export class Registrator extends EnhancedEventEmitter<RegistratorEvents> {
 			}
 
 			switch (true) {
-				case /^1[0-9]{2}$/.test(String(response.status_code)): {
+				case /^1[0-9]{2}$/.test(String(response.statusCode)): {
 					// Ignore provisional responses.
 					break;
 				}
 
-				case /^2[0-9]{2}$/.test(String(response.status_code)): {
+				case /^2[0-9]{2}$/.test(String(response.statusCode)): {
 					this.#registering = false;
 
 					if (!response.hasHeader('Contact')) {
@@ -384,13 +384,13 @@ export class Registrator extends EnhancedEventEmitter<RegistratorEvents> {
 
 					// Save gruu values.
 					if (contact.hasParam('temp-gruu')) {
-						this.#ua.contact.temp_gruu = contact
+						this.#ua.contact.tempGruu = contact
 							.getParam('temp-gruu')!
 							.replace(/"/g, '');
 					}
 
 					if (contact.hasParam('pub-gruu')) {
-						this.#ua.contact.pub_gruu = contact
+						this.#ua.contact.pubGruu = contact
 							.getParam('pub-gruu')!
 							.replace(/"/g, '');
 					}
@@ -413,7 +413,7 @@ export class Registrator extends EnhancedEventEmitter<RegistratorEvents> {
 				}
 
 				// Interval too brief RFC3261 10.2.8.
-				case /^423$/.test(String(response.status_code)): {
+				case /^423$/.test(String(response.statusCode)): {
 					if (response.hasHeader('min-expires')) {
 						// Increase our registration interval to the suggested minimum.
 						this.#expires = Number(response.getHeader('min-expires'));
@@ -440,7 +440,7 @@ export class Registrator extends EnhancedEventEmitter<RegistratorEvents> {
 				}
 
 				default: {
-					const cause = utils.sipErrorCause(response.status_code);
+					const cause = utils.sipErrorCause(response.statusCode);
 
 					this.#registrationFailure(response, cause);
 				}
@@ -494,8 +494,8 @@ export class Registrator extends EnhancedEventEmitter<RegistratorEvents> {
 			this.#registrar,
 			this.#ua,
 			{
-				to_uri: this.#toUri,
-				call_id: this.#callId,
+				toUri: this.#toUri,
+				callId: this.#callId,
 				cseq: (this.#cseq += 1),
 			},
 			extraHeaders
@@ -518,19 +518,19 @@ export class Registrator extends EnhancedEventEmitter<RegistratorEvents> {
 
 		requestSender.on('@receiveresponse', response => {
 			switch (true) {
-				case /^1[0-9]{2}$/.test(String(response.status_code)): {
+				case /^1[0-9]{2}$/.test(String(response.statusCode)): {
 					// Ignore provisional responses.
 					break;
 				}
 
-				case /^2[0-9]{2}$/.test(String(response.status_code)): {
+				case /^2[0-9]{2}$/.test(String(response.statusCode)): {
 					this.#unregistered(response);
 
 					break;
 				}
 
 				default: {
-					const cause = utils.sipErrorCause(response.status_code);
+					const cause = utils.sipErrorCause(response.statusCode);
 
 					this.#unregistered(response, cause);
 				}

@@ -92,7 +92,7 @@ export class RequestSender extends EnhancedEventEmitter<RequestSenderEvents> {
 	#receiveResponse(response: IncomingResponse): void {
 		let challenge: DigestChallenge | undefined;
 		let authorizationHeaderName: string;
-		const statusCode = response.status_code;
+		const statusCode = response.statusCode;
 		const credentials = this.#ua.credentials;
 
 		// Authentication. Authenticate once, the _challenged_ flag is used to
@@ -102,7 +102,7 @@ export class RequestSender extends EnhancedEventEmitter<RequestSenderEvents> {
 			(credentials.password !== undefined || credentials.ha1 !== undefined)
 		) {
 			// Get and parse the appropriate WWW-Authenticate or Proxy-Authenticate header.
-			if (response.status_code === 401) {
+			if (response.statusCode === 401) {
 				challenge = response.parseHeader('www-authenticate');
 				authorizationHeaderName = 'authorization';
 			} else {
@@ -113,7 +113,7 @@ export class RequestSender extends EnhancedEventEmitter<RequestSenderEvents> {
 			// Verify it seems a valid challenge.
 			if (!challenge) {
 				logger.debug(
-					`${response.status_code} with wrong or missing challenge, cannot authenticate`
+					`${response.statusCode} with wrong or missing challenge, cannot authenticate`
 				);
 				this.emit('@receiveresponse', response);
 

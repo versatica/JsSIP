@@ -118,8 +118,8 @@ function rfc3261_16_3_4(
 	transport: Transport,
 	context: SanityCheckContext
 ): boolean {
-	if (!message.to_tag) {
-		if (message.call_id?.substring(0, 5) === context.callIdPrefix) {
+	if (!message.toTag) {
+		if (message.callId?.substring(0, 5) === context.callIdPrefix) {
 			reply(message, transport, 482);
 
 			return false;
@@ -133,7 +133,7 @@ function rfc3261_18_3_request(
 	message: IncomingRequest,
 	transport: Transport
 ): boolean {
-	const len = utils.str_utf8_length(message.body);
+	const len = utils.strUtf8Length(message.body);
 	const contentLength = Number(message.getHeader('content-length'));
 
 	if (len < contentLength) {
@@ -150,12 +150,12 @@ function rfc3261_8_2_2_2(
 	transport: Transport,
 	context: SanityCheckContext
 ): boolean {
-	const fromTag = message.from_tag;
-	const callId = message.call_id;
+	const fromTag = message.fromTag;
+	const callId = message.callId;
 	const cseq = message.cseq;
 
 	// Accept any in-dialog request.
-	if (message.to_tag) {
+	if (message.toTag) {
 		return true;
 	}
 
@@ -167,15 +167,15 @@ function rfc3261_8_2_2_2(
 		// TODO: A Via with no `branch` parameter keys on no branch at all, so
 		// two such requests look like retransmissions of each other. Kept as is
 		// to preserve behaviour.
-		if (context.transactions.ist.has(message.via_branch!)) {
+		if (context.transactions.ist.has(message.viaBranch!)) {
 			return false;
 		}
 		// Otherwise check whether it is a merged request.
 		else {
 			for (const tr of context.transactions.ist.values()) {
 				if (
-					tr.request.from_tag === fromTag &&
-					tr.request.call_id === callId &&
+					tr.request.fromTag === fromTag &&
+					tr.request.callId === callId &&
 					tr.request.cseq === cseq
 				) {
 					reply(message, transport, 482);
@@ -191,7 +191,7 @@ function rfc3261_8_2_2_2(
 	// If the branch matches the key of any NIST then assume it is a retransmission
 	// and ignore the request.
 	// TODO: we should reply the last response.
-	else if (context.transactions.nist.has(message.via_branch!)) {
+	else if (context.transactions.nist.has(message.viaBranch!)) {
 		return false;
 	}
 
@@ -199,8 +199,8 @@ function rfc3261_8_2_2_2(
 	else {
 		for (const tr of context.transactions.nist.values()) {
 			if (
-				tr.request.from_tag === fromTag &&
-				tr.request.call_id === callId &&
+				tr.request.fromTag === fromTag &&
+				tr.request.callId === callId &&
 				tr.request.cseq === cseq
 			) {
 				reply(message, transport, 482);
@@ -227,7 +227,7 @@ function rfc3261_8_1_3_3(message: IncomingResponse): boolean {
 }
 
 function rfc3261_18_3_response(message: IncomingResponse): boolean {
-	const len = utils.str_utf8_length(message.body),
+	const len = utils.strUtf8Length(message.body),
 		contentLength = Number(message.getHeader('content-length'));
 
 	if (len < contentLength) {
@@ -262,22 +262,22 @@ function minimumHeaders(message: IncomingMessage): boolean {
 function reply(
 	message: IncomingRequest,
 	transport: Transport,
-	status_code: number
+	statusCode: number
 ): void {
 	const vias = message.getHeaders('via');
 
-	let response = `SIP/2.0 ${status_code} ${REASON_PHRASE[status_code]}\r\n`;
+	let response = `SIP/2.0 ${statusCode} ${REASON_PHRASE[statusCode]}\r\n`;
 
 	for (const via of vias) {
 		response += `Via: ${via}\r\n`;
 	}
 
 	const to = message.getHeader('To');
-	const toTag = message.to_tag ? '' : `;tag=${utils.newTag()}`;
+	const toTag = message.toTag ? '' : `;tag=${utils.newTag()}`;
 
 	response += `To: ${to}${toTag}\r\n`;
 	response += `From: ${message.getHeader('From')}\r\n`;
-	response += `Call-ID: ${message.call_id}\r\n`;
+	response += `Call-ID: ${message.callId}\r\n`;
 	response += `CSeq: ${message.cseq} ${message.method}\r\n`;
 	response += '\r\n';
 

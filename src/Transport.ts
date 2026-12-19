@@ -34,13 +34,13 @@ enum SocketStatus {
  * Shortest and longest gap between two recovery attempts.
  */
 const DEFAULT_RECOVERY_OPTIONS: RecoveryOptions = {
-	min_interval: CONNECTION_RECOVERY_MIN_INTERVAL_SEC,
-	max_interval: CONNECTION_RECOVERY_MAX_INTERVAL_SEC,
+	minInterval: CONNECTION_RECOVERY_MIN_INTERVAL_SEC,
+	maxInterval: CONNECTION_RECOVERY_MAX_INTERVAL_SEC,
 };
 
 export type RecoveryOptions = {
-	min_interval: number;
-	max_interval: number;
+	minInterval: number;
+	maxInterval: number;
 };
 
 /**
@@ -106,14 +106,14 @@ export class Transport extends EnhancedEventEmitter<TransportEvents> {
 
 	constructor(
 		sockets: WeightedSocket | WeightedSocket[],
-		recovery_options: RecoveryOptions = DEFAULT_RECOVERY_OPTIONS
+		recoveryOptions: RecoveryOptions = DEFAULT_RECOVERY_OPTIONS
 	) {
 		super();
 
 		logger.debug('new()');
 
 		this.#status = Status.DISCONNECTED;
-		this.#recoveryOptions = recovery_options;
+		this.#recoveryOptions = recoveryOptions;
 
 		// It seems that TextDecoder is not available in some versions of React-Native.
 		// See https://github.com/versatica/JsSIP/issues/695
@@ -159,23 +159,23 @@ export class Transport extends EnhancedEventEmitter<TransportEvents> {
 	 * Instance Methods
 	 */
 
-	get via_transport(): string {
-		return this.#socket.via_transport;
+	get viaTransport(): string {
+		return this.#socket.viaTransport;
 	}
 
 	get url(): string {
 		return this.#socket.url;
 	}
 
-	get sip_uri(): string {
-		return this.#socket.sip_uri;
+	get sipUri(): string {
+		return this.#socket.sipUri;
 	}
 
 	get sockets(): TransportSocket[] {
 		return this.#sockets;
 	}
 
-	get recovery_options(): RecoveryOptions {
+	get recoveryOptions(): RecoveryOptions {
 		return this.#recoveryOptions;
 	}
 
@@ -218,7 +218,7 @@ export class Transport extends EnhancedEventEmitter<TransportEvents> {
 		this.#recoverAttempts = 0;
 		this.#status = Status.DISCONNECTED;
 
-		// Clear recovery_timer.
+		// Clear recoveryTimer.
 		if (this.#recoveryTimer) {
 			clearTimeout(this.#recoveryTimer);
 			this.#recoveryTimer = undefined;
@@ -269,10 +269,10 @@ export class Transport extends EnhancedEventEmitter<TransportEvents> {
 
 		let k = Math.floor(Math.random() * Math.pow(2, this.#recoverAttempts) + 1);
 
-		if (k < this.#recoveryOptions.min_interval) {
-			k = this.#recoveryOptions.min_interval;
-		} else if (k > this.#recoveryOptions.max_interval) {
-			k = this.#recoveryOptions.max_interval;
+		if (k < this.#recoveryOptions.minInterval) {
+			k = this.#recoveryOptions.minInterval;
+		} else if (k > this.#recoveryOptions.maxInterval) {
+			k = this.#recoveryOptions.maxInterval;
 		}
 
 		logger.debug(
@@ -334,7 +334,7 @@ export class Transport extends EnhancedEventEmitter<TransportEvents> {
 		this.#recoverAttempts = 0;
 		this.#status = Status.CONNECTED;
 
-		// Clear recovery_timer.
+		// Clear recoveryTimer.
 		if (this.#recoveryTimer) {
 			clearTimeout(this.#recoveryTimer);
 			this.#recoveryTimer = undefined;

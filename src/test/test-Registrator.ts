@@ -28,9 +28,9 @@ async function runRegistration(grantedExpires: number): Promise<Event[]> {
 	const ua = new UA({
 		sockets: socket,
 		uri: SUBSCRIBER_URI,
-		contact_uri: CONTACT_URI,
+		contactUri: CONTACT_URI,
 		register: true,
-		register_expires: REQUESTED_EXPIRES,
+		registerExpires: REQUESTED_EXPIRES,
 	});
 
 	const events: Event[] = [];
@@ -38,7 +38,7 @@ async function runRegistration(grantedExpires: number): Promise<Event[]> {
 	const record =
 		(name: string) =>
 		({ expires, response }: RegisteredEvent): number =>
-			events.push({ name, expires, status: response.status_code });
+			events.push({ name, expires, status: response.statusCode });
 
 	ua.on('registered', record('registered'));
 	ua.on('registrationRefreshed', record('registrationRefreshed'));

@@ -13,8 +13,8 @@ import { header, isRequest, method, status } from './sipMessage';
  */
 export default abstract class TestSocket implements SocketHandler {
 	url = 'ws://localhost:12345';
-	via_transport = 'WS';
-	sip_uri = 'sip:localhost:12345;transport=ws';
+	viaTransport = 'WS';
+	sipUri = 'sip:localhost:12345;transport=ws';
 	// Every message the UA has written, in order.
 	readonly sent: string[] = [];
 	// Whatever the UA threw while processing a message. In a real host these

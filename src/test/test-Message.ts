@@ -196,7 +196,7 @@ describe('incoming MESSAGE', () => {
 
 	test('reject() answers with the given status code', async () => {
 		const received = await receiveMessage(message =>
-			message.reject({ status_code: 603 })
+			message.reject({ statusCode: 603 })
 		);
 
 		expect(received.status).toBe(603);
@@ -234,7 +234,7 @@ describe('incoming MESSAGE', () => {
 	test('reject() keeps the content type it is given, just the one', async () => {
 		const received = await receiveMessage(message =>
 			message.reject({
-				status_code: 488,
+				statusCode: 488,
 				body: 'No way',
 				extraHeaders: ['Content-Type: text/plain'],
 			})

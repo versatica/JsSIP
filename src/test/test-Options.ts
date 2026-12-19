@@ -121,7 +121,7 @@ describe('the applicants the UA holds', () => {
 
 		let held: unknown[] = [];
 
-		// The listener does not reply, so init_incoming() answers with a 200 on
+		// The listener does not reply, so initIncoming() answers with a 200 on
 		// its way out and destroys the Options all the same.
 		ua.on('newOptions', () => {
 			held = applicants(ua);

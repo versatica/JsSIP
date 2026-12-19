@@ -133,26 +133,26 @@ export type UAConfiguration = {
 	 *
 	 * @defaultValue `null`
 	 */
-	authorization_jwt?: string;
+	authorizationJwt?: string;
 	/**
 	 * Username used to authenticate, when it differs from the user part of
 	 * {@link UAConfiguration.uri}.
 	 *
 	 * @defaultValue `null`
 	 */
-	authorization_user?: string;
+	authorizationUser?: string;
 	/**
 	 * Maximum interval (in seconds) between transport reconnection attempts.
 	 *
 	 * @defaultValue `30`
 	 */
-	connection_recovery_max_interval?: number;
+	connectionRecoveryMaxInterval?: number;
 	/**
 	 * Minimum interval (in seconds) between transport reconnection attempts.
 	 *
 	 * @defaultValue `2`
 	 */
-	connection_recovery_min_interval?: number;
+	connectionRecoveryMinInterval?: number;
 	/**
 	 * URI to be used in the Contact header field.
 	 *
@@ -163,7 +163,7 @@ export type UAConfiguration = {
 	 *   header field. When it is not given, both are built out of a random
 	 *   `.invalid` host name.
 	 */
-	contact_uri?: string;
+	contactUri?: string;
 	/**
 	 * Descriptive name shown to the called party when calling or sending
 	 * messages.
@@ -174,7 +174,7 @@ export type UAConfiguration = {
 	 * - It must NOT be enclosed between double quotes, even when it contains
 	 *   multi-byte symbols. We always enclose it.
 	 */
-	display_name?: string;
+	displayName?: string;
 	/**
 	 * UUID identifying this UA instance when using GRUU, announced in the
 	 * `+sip.instance` Contact parameter.
@@ -185,14 +185,14 @@ export type UAConfiguration = {
 	 * - Accepted with or without the `uuid:` prefix.
 	 * - A random UUID is used when it is not given.
 	 */
-	instance_id?: string;
+	instanceId?: string;
 	/**
 	 * Time (in seconds) after which an incoming call is rejected if not
 	 * answered.
 	 *
 	 * @defaultValue `60`
 	 */
-	no_answer_timeout?: number;
+	noAnswerTimeout?: number;
 	/**
 	 * Whether to run the session timers of
 	 * [RFC 4028](https://datatracker.ietf.org/doc/html/rfc4028), which keep a
@@ -200,13 +200,13 @@ export type UAConfiguration = {
 	 *
 	 * @defaultValue `true`
 	 */
-	session_timers?: boolean;
+	sessionTimers?: boolean;
 	/**
 	 * Request method used to refresh a session, either `UPDATE` or `INVITE`.
 	 *
 	 * @defaultValue `'UPDATE'`
 	 */
-	session_timers_refresh_method?: string;
+	sessionTimersRefreshMethod?: string;
 	/**
 	 * Whether to force being the refresher of the session timers of outgoing
 	 * calls, which adds the `refresher=uac` parameter to the Session-Expires
@@ -214,7 +214,7 @@ export type UAConfiguration = {
 	 *
 	 * @defaultValue `false`
 	 */
-	session_timers_force_refresher?: boolean;
+	sessionTimersForceRefresher?: boolean;
 	/**
 	 * The plain SIP authentication password.
 	 *
@@ -258,14 +258,14 @@ export type UAConfiguration = {
 	 *
 	 * @defaultValue `600`
 	 */
-	register_expires?: number;
+	registerExpires?: number;
 	/**
 	 * Trail added to the tag of the From header field of each REGISTER
 	 * request, either a static string or a function returning one.
 	 *
 	 * @defaultValue `''`
 	 */
-	register_from_tag_trail?: string | (() => string);
+	registerFromTagTrail?: string | (() => string);
 	/**
 	 * URI of the registrar, which must be a SIP URI without username.
 	 *
@@ -275,25 +275,25 @@ export type UAConfiguration = {
 	 * - When not given it is taken from {@link UAConfiguration.uri} by
 	 *   removing its username.
 	 */
-	registrar_server?: string;
+	registrarServer?: string;
 	/**
 	 * Whether every initial request carries a Route header field with the SIP
 	 * URI of the server. Some SIP outbound proxies require it.
 	 *
 	 * @defaultValue `false`
 	 */
-	use_preloaded_route?: boolean;
+	usePreloadedRoute?: boolean;
 	/**
 	 * Value of the User-Agent header field present in SIP messages. By
 	 * default `JsSIP` followed by our version.
 	 */
-	user_agent?: string;
+	userAgent?: string;
 	/**
 	 * Custom SIP header fields added to every request and response.
 	 *
 	 * @defaultValue `null`
 	 */
-	extra_headers?: string[];
+	extraHeaders?: string[];
 };
 
 /**
@@ -321,11 +321,11 @@ export type UAContact = {
 	/**
 	 * Public GRUU the registrar granted, if any.
 	 */
-	pub_gruu: string | null;
+	pubGruu: string | null;
 	/**
 	 * Temporary GRUU the registrar granted, if any.
 	 */
-	temp_gruu: string | null;
+	tempGruu: string | null;
 	/**
 	 * The address itself.
 	 */
@@ -654,7 +654,7 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 		}
 
 		// Hide sensitive information.
-		const sensitiveKeys = ['password', 'ha1', 'authorization_jwt'];
+		const sensitiveKeys = ['password', 'ha1', 'authorizationJwt'];
 
 		logger.debug(
 			'new() [configuration:%o]',
@@ -1321,7 +1321,7 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 			logger.debug('Request-URI does not point to us');
 
 			if (request.method !== Method.ACK) {
-				request.reply_sl(404);
+				request.replySl(404);
 			}
 
 			return;
@@ -1329,7 +1329,7 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 
 		// Check request URI scheme.
 		if (request.ruri.scheme === SIPS) {
-			request.reply_sl(416);
+			request.replySl(416);
 
 			return;
 		}
@@ -1365,7 +1365,7 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 			const message = new Options(this);
 
 			this.#handleOptions(message);
-			message.init_incoming(request);
+			message.initIncoming(request);
 		} else if (method === Method.MESSAGE) {
 			if (this.listeners('newMessage').length === 0) {
 				request.reply(405);
@@ -1376,7 +1376,7 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 			const message = new Message(this);
 
 			this.#handleMessage(message);
-			message.init_incoming(request);
+			message.initIncoming(request);
 		} else if (method === Method.SUBSCRIBE) {
 			if (this.listeners('newSubscribe').length === 0) {
 				request.reply(405);
@@ -1385,7 +1385,7 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 			}
 		} else if (method === Method.INVITE) {
 			// Initial INVITE.
-			if (!request.to_tag && this.listeners('newRTCSession').length === 0) {
+			if (!request.toTag && this.listeners('newRTCSession').length === 0) {
 				request.reply(405);
 
 				return;
@@ -1396,16 +1396,16 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 		let session;
 
 		// Initial Request.
-		if (!request.to_tag) {
+		if (!request.toTag) {
 			switch (method) {
 				case Method.INVITE: {
 					if (request.hasHeader('replaces')) {
 						const replaces = request.replaces!;
 
 						dialog = this.#findDialog(
-							replaces.call_id,
-							replaces.from_tag,
-							replaces.to_tag
+							replaces.callId,
+							replaces.fromTag,
+							replaces.toTag
 						);
 
 						// The dialog the INVITE asks to replace is gone, or never
@@ -1419,7 +1419,7 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 						session = new RTCSession(this);
 
 						this.#handleRTCSession(session);
-						session.init_incoming(request);
+						session.initIncoming(request);
 					}
 
 					break;
@@ -1463,7 +1463,7 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 				}
 
 				case Method.SUBSCRIBE: {
-					Notifier.init_incoming(request, () => {
+					Notifier.initIncoming(request, () => {
 						this.emit('newSubscribe', {
 							event: request.event,
 							request,
@@ -1482,11 +1482,7 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 		}
 		// In-dialog request.
 		else {
-			dialog = this.#findDialog(
-				request.call_id,
-				request.from_tag,
-				request.to_tag
-			);
+			dialog = this.#findDialog(request.callId, request.fromTag, request.toTag);
 
 			if (dialog) {
 				dialog.receiveRequest(request);
@@ -1585,7 +1581,7 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 		// The registrar is free to choose how the GRUUs it grants look (RFC
 		// 5627, Appendix A), and this UA advertises them in the Contact header
 		// of its outgoing requests, so requests targeted at them point to us.
-		for (const gruu of [this.#contact.pub_gruu, this.#contact.temp_gruu]) {
+		for (const gruu of [this.#contact.pubGruu, this.#contact.tempGruu]) {
 			const uri = gruu ? URI.parse(gruu) : undefined;
 
 			if (!uri) {
@@ -1610,24 +1606,24 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 	 * Get the session to which the request belongs to, if any.
 	 */
 	#findSession({
-		call_id,
-		from_tag,
-		to_tag,
+		callId,
+		fromTag,
+		toTag,
 	}: {
-		call_id?: string;
-		from_tag?: string | null;
-		to_tag?: string | null;
+		callId?: string;
+		fromTag?: string | null;
+		toTag?: string | null;
 	}): RTCSession | undefined {
 		// A session is registered under its Call-ID and the tag of whichever
 		// side started it.
-		if (!call_id) {
+		if (!callId) {
 			return undefined;
 		}
 
 		const session = (tag: string | null | undefined): RTCSession | undefined =>
-			tag ? this.#sessions.get(`${call_id}${tag}`) : undefined;
+			tag ? this.#sessions.get(`${callId}${tag}`) : undefined;
 
-		return session(from_tag) ?? session(to_tag);
+		return session(fromTag) ?? session(toTag);
 	}
 
 	/**
@@ -1642,14 +1638,14 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 	 * - [RFC 6665 section 4.1.2.4](https://datatracker.ietf.org/doc/html/rfc6665#section-4.1.2.4)
 	 */
 	#findEarlyNotifySubscriber({
-		call_id,
-		to_tag,
+		callId,
+		toTag,
 	}: {
-		call_id?: string;
-		to_tag?: string | null;
+		callId?: string;
+		toTag?: string | null;
 	}): Subscriber | undefined {
 		for (const subscriber of this.#subscribers) {
-			if (subscriber.matchEarlyNotify(call_id, to_tag)) {
+			if (subscriber.matchEarlyNotify(callId, toTag)) {
 				return subscriber;
 			}
 		}
@@ -1666,22 +1662,22 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 	 *   field only ever has the latter.
 	 */
 	#findDialog(
-		call_id: string | undefined,
-		from_tag: string | null | undefined,
-		to_tag: string | null | undefined
+		callId: string | undefined,
+		fromTag: string | null | undefined,
+		toTag: string | null | undefined
 	): Dialog | undefined {
 		// `Dialog.Create()` turns down anything without all three, so a message
 		// missing one belongs to no dialog and there is nothing to look up.
-		if (!call_id || !from_tag || !to_tag) {
+		if (!callId || !fromTag || !toTag) {
 			return undefined;
 		}
 
 		// The two orderings are the dialog seen from either side, since a
 		// request carries the tags the way its sender sees them.
 		const dialog = (local: string, remote: string): Dialog | undefined =>
-			this.#dialogs.get(new DialogId(call_id, local, remote).toString());
+			this.#dialogs.get(new DialogId(callId, local, remote).toString());
 
-		return dialog(from_tag, to_tag) ?? dialog(to_tag, from_tag);
+		return dialog(fromTag, toTag) ?? dialog(toTag, fromTag);
 	}
 
 	#loadConfig(given: UAConfiguration): {
@@ -1729,8 +1725,8 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 		try {
 			return new Transport(sockets, {
 				// Recovery options.
-				max_interval: this.#configuration.connectionRecoveryMaxInterval,
-				min_interval: this.#configuration.connectionRecoveryMinInterval,
+				maxInterval: this.#configuration.connectionRecoveryMaxInterval,
+				minInterval: this.#configuration.connectionRecoveryMinInterval,
 			});
 		} catch (error) {
 			logger.warn(error);
@@ -1827,7 +1823,7 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 
 			switch (message.method) {
 				case Method.INVITE: {
-					const transaction = this.#transactions.ict.get(message.via_branch!);
+					const transaction = this.#transactions.ict.get(message.viaBranch!);
 
 					if (transaction) {
 						transaction.receiveResponse(message);
@@ -1842,7 +1838,7 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 				}
 
 				default: {
-					const transaction = this.#transactions.nict.get(message.via_branch!);
+					const transaction = this.#transactions.nict.get(message.viaBranch!);
 
 					if (transaction) {
 						transaction.receiveResponse(message);
@@ -1893,8 +1889,8 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
  */
 function createContact(uri: URI): UAContact {
 	return {
-		pub_gruu: null,
-		temp_gruu: null,
+		pubGruu: null,
+		tempGruu: null,
 		uri,
 		toString(options: UAContactOptions = {}) {
 			const anonymous = options.anonymous || null;
@@ -1903,12 +1899,12 @@ function createContact(uri: URI): UAContact {
 
 			if (anonymous) {
 				contact +=
-					this.temp_gruu || 'sip:anonymous@anonymous.invalid;transport=ws';
+					this.tempGruu || 'sip:anonymous@anonymous.invalid;transport=ws';
 			} else {
-				contact += this.pub_gruu || this.uri.toString();
+				contact += this.pubGruu || this.uri.toString();
 			}
 
-			if (outbound && (anonymous ? !this.temp_gruu : !this.pub_gruu)) {
+			if (outbound && (anonymous ? !this.tempGruu : !this.pubGruu)) {
 				contact += ';ob';
 			}
 

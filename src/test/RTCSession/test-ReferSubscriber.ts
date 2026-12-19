@@ -39,12 +39,12 @@ function createReplacedSession(
 	const outgoing = direction === 'outgoing';
 
 	return {
-		request: { call_id: CALL_ID },
+		request: { callId: CALL_ID },
 		// Tags of the From and To header fields of the initial INVITE.
-		from_tag: outgoing ? LOCAL_TAG : REMOTE_TAG,
-		to_tag: outgoing ? REMOTE_TAG : LOCAL_TAG,
+		fromTag: outgoing ? LOCAL_TAG : REMOTE_TAG,
+		toTag: outgoing ? REMOTE_TAG : LOCAL_TAG,
 		dialog: {
-			id: { call_id: CALL_ID, local_tag: LOCAL_TAG, remote_tag: REMOTE_TAG },
+			id: { callId: CALL_ID, localTag: LOCAL_TAG, remoteTag: REMOTE_TAG },
 		},
 	};
 }
@@ -221,8 +221,8 @@ function receiveNotify(...bodies: string[]): [string, number][] {
 	const reported: [string, number][] = [];
 
 	for (const name of ['trying', 'progress', 'accepted', 'failed'] as const) {
-		subscriber.on(name, ({ status_line }: ReferNotifyEvent) =>
-			reported.push([name, status_line.status_code])
+		subscriber.on(name, ({ statusLine }: ReferNotifyEvent) =>
+			reported.push([name, statusLine.statusCode])
 		);
 	}
 

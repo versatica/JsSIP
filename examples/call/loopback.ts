@@ -6,14 +6,14 @@ import type { SocketHandler } from '../../src/JsSIP';
  * between.
  */
 export class LoopbackSocket implements SocketHandler {
-	via_transport = 'WS';
+	viaTransport = 'WS';
 	/** The socket at the other end of the cable. */
 	peer?: LoopbackSocket;
 	#connected = false;
 
 	constructor(
 		readonly url: string,
-		readonly sip_uri: string
+		readonly sipUri: string
 	) {}
 
 	connect(): void {

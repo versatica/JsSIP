@@ -88,7 +88,7 @@ export class DialogRequestSender extends EnhancedEventEmitter<DialogRequestSende
 			'state' in clientTransaction &&
 			clientTransaction.state !== TransactionStatus.TERMINATED
 		) {
-			this.#dialog.uac_pending_reply = true;
+			this.#dialog.uacPendingReply = true;
 
 			const stateChanged = (): void => {
 				if (
@@ -97,7 +97,7 @@ export class DialogRequestSender extends EnhancedEventEmitter<DialogRequestSende
 					clientTransaction.state === TransactionStatus.TERMINATED
 				) {
 					clientTransaction.removeListener('@statechanged', stateChanged);
-					this.#dialog.uac_pending_reply = false;
+					this.#dialog.uacPendingReply = false;
 				}
 			};
 
@@ -107,20 +107,20 @@ export class DialogRequestSender extends EnhancedEventEmitter<DialogRequestSende
 
 	#receiveResponse(response: IncomingResponse): void {
 		// RFC3261 12.2.1.2 408 or 481 is received for a request within a dialog.
-		if (response.status_code === 408 || response.status_code === 481) {
+		if (response.statusCode === 408 || response.statusCode === 481) {
 			this.emit('@dialogerror', response);
 		} else if (
 			response.method === Method.INVITE &&
-			response.status_code === 491
+			response.statusCode === 491
 		) {
 			if (this.#reattempt) {
 				this.emit('@errorresponse', response);
 			} else {
 				// NOTE: The dialog always has a local sequence number here, since
 				// `Dialog.sendRequest()` created the request being retried.
-				const localSeqnum = (this.#dialog.local_seqnum ?? 0) + 1;
+				const localSeqnum = (this.#dialog.localSeqnum ?? 0) + 1;
 
-				this.#dialog.local_seqnum = localSeqnum;
+				this.#dialog.localSeqnum = localSeqnum;
 				this.#request.cseq = localSeqnum;
 
 				setTimeout(() => {
@@ -130,9 +130,9 @@ export class DialogRequestSender extends EnhancedEventEmitter<DialogRequestSende
 					}
 				}, 1000);
 			}
-		} else if (response.status_code >= 200 && response.status_code < 300) {
+		} else if (response.statusCode >= 200 && response.statusCode < 300) {
 			this.emit('@successresponse', response);
-		} else if (response.status_code >= 300) {
+		} else if (response.statusCode >= 300) {
 			this.emit('@errorresponse', response);
 		}
 	}

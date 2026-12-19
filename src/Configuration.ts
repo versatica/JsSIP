@@ -302,11 +302,11 @@ export const loadCredentials = (
 ): Credentials =>
 	new Credentials({
 		authorizationUser:
-			optional(src, 'authorization_user', toAuthorizationUser) ?? uri.user,
+			optional(src, 'authorizationUser', toAuthorizationUser) ?? uri.user,
 		password: optional(src, 'password', toAnyText),
 		realm: optional(src, 'realm', toAnyText),
 		ha1: optional(src, 'ha1', toAnyText),
-		authorizationJwt: optional(src, 'authorization_jwt', toText),
+		authorizationJwt: optional(src, 'authorizationJwt', toText),
 	});
 
 /**
@@ -336,14 +336,14 @@ export const loadSockets = (src: Record<string, unknown>): WeightedSocket[] =>
  */
 export const load = (src: Record<string, unknown>): Configuration => {
 	const uri = mandatory(src, 'uri', toUri);
-	const contactUri = optional(src, 'contact_uri', toContactUri);
+	const contactUri = optional(src, 'contactUri', toContactUri);
 	// The Contact decides the host we announce. Without one, both are built
 	// out of a random `.invalid` host name.
 	const viaHost = contactUri?.host ?? `${createRandomToken(12)}.invalid`;
 
 	const configuration: Configuration = {
-		displayName: optional(src, 'display_name', toDisplayName),
-		extraHeaders: optional(src, 'extra_headers', toExtraHeaders),
+		displayName: optional(src, 'displayName', toDisplayName),
+		extraHeaders: optional(src, 'extraHeaders', toExtraHeaders),
 		uri,
 		contactUri:
 			contactUri ??
@@ -354,29 +354,29 @@ export const load = (src: Record<string, unknown>): Configuration => {
 				undefined,
 				new Map([['transport', 'ws']])
 			),
-		instanceId: optional(src, 'instance_id', toInstanceId) ?? newUUID(),
-		usePreloadedRoute: optional(src, 'use_preloaded_route', toBoolean) ?? false,
-		sessionTimers: optional(src, 'session_timers', toBoolean) ?? true,
+		instanceId: optional(src, 'instanceId', toInstanceId) ?? newUUID(),
+		usePreloadedRoute: optional(src, 'usePreloadedRoute', toBoolean) ?? false,
+		sessionTimers: optional(src, 'sessionTimers', toBoolean) ?? true,
 		sessionTimersRefreshMethod:
-			optional(src, 'session_timers_refresh_method', toRefreshMethod) ??
+			optional(src, 'sessionTimersRefreshMethod', toRefreshMethod) ??
 			Method.UPDATE,
 		sessionTimersForceRefresher:
-			optional(src, 'session_timers_force_refresher', toBoolean) ?? false,
-		noAnswerTimeout: optional(src, 'no_answer_timeout', toPositiveNumber) ?? 60,
+			optional(src, 'sessionTimersForceRefresher', toBoolean) ?? false,
+		noAnswerTimeout: optional(src, 'noAnswerTimeout', toPositiveNumber) ?? 60,
 		register: optional(src, 'register', toBoolean) ?? true,
 		registerExpires:
-			optional(src, 'register_expires', toNonNegativeNumber) ?? 600,
+			optional(src, 'registerExpires', toNonNegativeNumber) ?? 600,
 		registerFromTagTrail:
-			optional(src, 'register_from_tag_trail', toFromTagTrail) ?? '',
+			optional(src, 'registerFromTagTrail', toFromTagTrail) ?? '',
 		registrarServer:
-			optional(src, 'registrar_server', toRegistrarUri) ?? registrarOf(uri),
+			optional(src, 'registrarServer', toRegistrarUri) ?? registrarOf(uri),
 		connectionRecoveryMaxInterval:
-			optional(src, 'connection_recovery_max_interval', toPositiveNumber) ??
+			optional(src, 'connectionRecoveryMaxInterval', toPositiveNumber) ??
 			CONNECTION_RECOVERY_MAX_INTERVAL_SEC,
 		connectionRecoveryMinInterval:
-			optional(src, 'connection_recovery_min_interval', toPositiveNumber) ??
+			optional(src, 'connectionRecoveryMinInterval', toPositiveNumber) ??
 			CONNECTION_RECOVERY_MIN_INTERVAL_SEC,
-		userAgent: optional(src, 'user_agent', toText),
+		userAgent: optional(src, 'userAgent', toText),
 	};
 
 	for (const parameter of Object.keys(configuration)) {

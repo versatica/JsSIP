@@ -705,7 +705,7 @@ function peg$parse(input, options) {
         delete data.scheme;
         delete data.user;
         delete data.host;
-        delete data.host_type;
+        delete data.hostType;
         delete data.port;
       } catch(e) {
         setData(-1);
@@ -713,13 +713,13 @@ function peg$parse(input, options) {
   function peg$f22() {
     var header;
     try {
-        data.uri = new URI(data.scheme, data.user, data.host, data.port, data.uri_params, data.uri_headers);
+        data.uri = new URI(data.scheme, data.user, data.host, data.port, data.uriParams, data.uriHeaders);
         delete data.scheme;
         delete data.user;
         delete data.host;
-        delete data.host_type;
+        delete data.hostType;
         delete data.port;
-        delete data.uri_params;
+        delete data.uriParams;
 
         if (options.startRule === 'SIP_URI') { setData(data.uri);}
       } catch(e) {
@@ -746,106 +746,106 @@ function peg$parse(input, options) {
     data.host = text().toLowerCase();
     return data.host;  }
   function peg$f28() {
-    data.host_type = 'domain';
+    data.hostType = 'domain';
     return text();  }
   function peg$f29() {
-    data.host_type = 'IPv6';
+    data.hostType = 'IPv6';
     return text();  }
   function peg$f30() {
-    data.host_type = 'IPv6';
+    data.hostType = 'IPv6';
     return text();  }
   function peg$f31() {
-    data.host_type = 'IPv4';
+    data.hostType = 'IPv4';
     return text();  }
   function peg$f32(port) {
     port = parseInt(port.join(''));
     data.port = port;
     return port;  }
   function peg$f33(transport) {
-    if(!data.uri_params) data.uri_params = new Map();
-    data.uri_params.set('transport', transport.toLowerCase());  }
+    if(!data.uriParams) data.uriParams = new Map();
+    data.uriParams.set('transport', transport.toLowerCase());  }
   function peg$f34(user) {
-    if(!data.uri_params) data.uri_params = new Map();
-    data.uri_params.set('user', user.toLowerCase());  }
+    if(!data.uriParams) data.uriParams = new Map();
+    data.uriParams.set('user', user.toLowerCase());  }
   function peg$f35(method) {
-    if(!data.uri_params) data.uri_params = new Map();
-    data.uri_params.set('method', method);  }
+    if(!data.uriParams) data.uriParams = new Map();
+    data.uriParams.set('method', method);  }
   function peg$f36(ttl) {
     if(!data.params) data.params = new Map();
     data.params.set('ttl', ttl);  }
   function peg$f37(maddr) {
-    if(!data.uri_params) data.uri_params = new Map();
-    data.uri_params.set('maddr', maddr);  }
+    if(!data.uriParams) data.uriParams = new Map();
+    data.uriParams.set('maddr', maddr);  }
   function peg$f38() {
-    if(!data.uri_params) data.uri_params = new Map();
-    data.uri_params.set('lr', undefined);  }
+    if(!data.uriParams) data.uriParams = new Map();
+    data.uriParams.set('lr', undefined);  }
   function peg$f39(param, value) {
-    if(!data.uri_params) data.uri_params = new Map();
+    if(!data.uriParams) data.uriParams = new Map();
     // A parameter with no value matches the optional as null.
-    data.uri_params.set(param.toLowerCase(),
+    data.uriParams.set(param.toLowerCase(),
       value === null ? undefined : value[1]);  }
   function peg$f40(pname) {return pname.join('');  }
   function peg$f41(pvalue) {return pvalue.join('');  }
   function peg$f42(hname, hvalue) {
     hname = hname.join('').toLowerCase();
     hvalue = hvalue.join('');
-    if(!data.uri_headers) data.uri_headers = new Map();
-    var values = data.uri_headers.get(hname);
+    if(!data.uriHeaders) data.uriHeaders = new Map();
+    var values = data.uriHeaders.get(hname);
     if (values) {
       values.push(hvalue);
     } else {
-      data.uri_headers.set(hname, [hvalue]);
+      data.uriHeaders.set(hname, [hvalue]);
     }  }
   function peg$f43() {
     data.scheme= text();  }
   function peg$f44() {
-    data.sip_version = text();  }
+    data.sipVersion = text();  }
   function peg$f45() {
     data.method = text();
     return data.method;  }
   function peg$f46(status_code) {
-    data.status_code = parseInt(status_code.join(''));  }
+    data.statusCode = parseInt(status_code.join(''));  }
   function peg$f47() {
-    data.reason_phrase = text();  }
+    data.reasonPhrase = text();  }
   function peg$f48() {
     setData(text());  }
   function peg$f49() {
     var idx, length;
     // A lone STAR matches no contact_param, so there is
     // nothing to collect and nothing to turn down.
-    if (!data.multi_header) data.multi_header = [];
-    length = data.multi_header.length;
+    if (!data.multiHeader) data.multiHeader = [];
+    length = data.multiHeader.length;
     for (idx = 0; idx < length; idx++) {
-      if (data.multi_header[idx].parsed === null) {
+      if (data.multiHeader[idx].parsed === null) {
         setData(null);
         break;
       }
     }
     if (data !== null) {
-      setData(data.multi_header);
+      setData(data.multiHeader);
     } else {
       setData(-1);
     }  }
   function peg$f50() {
     var header;
-    if(!data.multi_header) data.multi_header = [];
+    if(!data.multiHeader) data.multiHeader = [];
     try {
-      header = new NameAddrHeader(data.uri, data.display_name, data.params);
+      header = new NameAddrHeader(data.uri, data.displayName, data.params);
       delete data.uri;
-      delete data.display_name;
+      delete data.displayName;
       delete data.params;
     } catch(e) {
       header = null;
     }
-    data.multi_header.push( { 'possition': location().end.offset,
+    data.multiHeader.push( { 'possition': location().end.offset,
                               'offset': location().start.offset,
                               'parsed': header
                             });  }
   function peg$f51(display_name) {
     if (typeof display_name === 'string') { // quoted_string_clean
-        data.display_name = display_name;
+        data.displayName = display_name;
     } else { // token ( LWS token )*
-        data.display_name = display_name[1].reduce(function(acc, cur) {
+        data.displayName = display_name[1].reduce(function(acc, cur) {
             return acc + cur[0] + cur[1];
         }, display_name[0]);
     }  }
@@ -876,7 +876,7 @@ function peg$parse(input, options) {
   function peg$f62() {
     var tag = data.tag;
     try {
-      setData(new NameAddrHeader(data.uri, data.display_name, data.params));
+      setData(new NameAddrHeader(data.uri, data.displayName, data.params));
       if (tag) {data.setParam('tag',tag)}
     } catch(e) {
       setData(-1);
@@ -887,7 +887,7 @@ function peg$parse(input, options) {
   function peg$f65(min_expires) {setData(min_expires);  }
   function peg$f66() {
     try {
-      setData(new NameAddrHeader(data.uri, data.display_name, data.params));
+      setData(new NameAddrHeader(data.uri, data.displayName, data.params));
     } catch(e) {
       setData(-1);
     }  }
@@ -903,30 +903,30 @@ function peg$parse(input, options) {
     data.qop.push(qop_value.toLowerCase());  }
   function peg$f74() {
     var idx, length;
-    length = data.multi_header.length;
+    length = data.multiHeader.length;
     for (idx = 0; idx < length; idx++) {
-      if (data.multi_header[idx].parsed === null) {
+      if (data.multiHeader[idx].parsed === null) {
         setData(null);
         break;
       }
     }
     if (data !== null) {
-      setData(data.multi_header);
+      setData(data.multiHeader);
     } else {
       setData(-1);
     }  }
   function peg$f75() {
     var header;
-    if(!data.multi_header) data.multi_header = [];
+    if(!data.multiHeader) data.multiHeader = [];
     try {
-      header = new NameAddrHeader(data.uri, data.display_name, data.params);
+      header = new NameAddrHeader(data.uri, data.displayName, data.params);
       delete data.uri;
-      delete data.display_name;
+      delete data.displayName;
       delete data.params;
     } catch(e) {
       header = null;
     }
-    data.multi_header.push( { 'possition': location().end.offset,
+    data.multiHeader.push( { 'possition': location().end.offset,
                               'offset': location().start.offset,
                               'parsed': header
                             });  }
@@ -952,11 +952,11 @@ function peg$parse(input, options) {
   function peg$f80(expires) {
     if (typeof expires !== 'undefined') data.expires = expires;  }
   function peg$f81(retry_after) {
-    if (typeof retry_after !== 'undefined') data.retry_after = retry_after;  }
+    if (typeof retry_after !== 'undefined') data.retryAfter = retry_after;  }
   function peg$f82() {
     var tag = data.tag;
     try {
-      setData(new NameAddrHeader(data.uri, data.display_name, data.params));
+      setData(new NameAddrHeader(data.uri, data.displayName, data.params));
       if (tag) {data.setParam('tag',tag)}
     } catch(e) {
       setData(-1);
@@ -987,18 +987,18 @@ function peg$parse(input, options) {
     setData(text());  }
   function peg$f96() {
     try {
-      setData(new NameAddrHeader(data.uri, data.display_name, data.params));
+      setData(new NameAddrHeader(data.uri, data.displayName, data.params));
     } catch(e) {
       setData(-1);
     }  }
   function peg$f97() {
-    data.call_id = text();  }
+    data.callId = text();  }
   function peg$f98(to_tag) {
-    data.to_tag = to_tag;  }
+    data.toTag = to_tag;  }
   function peg$f99(from_tag) {
-    data.from_tag = from_tag;  }
+    data.fromTag = from_tag;  }
   function peg$f100() {
-    data.early_only = true;  }
+    data.earlyOnly = true;  }
   let peg$currPos = options.peg$currPos | 0;
   let peg$savedPos = peg$currPos;
   const peg$posDetailsCache = [{ line: 1, column: 1 }];

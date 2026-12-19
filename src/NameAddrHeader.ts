@@ -42,8 +42,8 @@ export class NameAddrHeader {
 	 * const to = JsSIP.NameAddrHeader.parse('"Bob" <sip:bob@example.com>');
 	 * ```
 	 */
-	static parse(name_addr_header: string): NameAddrHeader | undefined {
-		const parsed = grammar.parse(name_addr_header, 'Name_Addr_Header') as
+	static parse(nameAddrHeader: string): NameAddrHeader | undefined {
+		const parsed = grammar.parse(nameAddrHeader, 'Name_Addr_Header') as
 			NameAddrHeader | -1;
 
 		if (parsed !== -1) {
@@ -59,7 +59,7 @@ export class NameAddrHeader {
 
 	/**
 	 * @param uri - Address the header field points at.
-	 * @param display_name - Display name shown before the address, if any.
+	 * @param displayName - Display name shown before the address, if any.
 	 * @param parameters - Header field parameters, added through
 	 *   {@link NameAddrHeader.setParam}.
 	 *
@@ -68,7 +68,7 @@ export class NameAddrHeader {
 	 */
 	constructor(
 		uri: URI,
-		display_name?: string,
+		displayName?: string,
 		parameters?: ParametersInit | null
 	) {
 		// Checks.
@@ -77,7 +77,7 @@ export class NameAddrHeader {
 		}
 
 		this.#uri = uri;
-		this.display_name = display_name;
+		this.displayName = displayName;
 
 		for (const [param, value] of entriesOf(parameters)) {
 			this.setParam(param, value);
@@ -98,7 +98,7 @@ export class NameAddrHeader {
 	 * Display name shown before the address, `undefined` when the header field
 	 * has none.
 	 */
-	get display_name(): string | undefined {
+	get displayName(): string | undefined {
 		return this.#displayName;
 	}
 
@@ -110,7 +110,7 @@ export class NameAddrHeader {
 	 * - It is quoted and escaped by {@link NameAddrHeader.toString}, so it must
 	 *   be given unquoted.
 	 */
-	set display_name(value: string | number | undefined) {
+	set displayName(value: string | number | undefined) {
 		this.#displayName = value === 0 ? '0' : (value as string | undefined);
 	}
 
