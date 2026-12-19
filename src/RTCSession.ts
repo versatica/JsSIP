@@ -2392,7 +2392,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 		extraHeaders: string[]
 	): Promise<void> {
 		try {
-			let desc;
+			let sdp;
 			// How to answer the peer if the media fails. The task below says
 			// which of its two steps it was.
 			let failure: { status: number; cause: Cause } | undefined;
@@ -2400,7 +2400,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 			// The offer of the peer and the answer to it are one task. Nothing
 			// else touches the media between them.
 			try {
-				desc = await this.#mediaAwaitQueue.push(async () => {
+				sdp = await this.#mediaAwaitQueue.push(async () => {
 					// A late offer comes in the ACK and there is nothing to
 					// apply yet.
 					if (!this.#lateSdp) {
@@ -2462,11 +2462,11 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 				200,
 				undefined,
 				extraHeaders,
-				desc,
+				sdp,
 				() => {
 					this.#status = Status.WAITING_FOR_ACK;
 
-					this.#setInvite2xxTimer(request, desc);
+					this.#setInvite2xxTimer(request, sdp);
 					this.#setACKTimer();
 					this.#accepted('local');
 				},
@@ -2708,25 +2708,25 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 
 		this.#processInDialogSdpOffer(request)
 			// Send answer.
-			.then(desc => {
+			.then(sdp => {
 				if (this.#status === Status.TERMINATED) {
 					return;
 				}
 
-				sendAnswer.call(this, desc);
+				sendAnswer.call(this, sdp);
 			})
 			.catch(error => {
 				logger.warn('processInDialogSdpOffer() failed [error:%o]', error);
 			});
 
-		function sendAnswer(this: RTCSession, desc: string): void {
+		function sendAnswer(this: RTCSession, sdp: string): void {
 			const extraHeaders = [`Contact: ${this.#contact}`];
 
 			this.#handleSessionTimersInIncomingRequest(request, extraHeaders);
 
-			request.reply(200, undefined, extraHeaders, desc, () => {
+			request.reply(200, undefined, extraHeaders, sdp, () => {
 				this.#status = Status.WAITING_FOR_ACK;
-				this.#setInvite2xxTimer(request, desc);
+				this.#setInvite2xxTimer(request, sdp);
 				this.#setACKTimer();
 			});
 
@@ -2795,23 +2795,23 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 
 		this.#processInDialogSdpOffer(request)
 			// Send answer.
-			.then(desc => {
+			.then(sdp => {
 				if (this.#status === Status.TERMINATED) {
 					return;
 				}
 
-				sendAnswer.call(this, desc);
+				sendAnswer.call(this, sdp);
 			})
 			.catch(error => {
 				logger.warn('processInDialogSdpOffer() failed [error:%o]', error);
 			});
 
-		function sendAnswer(this: RTCSession, desc?: string): void {
+		function sendAnswer(this: RTCSession, sdp?: string): void {
 			const extraHeaders = [`Contact: ${this.#contact}`];
 
 			this.#handleSessionTimersInIncomingRequest(request, extraHeaders);
 
-			request.reply(200, undefined, extraHeaders, desc);
+			request.reply(200, undefined, extraHeaders, sdp);
 
 			// If callback is given execute it.
 			if (typeof data.callback === 'function') {
@@ -3136,10 +3136,10 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 		// TODO: should this be triggered here?
 		this.#connecting(this.#request!);
 
-		let desc;
+		let sdp;
 
 		try {
-			desc = await this.#mediaAwaitQueue.push(() =>
+			sdp = await this.#mediaAwaitQueue.push(() =>
 				this.#createLocalDescription('offer')
 			);
 		} catch (error) {
@@ -3158,7 +3158,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 			return;
 		}
 
-		this.#request!.body = desc;
+		this.#request!.body = sdp;
 		this.#status = Status.INVITE_SENT;
 
 		// Emit 'sending' so the app can mangle the body before the request is
