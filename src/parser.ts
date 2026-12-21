@@ -24,10 +24,7 @@ export const parseMessage = (
 
 	// Parse first line. Check if it is a Request or a Reply.
 	const firstLine = data.substring(0, headerEnd);
-	const parsed: grammar.RequestResponse | -1 = grammar.parse(
-		firstLine,
-		'Request_Response'
-	);
+	const parsed = grammar.parse(firstLine, 'Request_Response');
 
 	if (parsed === -1) {
 		logger.warn(

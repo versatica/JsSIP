@@ -18,6 +18,9 @@
 const config = {
 	$schema: 'https://unpkg.com/knip@6/schema.json',
 	project: ['src/**/*.ts', '*.mjs'],
+	// NOTE: The `peggy` binary reads it through the `-c` option of the
+	// `grammar` task. Nothing imports it.
+	ignore: ['peggy.config.mjs'],
 	ignoreDependencies: [
 		// Imported as `events`, which Knip takes as the Node.js built-in module,
 		// but bundlers for the browser resolve it to this npm package.

@@ -1,5 +1,4 @@
 import { setTimeout as delay } from 'timers/promises';
-import type { EventHeader, SubscriptionStateHeader } from '../grammar.js';
 import { UA } from '../JsSIP.js';
 import { type Subscriber, TerminationCode } from '../Subscriber.js';
 import LoopSocket from './include/LoopSocket.js';
@@ -122,7 +121,7 @@ describe('subscriber/notifier communication', () => {
 
 			initialSubscribe = {
 				ruri: request.ruri.toString(),
-				event: request.parseHeader<EventHeader>('event')?.event,
+				event: request.parseHeader('event')?.event,
 			};
 
 			const notifier = ua.notify({
@@ -186,9 +185,7 @@ describe('subscriber/notifier communication', () => {
 					isFinal,
 					method: notify.method,
 					contact: notify.getHeader('contact'),
-					state:
-						notify.parseHeader<SubscriptionStateHeader>('subscription-state')
-							?.state,
+					state: notify.parseHeader('subscription-state')?.state,
 					body,
 					contentType,
 				});

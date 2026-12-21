@@ -62,7 +62,7 @@ export type IncomingHeader = {
 	 * Parsed value, only set once the header field has been read through
 	 * {@link IncomingMessage.parseHeader}.
 	 */
-	parsed?: grammar.Grammar;
+	parsed?: unknown;
 };
 
 /**
@@ -801,25 +801,25 @@ export class IncomingMessage {
 
 	/**
 	 * Parse the given header on the given index, caching the result. Returns
-	 * undefined if the header field is not present or cannot be parsed.
+	 * undefined if the header field is not present, the grammar has no rule
+	 * for it, or it cannot be parsed.
 	 *
 	 * @internal
 	 */
-	static parseHeader<T = unknown>(
+	static parseHeader<N extends string>(
 		headers: IncomingHeaders,
-		name: string,
+		name: N,
 		idx = 0
-	): T | undefined {
-		name = headerize(name);
-
-		const found = headers[name];
+	): grammar.HeaderResult<N> | undefined {
+		const canonical = headerize(name);
+		const found = headers[canonical];
 
 		if (!found) {
-			logger.debug(`header "${name}" not present`);
+			logger.debug(`header "${canonical}" not present`);
 
 			return undefined;
 		} else if (idx >= found.length) {
-			logger.debug(`not so many "${name}" headers present`);
+			logger.debug(`not so many "${canonical}" headers present`);
 
 			return undefined;
 		}
@@ -828,23 +828,33 @@ export class IncomingMessage {
 		const value = header.raw;
 
 		if (header.parsed) {
-			return header.parsed as T;
+			return header.parsed;
 		}
 
-		// Substitute '-' by '_' for grammar rule matching.
-		const parsed = grammar.parse(value, name.replace(/-/g, '_'));
+		const rule =
+			grammar.HEADER_RULES[
+				name.toLowerCase() as keyof typeof grammar.HEADER_RULES
+			];
+
+		if (!rule) {
+			logger.debug(`no grammar rule for the "${canonical}" header field`);
+
+			return undefined;
+		}
+
+		const parsed = grammar.parse(value, rule);
 
 		if (parsed === -1) {
 			found.splice(idx, 1); // delete from headers
 			logger.debug(
-				`error parsing "${name}" header field with value "${value}"`
+				`error parsing "${canonical}" header field with value "${value}"`
 			);
 
 			return undefined;
 		} else {
 			header.parsed = parsed;
 
-			return parsed as T;
+			return parsed;
 		}
 	}
 
@@ -1010,19 +1020,25 @@ export class IncomingMessage {
 	 * @param name - Header field name.
 	 * @param idx - Position among the header fields of that name.
 	 *
-	 * @returns `undefined` if the message has no such header field or it
-	 *   cannot be parsed.
+	 * @returns `undefined` if the message has no such header field, the
+	 *   grammar has no rule for it, or it cannot be parsed.
 	 *
 	 * @remarks
+	 * - The name picks the type of the result. It may be written in any case.
 	 * - The result is cached, so parsing the same header field again is cheap.
 	 *
 	 * @example
 	 * ```ts
-	 * const event = message.parseHeader<EventHeader>('event');
+	 * const event = message.parseHeader('event');
+	 *
+	 * console.log(event?.event);
 	 * ```
 	 */
-	parseHeader<T = unknown>(name: string, idx = 0): T | undefined {
-		return IncomingMessage.parseHeader<T>(this.headers, name, idx);
+	parseHeader<N extends string>(
+		name: N,
+		idx = 0
+	): grammar.HeaderResult<N> | undefined {
+		return IncomingMessage.parseHeader(this.headers, name, idx);
 	}
 
 	/**

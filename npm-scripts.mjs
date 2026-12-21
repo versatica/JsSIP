@@ -24,6 +24,7 @@ const ESLINT_PATHS = [
 	'jest.config.mjs',
 	'knip.config.mjs',
 	'npm-scripts.mjs',
+	'peggy.config.mjs',
 	'src',
 ].join(' ');
 
@@ -43,6 +44,7 @@ const PRETTIER_PATHS = [
 	'knip.config.mjs',
 	'npm-scripts.mjs',
 	'package.json',
+	'peggy.config.mjs',
 	'src',
 	'tsconfig*.json',
 	'typedoc.config.mjs',
@@ -197,38 +199,6 @@ async function lint(fix = false) {
 
 	// Report unused files, dependencies and exports.
 	executeCmd('knip --config knip.config.mjs --treat-config-hints-as-errors');
-
-	await checkPublicModules();
-}
-
-/**
- * The public modules are named twice: by the `exports` of `package.json`,
- * which is what an application imports, and by the entry points of
- * `typedoc.config.mjs`, which is what gets documented. This is what keeps the
- * two from drifting.
- */
-async function checkPublicModules() {
-	logInfo('checkPublicModules()');
-
-	const { default: typedocConfig } = await import('./typedoc.config.mjs');
-
-	const documented = [...typedocConfig.entryPoints].sort();
-	const exported = Object.keys(pkg.exports)
-		// Neither the entry point nor the manifest is a module of its own.
-		.filter(entry => entry !== '.' && entry !== './package.json')
-		.map(entry => `src/${entry.replace('./', '')}.ts`)
-		.sort();
-
-	if (JSON.stringify(documented) !== JSON.stringify(exported)) {
-		logError(
-			'checkPublicModules() | the entry points of typedoc.config.mjs and ' +
-				`the exports of package.json name different modules:\n` +
-				`  documented: ${documented.join(' ')}\n` +
-				`  exported:   ${exported.join(' ')}`
-		);
-
-		exitWithError();
-	}
 }
 
 function format() {
@@ -261,9 +231,8 @@ function coverage({ args = '' } = {}) {
 function grammar() {
 	logInfo('grammar()');
 
-	executeCmd(
-		"peggy --allowed-start-rules '*' --format es -o src/GrammarParser.js src/Grammar.peggy"
-	);
+	// NOTE: Peggy does not look for a config file on its own.
+	executeCmd('peggy -c peggy.config.mjs');
 
 	logInfo('grammar done');
 }

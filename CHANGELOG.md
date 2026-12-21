@@ -45,9 +45,11 @@ The media of a call is carried by a `MediaHandler` the application builds and gi
 - The `Socket` interface is renamed `SocketHandler`, and `isSocket()` is renamed `isSocketHandler()`. The module is `jssip/SocketHandler`.
 - The `WebSocketInterface` class is renamed `WebSocketHandler`. The module is `jssip/WebSocketHandler`.
 - WebRTCMediaHandler: `close()` does not stop the tracks. They belong to the application.
+- `message.parseHeader()` says what it returns. The name of the header field picks the type, so `parseHeader('from')` gives a `NameAddrHeader` and `parseHeader('cseq')` a `CSeqHeader`. The type argument is gone: write `parseHeader('event')`, not `parseHeader<EventHeader>('event')`.
 
 **Fixes**
 
+- `message.parseHeader()` returns `undefined` for a header field the grammar has no rule for, such as `X-Foo`. It used to throw.
 - RTCSession: A held call no longer sends media.
 - RTCSession: Holding no longer disables the tracks of the local stream, which stopped the application's own preview.
 - RTCSession: A re-INVITE or an UPDATE that re-offers the call while we hold is answered holding (#977). Thanks to @jschwinn for reporting.

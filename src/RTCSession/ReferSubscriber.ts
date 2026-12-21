@@ -362,7 +362,7 @@ export class ReferSubscriber extends EnhancedEventEmitter<ReferSubscriberEvents>
 			return;
 		}
 
-		const statusLine: grammar.StatusLine | -1 = grammar.parse(
+		const statusLine = grammar.parse(
 			request.body.trim().split('\r\n', 1)[0]!,
 			'Status_Line'
 		);

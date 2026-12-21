@@ -93,7 +93,7 @@ export class URI {
 	 * ```
 	 */
 	static parse(uri: string): URI | undefined {
-		const parsed = grammar.parse(uri, 'SIP_URI') as URI | -1;
+		const parsed = grammar.parse(uri, 'SIP_URI');
 
 		if (parsed !== -1) {
 			return parsed;

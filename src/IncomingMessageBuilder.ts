@@ -77,10 +77,7 @@ export class IncomingMessageBuilder {
 				IncomingMessage.addHeader(this.#headers, 'via', value);
 
 				if (IncomingMessage.getHeaders(this.#headers, 'via').length === 1) {
-					parsed = IncomingMessage.parseHeader<grammar.ViaHeader>(
-						this.#headers,
-						'Via'
-					);
+					parsed = IncomingMessage.parseHeader(this.#headers, 'Via');
 
 					if (parsed) {
 						this.#via = parsed;
@@ -96,10 +93,7 @@ export class IncomingMessageBuilder {
 			case 'from':
 			case 'f': {
 				IncomingMessage.setHeader(this.#headers, 'from', value);
-				parsed = IncomingMessage.parseHeader<NameAddrHeader>(
-					this.#headers,
-					'from'
-				);
+				parsed = IncomingMessage.parseHeader(this.#headers, 'from');
 
 				if (parsed) {
 					this.#from = parsed;
@@ -112,10 +106,7 @@ export class IncomingMessageBuilder {
 			case 'to':
 			case 't': {
 				IncomingMessage.setHeader(this.#headers, 'to', value);
-				parsed = IncomingMessage.parseHeader<NameAddrHeader>(
-					this.#headers,
-					'to'
-				);
+				parsed = IncomingMessage.parseHeader(this.#headers, 'to');
 
 				if (parsed) {
 					this.#to = parsed;
@@ -199,10 +190,7 @@ export class IncomingMessageBuilder {
 
 			case 'cseq': {
 				IncomingMessage.setHeader(this.#headers, 'cseq', value);
-				parsed = IncomingMessage.parseHeader<grammar.CSeqHeader>(
-					this.#headers,
-					'cseq'
-				);
+				parsed = IncomingMessage.parseHeader(this.#headers, 'cseq');
 
 				if (parsed) {
 					this.#cseq = parsed.value;
@@ -243,10 +231,7 @@ export class IncomingMessageBuilder {
 			case 'session-expires':
 			case 'x': {
 				IncomingMessage.setHeader(this.#headers, 'session-expires', value);
-				parsed = IncomingMessage.parseHeader<grammar.SessionExpiresHeader>(
-					this.#headers,
-					'session-expires'
-				);
+				parsed = IncomingMessage.parseHeader(this.#headers, 'session-expires');
 
 				if (parsed) {
 					this.#sessionExpires = parsed.expires;
@@ -259,10 +244,7 @@ export class IncomingMessageBuilder {
 			case 'refer-to':
 			case 'r': {
 				IncomingMessage.setHeader(this.#headers, 'refer-to', value);
-				parsed = IncomingMessage.parseHeader<grammar.ReferToHeader>(
-					this.#headers,
-					'refer-to'
-				);
+				parsed = IncomingMessage.parseHeader(this.#headers, 'refer-to');
 
 				if (parsed) {
 					this.#referTo = parsed;
@@ -273,10 +255,7 @@ export class IncomingMessageBuilder {
 
 			case 'replaces': {
 				IncomingMessage.setHeader(this.#headers, 'replaces', value);
-				parsed = IncomingMessage.parseHeader<grammar.ReplacesHeader>(
-					this.#headers,
-					'replaces'
-				);
+				parsed = IncomingMessage.parseHeader(this.#headers, 'replaces');
 
 				if (parsed) {
 					this.#replaces = parsed;
@@ -288,10 +267,7 @@ export class IncomingMessageBuilder {
 			case 'event':
 			case 'o': {
 				IncomingMessage.setHeader(this.#headers, 'event', value);
-				parsed = IncomingMessage.parseHeader<grammar.EventHeader>(
-					this.#headers,
-					'event'
-				);
+				parsed = IncomingMessage.parseHeader(this.#headers, 'event');
 
 				if (parsed) {
 					this.#event = parsed;

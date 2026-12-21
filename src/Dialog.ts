@@ -2,7 +2,6 @@ import { Method } from './constants.js';
 import { DialogRequestSender } from './Dialog/RequestSender.js';
 import { EnhancedEventEmitter } from './enhancedEvents.js';
 import { Logger } from './Logger.js';
-import { NameAddrHeader } from './NameAddrHeader.js';
 import {
 	type IncomingMessage,
 	type IncomingRequest,
@@ -198,14 +197,14 @@ export class Dialog extends EnhancedEventEmitter<DialogEvents> {
 
 		// NOTE: The non-null assertions below throw if a mandatory header field
 		// is missing or unparseable.
-		const contact = message.parseHeader<NameAddrHeader>('contact')!;
+		const contact = message.parseHeader('contact')!;
 
 		// RFC 3261 12.1.1.
 		if (type === 'UAS') {
 			this.#state = state;
 			this.#remoteSeqnum = message.cseq;
-			this.#localUri = message.parseHeader<NameAddrHeader>('to')!.uri;
-			this.#remoteUri = message.parseHeader<NameAddrHeader>('from')!.uri;
+			this.#localUri = message.parseHeader('to')!.uri;
+			this.#remoteUri = message.parseHeader('from')!.uri;
 			this.#remoteTarget = contact.uri;
 			this.#routeSet = message.getHeaders('record-route');
 			this.#incomingAckSeqnum = message.cseq;
@@ -215,8 +214,8 @@ export class Dialog extends EnhancedEventEmitter<DialogEvents> {
 		else {
 			this.#state = state;
 			this.#localSeqnum = message.cseq;
-			this.#localUri = message.parseHeader<NameAddrHeader>('from')!.uri;
-			this.#remoteUri = message.parseHeader<NameAddrHeader>('to')!.uri;
+			this.#localUri = message.parseHeader('from')!.uri;
+			this.#remoteUri = message.parseHeader('to')!.uri;
 			this.#remoteTarget = contact.uri;
 			this.#routeSet = message.getHeaders('record-route').reverse();
 			this.#incomingAckSeqnum = undefined;
@@ -474,8 +473,7 @@ export class Dialog extends EnhancedEventEmitter<DialogEvents> {
 			if (request.hasHeader('contact')) {
 				serverTransaction.on('@statechanged', () => {
 					if (serverTransaction.state === TransactionStatus.ACCEPTED) {
-						this.#remoteTarget =
-							request.parseHeader<NameAddrHeader>('contact')!.uri;
+						this.#remoteTarget = request.parseHeader('contact')!.uri;
 					}
 				});
 			}
@@ -484,8 +482,7 @@ export class Dialog extends EnhancedEventEmitter<DialogEvents> {
 			if (request.hasHeader('contact')) {
 				serverTransaction.on('@statechanged', () => {
 					if (serverTransaction.state === TransactionStatus.COMPLETED) {
-						this.#remoteTarget =
-							request.parseHeader<NameAddrHeader>('contact')!.uri;
+						this.#remoteTarget = request.parseHeader('contact')!.uri;
 					}
 				});
 			}

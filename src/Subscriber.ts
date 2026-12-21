@@ -340,10 +340,7 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEvents> {
 			throw new TypeError('Not enough arguments: Missing accept');
 		}
 
-		const eventHeader: grammar.EventHeader | -1 = grammar.parse(
-			eventName,
-			'Event'
-		);
+		const eventHeader = grammar.parse(eventName, 'Event');
 
 		if (eventHeader === -1) {
 			throw new TypeError('Missing Event header field');
@@ -538,7 +535,7 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEvents> {
 		}
 
 		// RFC 6665 8.2.1. Check if event header matches.
-		const eventHeader = request.parseHeader<grammar.EventHeader>('Event');
+		const eventHeader = request.parseHeader('Event');
 
 		if (!eventHeader) {
 			logger.warn('missing Event header');
@@ -564,10 +561,7 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEvents> {
 		}
 
 		// Process Subscription-State header.
-		const subsState =
-			request.parseHeader<grammar.SubscriptionStateHeader>(
-				'subscription-state'
-			);
+		const subsState = request.parseHeader('subscription-state');
 
 		if (!subsState) {
 			logger.warn('missing Subscription-State header');

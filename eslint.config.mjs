@@ -303,6 +303,7 @@ const config = tsEslint.config(
 		ignores: [
 			// Generated from src/Grammar.peggy by the `grammar` task.
 			'src/GrammarParser.js',
+			'src/GrammarParser.d.ts',
 			// Bundled from main.ts by the serve.mjs of each example.
 			'examples/*/dist/**',
 			'lib/**',
