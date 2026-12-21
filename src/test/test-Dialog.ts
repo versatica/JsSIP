@@ -140,13 +140,14 @@ async function subscribeStatus(fields: string[]): Promise<number | undefined> {
 }
 
 describe('notifier receiving a SUBSCRIBE that cannot establish a dialog', () => {
-	// Not 400: `Notifier.checkSubscribe()` rejects a SUBSCRIBE with no Contact
-	// before the UA even emits 'newSubscribe', so `Dialog.Create()` never sees
-	// it. Asserted so that the earlier gate is not removed unnoticed.
+	// The 400 comes from `Notifier.checkSubscribe()`, which rejects a
+	// SUBSCRIBE with no Contact before the UA even emits 'newSubscribe', so
+	// `Dialog.Create()` never sees it. Asserted so that the earlier gate is
+	// not removed unnoticed.
 	test('answers a SUBSCRIBE with no Contact', async () => {
 		await expect(
 			subscribeStatus([`From: ${REMOTE};tag=remotetag`])
-		).resolves.toBe(405);
+		).resolves.toBe(400);
 	});
 
 	test('answers a SUBSCRIBE with no From tag', async () => {

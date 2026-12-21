@@ -737,3 +737,170 @@ describe('subscriber receiving the initial NOTIFY', () => {
 		expect(subscribes).toBe(1);
 	});
 });
+
+describe('a SIP UA answering a SUBSCRIBE it cannot serve', () => {
+	const URI = 'sip:alice@example.com';
+	const CONTACT_URI = 'sip:alice@abcdefabcdef.invalid;transport=ws';
+	const REMOTE = 'sip:bob@example.com';
+	const CALL_ID = 'the-call-id';
+
+	/**
+	 * Answers every request the UA sends, so that the final NOTIFY of a
+	 * notifier does not keep the UA waiting as it stops.
+	 */
+	class PlainSocket extends TestSocket {
+		protected override onRequest(request: string): void {
+			this.receive(buildResponse(request, 200, { toTag: 'remotetag' }));
+		}
+	}
+
+	/**
+	 * Feeds a UA a SUBSCRIBE carrying the given header fields and returns the
+	 * status line it is answered with.
+	 *
+	 * @param fields - Header fields of the SUBSCRIBE, on top of the From, the
+	 *   To and the Call-ID.
+	 * @param listening - Whether the application listens for 'newSubscribe'.
+	 */
+	async function subscribeAnswer({
+		fields,
+		listening = true,
+	}: {
+		fields: string[];
+		listening?: boolean;
+	}): Promise<string | undefined> {
+		const socket = new PlainSocket();
+		const ua = new UA({
+			sockets: socket,
+			uri: URI,
+			contactUri: CONTACT_URI,
+			register: false,
+		});
+
+		if (listening) {
+			ua.on('newSubscribe', ({ request }) => {
+				ua.notify({ subscribe: request, contentType: 'text/plain' }).start();
+			});
+		}
+
+		await startUA(ua);
+
+		socket.receive(
+			buildRequest('SUBSCRIBE', URI, {
+				from: `<${REMOTE}>;tag=remotetag`,
+				to: `<${URI}>`,
+				callId: CALL_ID,
+				cseq: 1,
+				extraHeaders: fields,
+			})
+		);
+
+		await delay(50);
+
+		const answer = socket.responses('SUBSCRIBE').map(startLine)[0];
+
+		await stopUA(ua);
+
+		return answer;
+	}
+
+	// The whole SUBSCRIBE, so that only the one field under test is missing.
+	const WELL_FORMED = [
+		'Event: weather',
+		'Expires: 3600',
+		`Contact: <${REMOTE}>`,
+	];
+
+	// RFC 6665 section 4.2.1: a notifier that does not support the event
+	// package answers 489. An application with no listener supports none, and
+	// 405 contradicted the Allow header of that very response, which lists
+	// SUBSCRIBE.
+	test('an application that serves no subscription answers 489', async () => {
+		await expect(
+			subscribeAnswer({ fields: WELL_FORMED, listening: false })
+		).resolves.toBe('SIP/2.0 489 Bad Event');
+	});
+
+	// RFC 6665 section 8.2.1: a SUBSCRIBE with no Event header field is
+	// answered 400.
+	test('a SUBSCRIBE with no Event is answered 400', async () => {
+		await expect(
+			subscribeAnswer({
+				fields: ['Expires: 3600', `Contact: <${REMOTE}>`],
+			})
+		).resolves.toBe('SIP/2.0 400 Bad Request');
+	});
+
+	test('a SUBSCRIBE with no Contact is answered 400', async () => {
+		await expect(
+			subscribeAnswer({ fields: ['Event: weather', 'Expires: 3600'] })
+		).resolves.toBe('SIP/2.0 400 Bad Request');
+	});
+
+	test('a SUBSCRIBE whose Expires is not a number is answered 400', async () => {
+		await expect(
+			subscribeAnswer({
+				fields: ['Event: weather', 'Expires: soon', `Contact: <${REMOTE}>`],
+			})
+		).resolves.toBe('SIP/2.0 400 Bad Request');
+	});
+
+	// The SUBSCRIBE passes `checkSubscribe()` and still forms no dialog, so
+	// the notifier is left with nothing to send in.
+	test('a SUBSCRIBE that forms no dialog leaves the notifier terminated', async () => {
+		const socket = new PlainSocket();
+		const ua = new UA({
+			sockets: socket,
+			uri: URI,
+			contactUri: CONTACT_URI,
+			register: false,
+		});
+
+		let notifier: Notifier | undefined;
+
+		ua.on('newSubscribe', ({ request }) => {
+			notifier = ua.notify({ subscribe: request, contentType: 'text/plain' });
+			notifier.start();
+		});
+
+		await startUA(ua);
+
+		// No From tag, so there is no remote tag to build the dialog id with.
+		socket.receive(
+			buildRequest('SUBSCRIBE', URI, {
+				from: `<${REMOTE}>`,
+				to: `<${URI}>`,
+				callId: CALL_ID,
+				cseq: 1,
+				extraHeaders: WELL_FORMED,
+			})
+		);
+
+		await delay(50);
+
+		const answer = socket.responses('SUBSCRIBE').map(startLine)[0];
+
+		await stopUA(ua);
+
+		expectDefined(notifier);
+
+		// A `let` widens again inside a closure, so the narrowing is kept here.
+		const dialogless = notifier;
+
+		expect(answer).toBe('SIP/2.0 400 Bad Request');
+
+		// The subscription is over, and the notifier says so instead of
+		// failing on the dialog it never got.
+		expect(() => dialogless.notify('nowhere to send')).toThrow(
+			InvalidStateError
+		);
+		expect(socket.requests('NOTIFY')).toHaveLength(0);
+	});
+
+	// The control: the very same SUBSCRIBE, well formed and listened for.
+	test('a well formed SUBSCRIBE is accepted', async () => {
+		await expect(subscribeAnswer({ fields: WELL_FORMED })).resolves.toBe(
+			'SIP/2.0 200 OK'
+		);
+	});
+});

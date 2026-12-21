@@ -1285,8 +1285,12 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 			this.#handleMessage(message);
 			message.initIncoming(request);
 		} else if (method === Method.SUBSCRIBE) {
+			// RFC 6665 section 4.2.1: a notifier that does not support the event
+			// package answers 489. An application with no listener supports
+			// none. The method itself is supported, and the Allow header field
+			// of this very response says so.
 			if (this.listeners('newSubscribe').length === 0) {
-				request.reply(405);
+				request.reply(489);
 
 				return;
 			}

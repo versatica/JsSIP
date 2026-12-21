@@ -53,6 +53,11 @@ export enum TerminationCode {
 	 * `reason=timeout` parameter.
 	 */
 	SUBSCRIPTION_EXPIRED = 6,
+	/**
+	 * The initial SUBSCRIBE could not establish a dialog, so it was answered
+	 * 400 and nothing can be sent.
+	 */
+	NO_DIALOG = 7,
 }
 
 /**
@@ -226,7 +231,7 @@ export class Notifier extends EnhancedEventEmitter<NotifierEvents> {
 	 * @remarks
 	 * - Called by the `UA`. The application must not call it.
 	 * - A SUBSCRIBE that does not pass {@link Notifier.checkSubscribe} is
-	 *   answered 405 and the callback is not invoked.
+	 *   answered 400 and the callback is not invoked.
 	 *
 	 * @internal
 	 */
@@ -239,7 +244,9 @@ export class Notifier extends EnhancedEventEmitter<NotifierEvents> {
 				(error as Error).message
 			);
 
-			request.reply(405);
+			// RFC 6665 section 8.2.1: a SUBSCRIBE the notifier cannot read is
+			// malformed.
+			request.reply(400);
 
 			return;
 		}
@@ -424,8 +431,10 @@ export class Notifier extends EnhancedEventEmitter<NotifierEvents> {
 			try {
 				this.#dialog = this.#ua.createDialog(request, 'UAS');
 			} catch {
-				// The SUBSCRIBE cannot establish a dialog.
+				// The SUBSCRIBE cannot establish a dialog. There is nothing left
+				// to send a NOTIFY in, so the subscription is over.
 				request.reply(400);
+				this.#terminateDialog(TerminationCode.NO_DIALOG);
 
 				return;
 			}
