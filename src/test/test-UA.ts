@@ -256,6 +256,59 @@ async function feed(
 }
 
 /**
+ * Every method the UA lists in its Allow header field is one it carries. What
+ * it has no listener for is a request the application does not serve, which
+ * is not the same as a method the UA does not know.
+ */
+describe('a request the application does not listen for', () => {
+	const REMOTE = '<sip:bob@example.com>;tag=remotetag';
+
+	function request(name: string, extraHeaders: string[] = []): string {
+		return buildRequest(name, AOR, {
+			from: REMOTE,
+			to: `<${AOR}>`,
+			callId: 'a-call-of-its-own',
+			cseq: 1,
+			extraHeaders,
+		});
+	}
+
+	// RFC 3261 section 21.4.18: the callee was reached and is not available.
+	// 100 is the Trying the INVITE server transaction sends on its own.
+	test('an INVITE nobody takes is answered 480', async () => {
+		await expect(feed(request('INVITE'))).resolves.toEqual({
+			statuses: [100, 480],
+			thrown: [],
+		});
+	});
+
+	test('a MESSAGE nobody reads is answered 480', async () => {
+		await expect(feed(request('MESSAGE'))).resolves.toEqual({
+			statuses: [480],
+			thrown: [],
+		});
+	});
+
+	// RFC 6665 section 4.2.1: no listener means no event package is served.
+	test('a SUBSCRIBE nobody serves is answered 489', async () => {
+		await expect(
+			feed(
+				request('SUBSCRIBE', ['Event: weather', 'Contact: <sip:bob@b.invalid>'])
+			)
+		).resolves.toEqual({ statuses: [489], thrown: [] });
+	});
+
+	// An OPTIONS is answered by the UA itself, since it asks about the UA and
+	// not about the application.
+	test('an OPTIONS nobody listens for is answered 200', async () => {
+		await expect(feed(request('OPTIONS'))).resolves.toEqual({
+			statuses: [200],
+			thrown: [],
+		});
+	});
+});
+
+/**
  * The tables a message is routed through are keyed by what it carries. A key
  * that spells something `Object.prototype` holds must not pass for an entry
  * of ours.
@@ -339,10 +392,10 @@ describe('a message naming a property of Object.prototype', () => {
 				cseq: 1,
 			});
 
-			// A UA with no 'newMessage' listener answers 405, so the message
+			// A UA with no 'newMessage' listener answers 480, so the message
 			// was read and routed and did not throw on the way in.
 			await expect(feed(crafted)).resolves.toEqual({
-				statuses: [405],
+				statuses: [480],
 				thrown: [],
 			});
 		}
@@ -358,7 +411,7 @@ describe('a message naming a property of Object.prototype', () => {
 		});
 
 		await expect(feed(crafted)).resolves.toEqual({
-			statuses: [405],
+			statuses: [480],
 			thrown: [],
 		});
 	});

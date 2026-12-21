@@ -1274,8 +1274,10 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 			this.#handleOptions(message);
 			message.initIncoming(request);
 		} else if (method === Method.MESSAGE) {
+			// Nobody reads these here. The method is supported, and the Allow
+			// header field of this very response says so.
 			if (this.listeners('newMessage').length === 0) {
-				request.reply(405);
+				request.reply(480);
 
 				return;
 			}
@@ -1295,9 +1297,11 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 				return;
 			}
 		} else if (method === Method.INVITE) {
-			// Initial INVITE.
+			// Initial INVITE. RFC 3261 section 21.4.18: we were reached and
+			// there is nobody here to take the call. A proxy that forked may
+			// still get an answer somewhere else.
 			if (!request.toTag && this.listeners('newRTCSession').length === 0) {
-				request.reply(405);
+				request.reply(480);
 
 				return;
 			}

@@ -57,6 +57,7 @@ The media of a call is carried by a `MediaHandler` the application builds and gi
 - A NOTIFY can no longer put a subscriber back to its initial state. `Subscription-State: init` used to make it send a second out of dialog SUBSCRIBE.
 - Notifier: `notify()` and `terminate()` throw `InvalidStateError` before `start()` has run. `notify()` used to send `expires=NaN`, and both then threw a `TypeError`.
 - Notifier: A SUBSCRIBE that cannot establish a dialog terminates the notifier, with the new `TerminationCode.NO_DIALOG`. `notify()` used to throw a `TypeError` on the dialog it never got.
+- Answer 480 where there is nobody to take the request.
 - A SUBSCRIBE no `newSubscribe` listener serves is answered 489 Bad Event, not 405, which contradicted the Allow header field of that very response (#980). Thanks to @neutrino38 for reporting.
 - A SUBSCRIBE with no Event or no Contact, or with an Expires that is not a number, is answered 400 Bad Request, not 405 (#980).
 - RTCSession: A held call no longer sends media.
