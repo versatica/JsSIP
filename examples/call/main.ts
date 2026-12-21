@@ -213,6 +213,12 @@ function follow(name: 'alice' | 'bob', session: RTCSession): void {
  * are supposed to change.
  */
 async function reportRates(counted: Map<string, number>): Promise<void> {
+	const now = performance.now();
+	// The rate is per second, whatever the sampling period is.
+	const seconds = (now - sampledAt) / 1000;
+
+	sampledAt = now;
+
 	for (const name of ['alice', 'bob'] as const) {
 		const connection = handlers[name]?.connection;
 
@@ -254,11 +260,9 @@ async function reportRates(counted: Map<string, number>): Promise<void> {
 			counted.set(key, bytes);
 
 			if (previous !== undefined) {
-				readout(
-					name,
-					which,
-					`${which.toLowerCase()} ${Math.round((bytes - previous) / 1024)} kB/s`
-				);
+				const rate = (bytes - previous) / 1024 / seconds;
+
+				readout(name, which, `${which.toLowerCase()} ${Math.round(rate)} kB/s`);
 			}
 		}
 	}
@@ -266,7 +270,13 @@ async function reportRates(counted: Map<string, number>): Promise<void> {
 
 const counted: Map<string, number> = new Map();
 
-setInterval(() => void reportRates(counted), 1000);
+// How often the bytes are counted. The shorter it is, the sooner a check run
+// sees that the media started or stopped.
+const SAMPLE_MS = 500;
+
+let sampledAt = performance.now();
+
+setInterval(() => void reportRates(counted), SAMPLE_MS);
 
 bob.on('newRTCSession', ({ session, originator }) => {
 	if (originator === 'local') {

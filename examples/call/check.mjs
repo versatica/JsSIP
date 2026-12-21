@@ -38,8 +38,16 @@ const FAIL = '\u2717';
 const REPORTED =
 	/^(hold|unhold|muted|unmuted) |^(local|remote) (offer|answer) /;
 
-// The page samples the rates every second and shows the difference.
-const SETTLE = 2600;
+// The page counts the bytes every half second, so a readout is only about
+// the step once a whole sample has been counted with the step done.
+const SETTLE_MIN = 700;
+
+// How long a step is given to reach what it should. A step that gets there
+// sooner costs only what it needs, and one that never does fails here.
+const SETTLE_MAX = 5000;
+
+// How often the page is read while waiting for it.
+const POLL = 200;
 
 const SIDES = ['alice', 'bob'];
 
@@ -813,7 +821,38 @@ async function snapshot(seen) {
 			...(await readouts(name)),
 			log: lines.slice(seen[name]),
 		};
-		seen[name] = lines.length;
+	}
+
+	return state;
+}
+
+/**
+ * The state of both sides once it is what is expected of them, or once the
+ * wait is over. The lines it reports are not reported again.
+ *
+ * @param seen - How many lines of each side have been reported already.
+ * @param expected - The state each side should reach.
+ */
+async function reached(seen, expected) {
+	const until = Date.now() + SETTLE_MAX;
+
+	// Until a whole sample has been counted, the readouts still say what the
+	// page saw before the step.
+	await delay(SETTLE_MIN);
+
+	let state = await snapshot(seen);
+
+	while (
+		Date.now() < until &&
+		!SIDES.every(name => !expected[name] || alike(state[name], expected[name]))
+	) {
+		await delay(POLL);
+
+		state = await snapshot(seen);
+	}
+
+	for (const name of SIDES) {
+		seen[name] += state[name].log.length;
 	}
 
 	return state;
@@ -854,8 +893,6 @@ async function establish({
 		`window.sessions.alice.isEstablished() &&
 			window.sessions.bob.isEstablished()`
 	);
-
-	await delay(SETTLE);
 }
 
 log(`
@@ -887,7 +924,7 @@ try {
 		await establish(scenario);
 
 		const seen = { alice: 0, bob: 0 };
-		const started = await snapshot(seen);
+		const started = await reached(seen, scenario.established ?? {});
 
 		if (scenario.established) {
 			log('  the call is up');
@@ -903,9 +940,8 @@ try {
 			log(`  ${step.click}`);
 
 			await click(step.click);
-			await delay(SETTLE);
 
-			const state = await snapshot(seen);
+			const state = await reached(seen, step);
 
 			for (const name of SIDES) {
 				compare(name, state[name], step[name]);
