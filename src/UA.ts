@@ -652,6 +652,7 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 	readonly #sessions: Map<string, RTCSession> = new Map();
 	// Subscriber instances with a subscription sent or established.
 	readonly #subscribers: Set<Subscriber> = new Set();
+	readonly #notifiers: Set<Notifier> = new Set();
 	readonly #transport: Transport;
 	readonly #contact: UAContact;
 	readonly #registrator: Registrator;
@@ -1058,7 +1059,11 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 	notify(options: NotifierOptions): Notifier {
 		logger.debug('notify()');
 
-		return new Notifier(this, options);
+		const notifier = new Notifier(this, options);
+
+		this.#handleNotifier(notifier);
+
+		return notifier;
 	}
 
 	/**
@@ -1110,6 +1115,17 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 
 			try {
 				subscriber.terminate();
+			} catch (error) {}
+		}
+
+		// End every subscription served from here. The final NOTIFY tells the
+		// subscriber, and terminating clears the expires timer, which would
+		// otherwise outlive the UA.
+		for (const notifier of this.#notifiers) {
+			logger.debug('closing notifier');
+
+			try {
+				notifier.terminate();
 			} catch (error) {}
 		}
 
@@ -1496,6 +1512,14 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 			subscriber.once('@closed', () => {
 				this.#subscribers.delete(subscriber);
 			});
+		});
+	}
+
+	#handleNotifier(notifier: Notifier): void {
+		this.#notifiers.add(notifier);
+
+		notifier.once('terminated', () => {
+			this.#notifiers.delete(notifier);
 		});
 	}
 

@@ -134,13 +134,6 @@ async function subscribeStatus(fields: string[]): Promise<number | undefined> {
 
 	await delay(50);
 
-	// A notifier that got its dialog arms an expires timer, and `UA.stop()`
-	// does not terminate notifiers the way it does sessions and subscribers,
-	// so the timer would outlive the test.
-	if (notifier?.id) {
-		notifier.terminate();
-	}
-
 	await stopUA(ua);
 
 	return socket.statusFor(callId);

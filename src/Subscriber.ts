@@ -981,14 +981,9 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEvents> {
 				return State.TERMINATED;
 			}
 
-			case 'init': {
-				return State.INIT;
-			}
-
-			case 'notifyWait': {
-				return State.WAITING_NOTIFY;
-			}
-
+			// NOTE: `State.INIT` and `State.WAITING_NOTIFY` are states of the
+			// subscriber itself. RFC 6665 section 4.1.3 does not define them,
+			// so a notifier cannot put the subscription into one.
 			default: {
 				return undefined;
 			}

@@ -681,7 +681,7 @@ function peg$parse(input, options) {
   function peg$f83() {
     pushNameAddr(text());  }
   function peg$f84() {
-    data.state = text();  }
+    data.state = text().toLowerCase();  }
   function peg$f85(reason) {
     if (typeof reason !== 'undefined') data.reason = reason;  }
   function peg$f86(expires) {

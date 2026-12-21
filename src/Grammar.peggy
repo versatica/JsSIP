@@ -775,7 +775,7 @@ Subscription_State   = substate_value ( SEMI subexp_params )*
 
 substate_value       = ( "active"i / "pending"i / "terminated"i
                        / extension_substate ) {
-                        data.state = text(); }
+                        data.state = text().toLowerCase(); }
 
 extension_substate   = token
 

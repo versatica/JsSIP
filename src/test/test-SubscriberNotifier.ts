@@ -1,6 +1,9 @@
 import { setTimeout as delay } from 'timers/promises';
+import { InvalidStateError } from '../errors.js';
 import { UA } from '../JsSIP.js';
+import type { Notifier } from '../Notifier.js';
 import { type Subscriber, TerminationCode } from '../Subscriber.js';
+import { expectDefined } from './include/expect.js';
 import LoopSocket from './include/LoopSocket.js';
 import {
 	buildRequest,
@@ -13,7 +16,7 @@ import {
 	tag,
 } from './include/sipMessage.js';
 import TestSocket from './include/TestSocket.js';
-import { startUA, untilDisconnected } from './include/ua.js';
+import { startUA, stopUA, untilDisconnected } from './include/ua.js';
 
 import './include/common.js';
 
@@ -460,7 +463,12 @@ describe('subscriber receiving the initial NOTIFY', () => {
 	class NotifierSocket extends TestSocket {
 		private notifyCount = 0;
 
-		constructor(private readonly notifyFirst: boolean) {
+		constructor(
+			private readonly notifyFirst: boolean,
+			// How the notifier spells the active state. RFC 6665 makes it a
+			// token, so any case is legal.
+			private readonly activeState = 'active'
+		) {
 			super();
 		}
 
@@ -499,7 +507,7 @@ describe('subscriber receiving the initial NOTIFY', () => {
 					`Event: ${EVENT_NAME}`,
 					unsubscribe
 						? 'Subscription-State: terminated;reason=timeout'
-						: `Subscription-State: active;expires=${EXPIRES}`,
+						: `Subscription-State: ${this.activeState};expires=${EXPIRES}`,
 					`Contact: <${NOTIFIER_CONTACT_URI}>`,
 				],
 				contentType: CONTENT_TYPE,
@@ -538,8 +546,11 @@ describe('subscriber receiving the initial NOTIFY', () => {
 		refreshCseqIncrement: 1,
 	};
 
-	async function runSubscription(notifyFirst: boolean): Promise<Result> {
-		const socket = new NotifierSocket(notifyFirst);
+	async function runSubscription(
+		notifyFirst: boolean,
+		activeState?: string
+	): Promise<Result> {
+		const socket = new NotifierSocket(notifyFirst, activeState);
 
 		const ua = new UA({
 			sockets: socket,
@@ -612,5 +623,117 @@ describe('subscriber receiving the initial NOTIFY', () => {
 
 	test('before the 2xx response to the initial SUBSCRIBE', async () => {
 		expect(await runSubscription(true)).toEqual(ESTABLISHED_SUBSCRIPTION);
+	});
+
+	// RFC 6665 section 8.2.3: the state is a token, so it is case
+	// insensitive.
+	test('whatever case the notifier writes the state in', async () => {
+		expect(await runSubscription(false, 'Active')).toEqual(
+			ESTABLISHED_SUBSCRIPTION
+		);
+	});
+
+	// Everything a notifier sends travels in the dialog `start()` creates.
+	// `notify()` used to send `expires=NaN` and then throw a bare `TypeError`
+	// on the dialog, and `terminate()` threw the same.
+	test('a notifier refuses to send before it has started', async () => {
+		class SubscribeSocket extends TestSocket {
+			protected override onRequest(): void {
+				// Nothing answers here. The notifier is never started.
+			}
+		}
+
+		const socket = new SubscribeSocket();
+
+		const ua = new UA({
+			sockets: socket,
+			uri: SUBSCRIBER_URI,
+			contactUri: SUBSCRIBER_CONTACT_URI,
+			register: false,
+		});
+
+		let notifier: Notifier | undefined;
+
+		ua.on('newSubscribe', ({ request }) => {
+			notifier = ua.notify({
+				subscribe: request,
+				contentType: CONTENT_TYPE,
+				pending: false,
+			});
+		});
+
+		await startUA(ua);
+
+		socket.receive(
+			buildRequest('SUBSCRIBE', SUBSCRIBER_CONTACT_URI, {
+				from: `<${NOTIFIER_URI}>;tag=${NOTIFIER_TAG}`,
+				to: `<${SUBSCRIBER_URI}>`,
+				callId: 'a-call-of-its-own',
+				cseq: 1,
+				extraHeaders: [
+					`Event: ${EVENT_NAME}`,
+					`Expires: ${EXPIRES}`,
+					`Accept: ${CONTENT_TYPE}`,
+					`Contact: <${NOTIFIER_CONTACT_URI}>`,
+				],
+			})
+		);
+
+		await delay(50);
+
+		const sent = socket.requests('NOTIFY').length;
+
+		await stopUA(ua);
+
+		expectDefined(notifier);
+
+		// A `let` widens again inside a closure, so the narrowing is kept here.
+		const unstarted = notifier;
+
+		expect(() => unstarted.notify('too early')).toThrow(InvalidStateError);
+		expect(() => unstarted.terminate()).toThrow(InvalidStateError);
+		expect(sent).toBe(0);
+	});
+
+	// RFC 6665 section 4.1.3 defines pending, active and terminated. `init`
+	// and `notifyWait` are states of the subscriber itself, and a notifier
+	// that sends one must not push the subscription back to them.
+	test('a state of our own is refused', async () => {
+		const socket = new NotifierSocket(false, 'init');
+
+		const ua = new UA({
+			sockets: socket,
+			uri: SUBSCRIBER_URI,
+			contactUri: SUBSCRIBER_CONTACT_URI,
+			register: false,
+		});
+
+		await startUA(ua);
+
+		const subscriber = ua.subscribe({
+			target: NOTIFIER_URI,
+			eventName: EVENT_NAME,
+			accept: CONTENT_TYPE,
+			expires: EXPIRES,
+		});
+
+		let terminationCode: TerminationCode | undefined;
+
+		subscriber.on('terminated', event => {
+			terminationCode = event.terminationCode;
+		});
+
+		subscriber.subscribe();
+
+		await delay(50);
+
+		const answers = socket.responses('NOTIFY').map(startLine);
+		const subscribes = socket.requests('SUBSCRIBE').length;
+
+		await stopUA(ua);
+
+		expect(answers).toEqual(['SIP/2.0 400 Bad Request']);
+		expect(terminationCode).toBe(TerminationCode.WRONG_NOTIFY_RECEIVED);
+		expect(subscribes).toBe(1);
 	});
 });

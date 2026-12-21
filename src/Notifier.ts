@@ -293,6 +293,9 @@ export class Notifier extends EnhancedEventEmitter<NotifierEvents> {
 	#expiresTimer?: ReturnType<typeof setTimeout>;
 	readonly #defaultExpires: number;
 	#state: State;
+	// Whether `start()` has run. Everything the notifier sends travels in the
+	// dialog that creates.
+	#started = false;
 	readonly #contentType: string;
 	readonly #headers: string[];
 	readonly #contact: string;
@@ -470,6 +473,8 @@ export class Notifier extends EnhancedEventEmitter<NotifierEvents> {
 			throw new InvalidStateError(this.#state);
 		}
 
+		this.#started = true;
+
 		this.receiveRequest(this.#initialSubscribe);
 	}
 
@@ -498,7 +503,8 @@ export class Notifier extends EnhancedEventEmitter<NotifierEvents> {
 	 *   notifier was built with.
 	 *
 	 * @throws
-	 * - {@link InvalidStateError} if the notifier has already terminated.
+	 * - {@link InvalidStateError} if the notifier has not started, or has
+	 *   already terminated.
 	 *
 	 * @remarks
 	 * - When the subscription has run out, this sends the final NOTIFY with
@@ -507,7 +513,7 @@ export class Notifier extends EnhancedEventEmitter<NotifierEvents> {
 	notify(body?: string): void {
 		logger.debug('notify()');
 
-		if (this.#state === State.TERMINATED) {
+		if (!this.#started || this.#state === State.TERMINATED) {
 			throw new InvalidStateError(this.#state);
 		}
 
@@ -535,12 +541,19 @@ export class Notifier extends EnhancedEventEmitter<NotifierEvents> {
 	/**
 	 * End the subscription, by sending the final NOTIFY.
 	 *
+	 * @throws
+	 * - {@link InvalidStateError} if the notifier has not started.
+	 *
 	 * @remarks
 	 * - Does nothing once the notifier has terminated, so a listener of
 	 *   `expired` can call it without checking.
 	 */
 	terminate({ body, reason, retryAfter }: NotifierTerminateOptions = {}): void {
 		logger.debug('terminate()');
+
+		if (!this.#started) {
+			throw new InvalidStateError(this.#state);
+		}
 
 		if (this.#state === State.TERMINATED) {
 			return;

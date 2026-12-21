@@ -53,6 +53,9 @@ The media of a call is carried by a `MediaHandler` the application builds and gi
 - A URI keeps its host when it carries a `maddr` parameter. `sip:bob@biloxi.example.com;maddr=10.0.0.9`.
 - A Via keeps its host and its host type when it carries a `maddr`, a `received` or any parameter whose value is a host.
 - The `retry-after` parameter of a Subscription-State header was not read.
+- The state of a Subscription-State header is read whatever case it is written in. `Subscription-State: Active` used to tear the subscription down.
+- A NOTIFY can no longer put a subscriber back to its initial state. `Subscription-State: init` used to make it send a second out of dialog SUBSCRIBE.
+- Notifier: `notify()` and `terminate()` throw `InvalidStateError` before `start()` has run. `notify()` used to send `expires=NaN`, and both then threw a `TypeError`.
 - RTCSession: A held call no longer sends media.
 - RTCSession: Holding no longer disables the tracks of the local stream, which stopped the application's own preview.
 - RTCSession: A re-INVITE or an UPDATE that re-offers the call while we hold is answered holding (#977). Thanks to @jschwinn for reporting.
