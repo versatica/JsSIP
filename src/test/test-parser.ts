@@ -473,13 +473,15 @@ describe('parser', () => {
 		expect(state.state).toBe('active');
 		expect(state.expires).toBe(600);
 
-		data = 'terminated;reason=Timeout;retry_after=30';
+		// RFC 6665 section 8.2.1.
+		data = 'terminated;reason=Timeout;retry-after=30';
 		state = grammar.parse(data, 'Subscription_State');
 
 		expectParsed(state);
 		expect(state.state).toBe('terminated');
 		expect(state.reason).toBe('Timeout');
 		expect(state.retryAfter).toBe(30);
+		expect(state.params).toBe(undefined);
 
 		data = 'pending';
 		state = grammar.parse(data, 'Subscription_State');

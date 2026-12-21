@@ -770,7 +770,7 @@ subexp_params        = "reason"i EQUAL reason: event_reason_value {
                         if (typeof reason !== 'undefined') data.reason = reason; }
                        / "expires"i EQUAL expires: delta_seconds {
                         if (typeof expires !== 'undefined') data.expires = expires; }
-                       / "retry_after"i EQUAL retry_after: delta_seconds {
+                       / "retry-after"i EQUAL retry_after: delta_seconds {
                         if (typeof retry_after !== 'undefined') data.retryAfter = retry_after; }
                        / generic_param
 

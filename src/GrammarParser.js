@@ -281,7 +281,7 @@ function peg$parse(input, options) {
   const peg$c81 = "pending";
   const peg$c82 = "terminated";
   const peg$c83 = "reason";
-  const peg$c84 = "retry_after";
+  const peg$c84 = "retry-after";
   const peg$c85 = "deactivated";
   const peg$c86 = "probation";
   const peg$c87 = "rejected";
@@ -414,7 +414,7 @@ function peg$parse(input, options) {
   const peg$e108 = peg$literalExpectation("pending", true);
   const peg$e109 = peg$literalExpectation("terminated", true);
   const peg$e110 = peg$literalExpectation("reason", true);
-  const peg$e111 = peg$literalExpectation("retry_after", true);
+  const peg$e111 = peg$literalExpectation("retry-after", true);
   const peg$e112 = peg$literalExpectation("deactivated", true);
   const peg$e113 = peg$literalExpectation("probation", true);
   const peg$e114 = peg$literalExpectation("rejected", true);

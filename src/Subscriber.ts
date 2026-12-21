@@ -632,18 +632,10 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEvents> {
 		}
 
 		if (isFinal) {
-			const reason = subsState.reason;
-			let retryAfter = undefined;
-			const retryAfterParam = subsState.params?.get('retry-after');
-
-			if (typeof retryAfterParam === 'string') {
-				retryAfter = parseInt(retryAfterParam);
-			}
-
 			this.#terminateDialog({
 				terminationCode: TerminationCode.FINAL_NOTIFY_RECEIVED,
-				reason,
-				retryAfter,
+				reason: subsState.reason,
+				retryAfter: subsState.retryAfter,
 			});
 		}
 	}

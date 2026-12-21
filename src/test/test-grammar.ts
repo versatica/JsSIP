@@ -60,9 +60,7 @@ const objectRules: { rule: Rule; input: string; members: string[] }[] = [
 	},
 	{
 		rule: 'Subscription_State',
-		// NOTE: Only `retry_after` sets `retryAfter`. RFC 6665 names the
-		// parameter `retry-after`, and that one goes to `params`.
-		input: 'terminated;reason=timeout;expires=600;retry_after=30;foo=bar',
+		input: 'terminated;reason=timeout;expires=600;retry-after=30;foo=bar',
 		members: ['expires', 'params', 'reason', 'retryAfter', 'state'],
 	},
 	{

@@ -220,10 +220,6 @@ export type SubscriptionStateHeader = {
 	expires?: number;
 	/**
 	 * Seconds to wait before subscribing again.
-	 *
-	 * @remarks
-	 * - Never set. The grammar matches `retry_after`, so a real `retry-after`
-	 *   parameter goes to {@link SubscriptionStateHeader.params}.
 	 */
 	retryAfter?: number;
 	/**

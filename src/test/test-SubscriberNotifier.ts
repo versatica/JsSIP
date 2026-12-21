@@ -98,7 +98,9 @@ describe('subscriber/notifier communication', () => {
 	 * SUBSCRIBE as a notifier, reports the weather once, and the subscriber
 	 * then unsubscribes.
 	 */
-	async function runSubscription(): Promise<Result> {
+	async function runSubscription(
+		terminate: { reason?: string; retryAfter?: number } = {}
+	): Promise<Result> {
 		const socket = new LoopSocket();
 
 		const ua = new UA({
@@ -149,7 +151,7 @@ describe('subscriber/notifier communication', () => {
 					});
 
 					if (isUnsubscribe) {
-						notifier.terminate({ body: WEATHER_REPORT });
+						notifier.terminate({ body: WEATHER_REPORT, ...terminate });
 					} else {
 						notifier.notify(WEATHER_REPORT);
 					}
@@ -278,6 +280,20 @@ describe('subscriber/notifier communication', () => {
 
 		// The initial SUBSCRIBE and the un-SUBSCRIBE, with no refresh in between.
 		expect(result.sentExpires).toEqual([`${EXPIRES}`, '0']);
+	});
+
+	// RFC 6665 section 8.2.1.
+	test('the reason and the retry-after of the final NOTIFY are reported', async () => {
+		const result = await runSubscription({
+			reason: 'probation',
+			retryAfter: 42,
+		});
+
+		expect(result.termination).toEqual({
+			code: TerminationCode.FINAL_NOTIFY_RECEIVED,
+			reason: 'probation',
+			retryAfter: 42,
+		});
 	});
 
 	test('subscriber refuses a target that is not a SIP URI', () => {
