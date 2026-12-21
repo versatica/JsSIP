@@ -8,7 +8,6 @@ import { Cause } from './common.js';
 import { Method } from './constants.js';
 import { EnhancedEventEmitter } from './enhancedEvents.js';
 import { Logger } from './Logger.js';
-import { NameAddrHeader } from './NameAddrHeader.js';
 import { RequestSender } from './RequestSender.js';
 import { type IncomingResponse, OutgoingRequest } from './SIPMessage.js';
 import type { UACore } from './UACore.js';
@@ -322,9 +321,9 @@ export class Registrator extends EnhancedEventEmitter<RegistratorEvents> {
 						break;
 					}
 
-					const contacts = (response.headers['Contact'] ?? []).reduce<
-						NameAddrHeader[]
-					>((a, b) => a.concat(b.parsed as NameAddrHeader), []);
+					const contacts = (response.headers['Contact'] ?? [])
+						.map((_header, idx) => response.parseHeader('contact', idx))
+						.filter(contact => contact !== undefined);
 
 					// Get the Contact pointing to us and update the expires value accordingly.
 					// Try to find a matching Contact using sip.instance and reg-id.

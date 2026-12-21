@@ -169,7 +169,7 @@ export type ParserTracerEvent
       readonly result: unknown;
     };
 
-export type StartRuleNames = "Allow_Events" | "Call_ID" | "Contact" | "Content_Disposition" | "Content_Encoding" | "Content_Length" | "Content_Type" | "CSeq" | "Event" | "Expires" | "From" | "Max_Forwards" | "Min_Expires" | "Proxy_Authenticate" | "Proxy_Require" | "Reason" | "Record_Route" | "Refer_To" | "Replaces" | "Require" | "Route" | "Session_Expires" | "Subject" | "Subscription_State" | "Supported" | "To" | "Via" | "WWW_Authenticate" | "Request_Response" | "Status_Line" | "Name_Addr_Header" | "SIP_URI" | "absoluteURI" | "challenge" | "host" | "quoted_string" | "uuid";
+export type StartRuleNames = "Allow_Events" | "Call_ID" | "Contact" | "Content_Disposition" | "Content_Encoding" | "Content_Length" | "Content_Type" | "CSeq" | "Event" | "Expires" | "From" | "Max_Forwards" | "Min_Expires" | "Proxy_Authenticate" | "Proxy_Require" | "Reason" | "Record_Route" | "Refer_To" | "Replaces" | "Require" | "Route" | "Session_Expires" | "Subject" | "Subscription_State" | "Supported" | "To" | "Via" | "WWW_Authenticate" | "Contact_value" | "Record_Route_value" | "Route_value" | "Request_Response" | "Status_Line" | "Name_Addr_Header" | "SIP_URI" | "absoluteURI" | "challenge" | "host" | "quoted_string" | "uuid";
 export interface ParseOptions<T extends StartRuleNames = "Allow_Events"> {
   /**
    * String or object that will be attached to the each `LocationRange` object
@@ -333,6 +333,21 @@ declare function ParseFunction<Options extends ParseOptions<"Via">>(
 ): any;
 
 declare function ParseFunction<Options extends ParseOptions<"WWW_Authenticate">>(
+  input: string,
+  options?: Options,
+): any;
+
+declare function ParseFunction<Options extends ParseOptions<"Contact_value">>(
+  input: string,
+  options?: Options,
+): any;
+
+declare function ParseFunction<Options extends ParseOptions<"Record_Route_value">>(
+  input: string,
+  options?: Options,
+): any;
+
+declare function ParseFunction<Options extends ParseOptions<"Route_value">>(
   input: string,
   options?: Options,
 ): any;

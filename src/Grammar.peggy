@@ -35,6 +35,19 @@
     data.nameAddrs.push({ 'raw': raw, 'parsed': header });
   }
 
+  // Report the one value collected, or -1 if it could not be read.
+  function collectNameAddr() {
+    var value = data.nameAddrs && data.nameAddrs[0];
+
+    if (!value || value.parsed === null) {
+      setData(-1);
+
+      return;
+    }
+
+    setData(value.parsed);
+  }
+
   // Report the collected values, or -1 if any of them could not be read.
   function collectNameAddrs() {
     var idx;
@@ -469,6 +482,11 @@ Call_ID  =  word ( "@" word )? {
 Contact             = ( STAR / (contact_param (COMMA contact_param)*) ) {
                         collectNameAddrs(); }
 
+// NOTE: One value of the header field, so what a single stored header holds
+// once `IncomingMessageBuilder` has split the field.
+Contact_value       = contact_param {
+                        collectNameAddr(); }
+
 contact_param       = (addr_spec / name_addr) (SEMI contact_params)* {
                         pushNameAddr(text()); }
 
@@ -692,6 +710,10 @@ option_tag     = token
 Record_Route  = rec_route (COMMA rec_route)* {
                   collectNameAddrs(); }
 
+// NOTE: One value of the header field. See `Contact_value`.
+Record_Route_value = rec_route {
+                  collectNameAddr(); }
+
 rec_route     = name_addr ( SEMI rr_param )* {
                   pushNameAddr(text()); }
 
@@ -738,6 +760,10 @@ Require       = option_tag (COMMA option_tag)*
 
 Route        = route_param (COMMA route_param)* {
                  collectNameAddrs(); }
+
+// NOTE: One value of the header field. See `Contact_value`.
+Route_value  = route_param {
+                 collectNameAddr(); }
 
 route_param  = name_addr ( SEMI rr_param )* {
                  pushNameAddr(text()); }

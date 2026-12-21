@@ -55,6 +55,10 @@ const allowedStartRules = [
 	'To',
 	'Via',
 	'WWW_Authenticate',
+	// One value of a header field that may carry several.
+	'Contact_value',
+	'Record_Route_value',
+	'Route_value',
 	// The first line of a message.
 	'Request_Response',
 	'Status_Line',

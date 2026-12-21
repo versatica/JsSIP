@@ -451,6 +451,18 @@ export type GrammarResults = {
 	 */
 	WWW_Authenticate: DigestChallenge;
 	/**
+	 * One value of the Contact header field.
+	 */
+	Contact_value: NameAddrHeader;
+	/**
+	 * One value of the Record-Route header field.
+	 */
+	Record_Route_value: NameAddrHeader;
+	/**
+	 * One value of the Route header field.
+	 */
+	Route_value: NameAddrHeader;
+	/**
 	 * The first line of a request or of a response.
 	 */
 	Request_Response: RequestResponse;
@@ -494,15 +506,15 @@ export type GrammarResults = {
  *
  * @remarks
  * - `satisfies` checks that every rule exists.
- * - Contact and Record-Route are not here. They may carry several values.
- *   `IncomingMessageBuilder` parses the whole field once and keeps each
- *   value on its own header. See {@link HeaderResult}.
+ * - A header field that may carry several values names the rule for one of
+ *   them, since `IncomingMessageBuilder` keeps each value on its own header.
  *
  * @internal
  */
 export const HEADER_RULES = {
 	'allow-events': 'Allow_Events',
 	'call-id': 'Call_ID',
+	contact: 'Contact_value',
 	'content-disposition': 'Content_Disposition',
 	'content-encoding': 'Content_Encoding',
 	'content-length': 'Content_Length',
@@ -516,10 +528,11 @@ export const HEADER_RULES = {
 	'proxy-authenticate': 'Proxy_Authenticate',
 	'proxy-require': 'Proxy_Require',
 	reason: 'Reason',
+	'record-route': 'Record_Route_value',
 	'refer-to': 'Refer_To',
 	replaces: 'Replaces',
 	require: 'Require',
-	route: 'Route',
+	route: 'Route_value',
 	'session-expires': 'Session_Expires',
 	subject: 'Subject',
 	'subscription-state': 'Subscription_State',
@@ -534,15 +547,6 @@ export const HEADER_RULES = {
  */
 type ParsedHeaders = {
 	[N in keyof typeof HEADER_RULES]: GrammarResults[(typeof HEADER_RULES)[N]];
-} & {
-	/**
-	 * One value of the Contact header field.
-	 */
-	contact: NameAddrHeader;
-	/**
-	 * One value of the Record-Route header field.
-	 */
-	'record-route': NameAddrHeader;
 };
 
 /**

@@ -149,6 +149,21 @@ const classRules: {
 		input: '<sip:carol@example.com>;method=INVITE',
 		instance: NameAddrHeader,
 	},
+	{
+		rule: 'Contact_value',
+		input: '"C" <sip:c@d.com>;expires=60',
+		instance: NameAddrHeader,
+	},
+	{
+		rule: 'Record_Route_value',
+		input: '<sip:p1.example.com;lr>',
+		instance: NameAddrHeader,
+	},
+	{
+		rule: 'Route_value',
+		input: '<sip:p1.example.com;lr>',
+		instance: NameAddrHeader,
+	},
 ];
 
 /**
@@ -263,9 +278,11 @@ describe('grammar', () => {
 		test.each(Object.entries(grammar.HEADER_RULES))(
 			'%s is read by the %s rule',
 			(name, rule) => {
-				// NOTE: `parseHeader()` used to find the rule this way. The map
-				// replaces it.
-				expect(headerize(name).replace(/-/g, '_')).toBe(rule);
+				// NOTE: The rule is named after the header field, and a field
+				// that may carry several values names the rule for one of them.
+				const field = headerize(name).replace(/-/g, '_');
+
+				expect([field, `${field}_value`]).toContain(rule);
 				expect(StartRules).toContain(rule);
 			}
 		);

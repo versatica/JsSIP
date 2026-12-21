@@ -135,6 +135,25 @@ export class IncomingMessageBuilder {
 				break;
 			}
 
+			case 'route': {
+				parsed = grammar.parse(value, 'Route');
+
+				if (parsed === -1) {
+					parsed = undefined;
+				} else {
+					for (const header of parsed) {
+						IncomingMessage.addHeader(
+							this.#headers,
+							'route',
+							header.raw,
+							header.parsed
+						);
+					}
+				}
+
+				break;
+			}
+
 			case 'call-id':
 			case 'i': {
 				IncomingMessage.setHeader(this.#headers, 'call-id', value);

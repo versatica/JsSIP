@@ -713,6 +713,33 @@ P-Preferred-Identity: "Cullen Jennings" <sip:fluffy@cisco.com>\r\n\r\n';
 			expect(message.parseHeader('X-Foo')).toBe(undefined);
 		});
 
+		test('a Contact that was not read on arrival parses itself', () => {
+			const message = parse(response('Contact: <sip:a@b.com>'));
+
+			message.addHeader('contact', '"C" <sip:c@d.com>;expires=60');
+
+			const added = message.parseHeader('contact', 1);
+
+			expect(added).toBeInstanceOf(NameAddrHeader);
+			expect(added?.uri.user).toBe('c');
+			expect(added?.getParam('expires')).toBe('60');
+		});
+
+		test('a Route carries one value per entry', () => {
+			const message = parse(
+				response('Route: <sip:p1.example.com;lr>, <sip:p2.example.com;lr>')
+			);
+
+			expect(message.getHeaders('route')).toEqual([
+				'<sip:p1.example.com;lr>',
+				'<sip:p2.example.com;lr>',
+			]);
+			expect(message.parseHeader('route')?.uri.host).toBe('p1.example.com');
+			expect(message.parseHeader('route', 1)?.uri.host).toBe(
+				'p2.example.com'
+			);
+		});
+
 		// NOTE: A header field the builder reads would make the whole message
 		// invalid. This is one it leaves alone.
 		test('a header field that cannot be parsed gives undefined', () => {
