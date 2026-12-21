@@ -1,3 +1,13 @@
+/**
+ * The entry point of the library.
+ *
+ * Everything an application uses is here. Each name also has a module of its
+ * own, so `import { UA } from 'jssip'` gives the same class as
+ * `import { UA } from 'jssip/UA'`.
+ *
+ * @module JsSIP
+ */
+
 import debug from 'debug';
 import * as common from './common.js';
 import * as errors from './errors.js';
@@ -10,12 +20,6 @@ import { WebSocketHandler } from './WebSocketHandler.js';
 
 export { common, errors, grammar };
 export { NameAddrHeader, RTCSession, UA, URI, WebSocketHandler };
-export type {
-	SocketDisconnectedEvent,
-	SocketHandler,
-	SocketHandlerEvents,
-	WeightedSocket,
-} from './SocketHandler.js';
 
 /**
  * The `debug` module we log through, so that an application can turn the

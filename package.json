@@ -22,6 +22,7 @@
 			"default": "./lib/common.js"
 		},
 		"./enhancedEvents": {
+			"typedoc": "./src/enhancedEvents.ts",
 			"types": "./lib/enhancedEvents.d.ts",
 			"default": "./lib/enhancedEvents.js"
 		},

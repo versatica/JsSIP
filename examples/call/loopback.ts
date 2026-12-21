@@ -2,7 +2,10 @@
 // `jssip/enhancedEvents`. The example is inside the repository, so it reaches
 // the sources directly.
 import { EnhancedEventEmitter } from '../../src/enhancedEvents';
-import type { SocketHandler, SocketHandlerEvents } from '../../src/JsSIP';
+import type {
+	SocketHandler,
+	SocketHandlerEvents,
+} from '../../src/SocketHandler';
 
 /**
  * A {@link SocketHandler} that hands every message it is given to another one of its

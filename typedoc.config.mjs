@@ -48,6 +48,8 @@ const config = {
 	searchInComments: true,
 	readme: 'README.md',
 	intentionallyNotExported: [
+		// The constraint of the event map of `EnhancedEventEmitter`.
+		'Events',
 		// Not part of the public API.
 		'UAContext',
 		'UACore',

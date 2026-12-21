@@ -14,7 +14,25 @@ const EventEmitter = RuntimeEventEmitter as unknown as typeof EventEmitterType;
 type Events = Record<string, any[]>;
 
 /**
- * @internal
+ * The event emitter everything of ours reports through.
+ *
+ * It is the `EventEmitter` of Node with the events typed, so `on()`, `off()`,
+ * `once()` and the rest work as they do there, and the name of an event and
+ * the arguments of its listener are checked.
+ *
+ * @remarks
+ * - An application only needs it to write a handler of its own, a
+ *   `SocketHandler` or a `MediaHandler`. Those interfaces are event emitters.
+ *
+ * @example
+ * ```ts
+ * import { EnhancedEventEmitter } from 'jssip/enhancedEvents';
+ * import type { SocketHandler, SocketHandlerEvents } from 'jssip/SocketHandler';
+ *
+ * class OwnSocket
+ * 	extends EnhancedEventEmitter<SocketHandlerEvents>
+ * 	implements SocketHandler { ... }
+ * ```
  */
 export class EnhancedEventEmitter<
 	E extends Events = Events,
