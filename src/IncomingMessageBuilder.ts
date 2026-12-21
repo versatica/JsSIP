@@ -18,8 +18,8 @@ const logger = new Logger('IncomingMessageBuilder');
  * and, once the whole message has been read, builds the corresponding
  * `IncomingRequest` or `IncomingResponse`.
  *
- * It exists so that every mandatory field of an `IncomingMessage` is provided
- * at construction time, rather than assigned onto a half built instance.
+ * It exists so that every mandatory field of an `IncomingMessage` is given
+ * at construction time, and not assigned onto a half built instance.
  */
 export class IncomingMessageBuilder {
 	readonly #headers: IncomingHeaders = {};
@@ -35,12 +35,12 @@ export class IncomingMessageBuilder {
 	#from?: NameAddrHeader;
 	#to?: NameAddrHeader;
 	/**
-	 * `undefined` when the tag parameter is absent, and also when it is
-	 * present with no value (`;tag`).
+	 * `undefined` if the tag parameter is absent, and also if it is present
+	 * with no value (`;tag`).
 	 */
 	#fromTag?: string;
 	#toTag?: string;
-	// Only set when the corresponding header field is present.
+	// Only set if the corresponding header field is present.
 	#sessionExpires?: number;
 	#sessionExpiresRefresher?: string;
 	#referTo?: grammar.ReferToHeader;
@@ -62,8 +62,8 @@ export class IncomingMessageBuilder {
 	}
 
 	/**
-	 * Interpret a single raw header field, storing it and, when it is a well
-	 * known one, extracting the message attributes it carries.
+	 * Interpret a single raw header field. It is stored, and a well known one
+	 * also sets the message attributes it carries.
 	 *
 	 * Returns false if the header field is present but cannot be parsed.
 	 */

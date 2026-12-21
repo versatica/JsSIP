@@ -22,7 +22,7 @@ export class ConfigurationError extends Error {
 	 */
 	readonly parameter: string;
 	/**
-	 * Value the application gave for it, `undefined` when it was missing.
+	 * Value the application gave for it. `undefined` if it was missing.
 	 */
 	readonly value: unknown;
 
@@ -74,8 +74,8 @@ export class UnsupportedError extends Error {
 }
 
 /**
- * Leave the constructor out of the stack, so that it starts where the error
- * was thrown. Only V8 has it.
+ * Leave the constructor out of the stack, so that it starts at the line that
+ * threw. Only V8 has `Error.captureStackTrace()`.
  */
 function captureStackTrace(
 	error: Error,

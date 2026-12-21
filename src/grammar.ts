@@ -278,7 +278,7 @@ export type NameAddrValue = {
 };
 
 /**
- * Result of the `Request_Response` start rule when it matches a `Status_Line`.
+ * Result of the `Request_Response` start rule if it matches a `Status_Line`.
  */
 export type StatusLine = {
 	/**
@@ -296,7 +296,7 @@ export type StatusLine = {
 };
 
 /**
- * Result of the `Request_Response` start rule when it matches a `Request_Line`.
+ * Result of the `Request_Response` start rule if it matches a `Request_Line`.
  *
  * @internal
  */
@@ -506,7 +506,7 @@ export type GrammarResults = {
  *
  * @remarks
  * - `satisfies` checks that every rule exists.
- * - A header field that may carry several values names the rule for one of
+ * - A header field that may carry several values gives the rule for one of
  *   them, since `IncomingMessageBuilder` keeps each value on its own header.
  *
  * @internal
@@ -567,8 +567,8 @@ export type HeaderResult<N extends string> =
 type Expect<T extends true> = T;
 
 /**
- * {@link GrammarResults} names every rule of `Grammar.peggy`, and nothing
- * else.
+ * {@link GrammarResults} has an entry for every rule of `Grammar.peggy`,
+ * and for nothing else.
  *
  * @remarks
  * - {@link StartRule} is generated from the grammar, so a rule renamed in

@@ -80,7 +80,7 @@ class FakeSession {
 	}
 
 	/**
-	 * The sender of the INFO, which the test reports through.
+	 * The sender of the INFO. The test reports through it.
 	 */
 	get sender(): FakeRequestSender {
 		return this.sent[0]!.sender;
@@ -114,8 +114,7 @@ function createDTMF(session: FakeSession): DTMF {
 }
 
 /**
- * Stands in for a received INFO, of which a tone only reads the body and
- * which it only answers.
+ * Stands in for a received INFO. A tone only reads its body and answers it.
  */
 class FakeRequest {
 	// Status codes this request has been answered with, in order.

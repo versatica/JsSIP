@@ -36,7 +36,7 @@ export type ReferRequestFailedEvent = {
 	 */
 	cause: Cause;
 	/**
-	 * The response that failed the REFER, or `undefined` when the request
+	 * The response that failed the REFER, or `undefined` if the request
 	 * never got one.
 	 */
 	response?: IncomingResponse;
@@ -106,8 +106,8 @@ export type ReferSubscriberEventHandlers = {
 };
 
 /**
- * What is read of the session a transfer asks to replace, which is what
- * names its dialog in the Replaces header field.
+ * What is read of the session a transfer asks to replace. The Replaces
+ * header field is built from it.
  *
  * @internal
  */
@@ -125,7 +125,7 @@ export interface ReplacedSession {
  */
 export type ReferSubscriberOptions = {
 	/**
-	 * Our own address, which the REFER is referred by.
+	 * Our own address. The REFER is referred by it.
 	 */
 	localUri: URI;
 	/**
@@ -156,8 +156,8 @@ export type SendReferOptions = {
 	 */
 	eventHandlers?: Partial<ReferSubscriberEventHandlers>;
 	/**
-	 * Session the transfer is to replace, which adds a `Replaces` parameter to
-	 * the Refer-To URI per
+	 * Session the transfer is to replace. Giving one adds a `Replaces`
+	 * parameter to the Refer-To URI, per
 	 * [RFC 3891](https://datatracker.ietf.org/doc/html/rfc3891).
 	 */
 	replaces?: ReplacedSession;
@@ -207,12 +207,12 @@ export class ReferSubscriber extends EnhancedEventEmitter<ReferSubscriberEvents>
 	}
 
 	/**
-	 * Sequence number of the REFER, which is the `id` parameter of the Event
+	 * Sequence number of the REFER. It is the `id` parameter of the Event
 	 * header field of the NOTIFY requests that answer it.
 	 *
 	 * @remarks
-	 * - `undefined` until the REFER is sent, and renewed when the REFER is
-	 *   challenged, which the `authenticated` event reports.
+	 * - `undefined` until the REFER is sent. It is renewed if the REFER is
+	 *   challenged, and the `authenticated` event reports that.
 	 */
 	get id(): number | undefined {
 		return this.#id;
@@ -234,9 +234,9 @@ export class ReferSubscriber extends EnhancedEventEmitter<ReferSubscriberEvents>
 		const extraHeaders = utils.cloneArray(options.extraHeaders);
 		const eventHandlers = utils.cloneObject(options.eventHandlers);
 
-		// Set event handlers. They are registered one by one, rather than by
-		// iterating the object, so that each listener keeps the signature of the
-		// event it is registered for.
+		// Set event handlers. They are registered one by one, and not by
+		// iterating the object, so that each listener keeps the signature of its
+		// own event.
 		if (eventHandlers.requestSucceeded) {
 			this.on('requestSucceeded', eventHandlers.requestSucceeded);
 		}

@@ -58,7 +58,7 @@ const logger = new Logger('UA');
 const CLOSE_TIMEOUT_MS = 2000;
 
 /**
- * What the UA is doing, which {@link UA.status} reports.
+ * State of the UA. {@link UA.status} reports it.
  */
 export enum Status {
 	/**
@@ -134,7 +134,7 @@ export type UAConfiguration = {
 	 * @defaultValue `undefined`
 	 *
 	 * @remarks
-	 * - It must NOT be enclosed between double quotes, even when it contains
+	 * - It must NOT be enclosed between double quotes, even if it contains
 	 *   multi-byte symbols. We always enclose it.
 	 */
 	displayName?: string;
@@ -145,24 +145,24 @@ export type UAConfiguration = {
 	 *
 	 * @remarks
 	 * - Its host is the one the UA announces in the `sent-by` of the Via
-	 *   header field. When it is not given, both are built out of a random
+	 *   header field. If it is not given, both are built out of a random
 	 *   `.invalid` host name.
 	 */
 	contactUri?: string;
 	/**
-	 * UUID identifying this UA instance when using GRUU, announced in the
+	 * UUID identifying this UA instance if GRUU is used, announced in the
 	 * `+sip.instance` Contact parameter.
 	 *
 	 * @defaultValue `undefined`
 	 *
 	 * @remarks
 	 * - Accepted with or without the `uuid:` prefix.
-	 * - A random UUID is used when it is not given.
+	 * - A random UUID is used if it is not given.
 	 */
 	instanceId?: string;
 	// Credentials.
 	/**
-	 * Username used to authenticate, when it differs from the user part of
+	 * Username used to authenticate, if it differs from the user part of
 	 * {@link UAConfiguration.uri}.
 	 *
 	 * @defaultValue `undefined`
@@ -185,8 +185,8 @@ export type UAConfiguration = {
 	 * @defaultValue `undefined`
 	 *
 	 * @remarks
-	 * - Only useful when the plain {@link UAConfiguration.password} is not
-	 *   given, in which case {@link UAConfiguration.ha1} is required too.
+	 * - Only useful if the plain {@link UAConfiguration.password} is not
+	 *   given. {@link UAConfiguration.ha1} is then required too.
 	 */
 	realm?: string;
 	/**
@@ -221,7 +221,7 @@ export type UAConfiguration = {
 	 */
 	registerExpires?: number;
 	/**
-	 * URI of the registrar, which must be a SIP URI without username.
+	 * URI of the registrar. It must be a SIP URI without a user part.
 	 *
 	 * @defaultValue `undefined`
 	 *
@@ -240,7 +240,7 @@ export type UAConfiguration = {
 	// Session timers, RFC 4028.
 	/**
 	 * Whether to run the session timers of
-	 * [RFC 4028](https://datatracker.ietf.org/doc/html/rfc4028), which keep a
+	 * [RFC 4028](https://datatracker.ietf.org/doc/html/rfc4028). They keep a
 	 * session alive by refreshing it.
 	 *
 	 * @defaultValue `true`
@@ -254,7 +254,7 @@ export type UAConfiguration = {
 	sessionTimersRefreshMethod?: string;
 	/**
 	 * Whether to force being the refresher of the session timers of outgoing
-	 * calls, which adds the `refresher=uac` parameter to the Session-Expires
+	 * calls. It adds the `refresher=uac` parameter to the Session-Expires
 	 * header field of the initial INVITE.
 	 *
 	 * @defaultValue `false`
@@ -306,15 +306,15 @@ export type UAConfiguration = {
  */
 export type UAContactOptions = {
 	/**
-	 * Whether to hide the identity, which uses the temporary GRUU, or
-	 * `sip:anonymous@anonymous.invalid` when there is none.
+	 * Whether to hide the identity. It uses the temporary GRUU, or
+	 * `sip:anonymous@anonymous.invalid` if there is none.
 	 */
 	anonymous?: boolean;
 	/**
 	 * Whether to add the `ob` parameter of
-	 * [RFC 5626](https://datatracker.ietf.org/doc/html/rfc5626), which asks
-	 * the edge proxy to keep the flow open. It is left out when a GRUU is
-	 * used, as that already identifies the instance.
+	 * [RFC 5626](https://datatracker.ietf.org/doc/html/rfc5626). It asks the
+	 * edge proxy to keep the flow open. It is left out if a GRUU is used, as
+	 * that already identifies the instance.
 	 */
 	outbound?: boolean;
 };
@@ -343,7 +343,7 @@ export type UAContact = {
 
 /**
  * Options accepted when placing a call whose target is already known, such
- * as the one a REFER names. {@link CallOptions} is this plus the target.
+ * as the one a REFER asks for. {@link CallOptions} is this plus the target.
  */
 export type OutgoingCallOptions = AnswerOptions & {
 	/**
@@ -352,7 +352,7 @@ export type OutgoingCallOptions = AnswerOptions & {
 	 */
 	eventHandlers?: Partial<RTCSessionEventHandlers>;
 	/**
-	 * Whether to hide the identity, which sends the call from
+	 * Whether to hide the identity. The call is then sent from
 	 * `sip:anonymous@anonymous.invalid` with a Privacy header field.
 	 */
 	anonymous?: boolean;
@@ -385,7 +385,7 @@ export type IncomingRTCSessionEvent = {
 	 */
 	originator: 'remote';
 	/**
-	 * The session, which has been neither answered nor rejected yet.
+	 * The session. It has been neither answered nor rejected yet.
 	 */
 	session: RTCSession;
 	/**
@@ -413,7 +413,7 @@ export type OutgoingRTCSessionEvent = {
 };
 
 /**
- * Reported for a call in either direction, which `originator` tells apart.
+ * Reported for a call in either direction. `originator` tells the two apart.
  */
 export type RTCSessionEvent = IncomingRTCSessionEvent | OutgoingRTCSessionEvent;
 
@@ -448,8 +448,8 @@ export type IncomingMessageEvent = {
 	 */
 	originator: 'remote';
 	/**
-	 * The message, which a listener may `accept()` or `reject()`. It is
-	 * answered 200 once every listener has run without replying.
+	 * The message. A listener may `accept()` or `reject()` it. It is answered
+	 * 200 once every listener has run without replying.
 	 */
 	message: Message;
 	/**
@@ -485,8 +485,8 @@ export type IncomingOptionsEvent = {
 	 */
 	originator: 'remote';
 	/**
-	 * The query, which a listener may `accept()` or `reject()`. It is
-	 * answered 200 once every listener has run without replying.
+	 * The query. A listener may `accept()` or `reject()` it. It is answered
+	 * 200 once every listener has run without replying.
 	 */
 	message: Options;
 	/**
@@ -574,15 +574,15 @@ export type UAEvents = {
 	 */
 	registrationExpiring: [];
 	/**
-	 * A call was placed or received, which `originator` tells apart.
+	 * A call was placed or received. `originator` tells the two apart.
 	 */
 	newRTCSession: [event: RTCSessionEvent];
 	/**
-	 * A MESSAGE was sent or received, which `originator` tells apart.
+	 * A MESSAGE was sent or received. `originator` tells the two apart.
 	 */
 	newMessage: [event: IncomingMessageEvent | OutgoingMessageEvent];
 	/**
-	 * An OPTIONS was sent or received, which `originator` tells apart.
+	 * An OPTIONS was sent or received. `originator` tells the two apart.
 	 */
 	newOptions: [event: IncomingOptionsEvent | OutgoingOptionsEvent];
 	/**
@@ -593,8 +593,8 @@ export type UAEvents = {
 	 * A SUBSCRIBE arrived that belongs to no notifier.
 	 *
 	 * @remarks
-	 * - A listener accepts it by calling `notify()` with the request, and
-	 *   declines it by doing nothing, which answers 405.
+	 * - A listener accepts it by calling `notify()` with the request. Doing
+	 *   nothing declines it and answers 405.
 	 */
 	newSubscribe: [event: SipEventEvent];
 	/**
@@ -608,8 +608,8 @@ export type UAEvents = {
 };
 
 /**
- * The user agent: our entry point, which holds the transport, the
- * registration and everything running on top of them.
+ * The user agent: the entry point of the library. It holds the transport,
+ * the registration and everything running on top of them.
  *
  * @throws
  * - `TypeError` if no configuration is given.
@@ -655,9 +655,9 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 	readonly #transport: Transport;
 	readonly #contact: UAContact;
 	readonly #registrator: Registrator;
-	// Whether to register as soon as the transport is up, which starts as the
-	// configured `register` and is what `register()` and `unregister()`
-	// really change. Unset until `start()` decides.
+	// Whether to register as soon as the transport is up. It starts as the
+	// configured `register`, and `register()` and `unregister()` are what
+	// really change it. Unset until `start()` decides.
 	#autoRegister?: boolean;
 	#status: Status = Status.INIT;
 	#closeTimer?: ReturnType<typeof setTimeout>;
@@ -707,7 +707,7 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 	}
 
 	/**
-	 * What the UA is doing.
+	 * State of the UA.
 	 */
 	get status(): Status {
 		return this.#status;
@@ -730,8 +730,8 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 	}
 
 	/**
-	 * What the UA authenticates with, which a request sender reads to answer
-	 * a challenge and updates with what it taught.
+	 * What the UA authenticates with. A request sender reads it to answer a
+	 * challenge, and updates it with what the challenge taught.
 	 *
 	 * @internal
 	 */
@@ -741,7 +741,7 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 
 	/**
 	 * Random token every Call-ID the UA generates begins with, so that a
-	 * request it sent can be told apart from anyone else's when it comes
+	 * request it sent can be told apart from anyone else's once it comes
 	 * back.
 	 *
 	 * @internal
@@ -751,7 +751,7 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 	}
 
 	/**
-	 * Host the UA announces in the `sent-by` of the Via header field, which is
+	 * Host the UA announces in the `sent-by` of the Via header field. It is
 	 * the host of its Contact.
 	 *
 	 * @internal
@@ -848,7 +848,7 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 	}
 
 	/**
-	 * Set the `HA1` hash, which drops the plain {@link UA.password}.
+	 * Set the `HA1` hash. It drops the plain {@link UA.password}.
 	 */
 	set ha1(ha1: string | undefined) {
 		this.#credentials.ha1 = ha1;
@@ -954,7 +954,7 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 	}
 
 	/**
-	 * The registrator, which holds the state of the registration.
+	 * The registrator. It holds the state of the registration.
 	 */
 	registrator(): Registrator {
 		return this.#registrator;
@@ -1140,7 +1140,7 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 	 *
 	 * @remarks
 	 * - What a request sender asks for. An ACK gets a transaction that is not
-	 *   a real one, which the UA does not hold.
+	 *   a real one, and the UA does not hold it.
 	 *
 	 * @internal
 	 */
@@ -1236,7 +1236,7 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 			return;
 		}
 
-		// Create the server transaction, which the constructor puts on the
+		// Create the server transaction. Its constructor puts it on the
 		// request.
 		if (method === Method.INVITE) {
 			this.#addTransaction(
@@ -1397,10 +1397,9 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 					}
 				}
 			} else if (method !== Method.ACK) {
-				// RFC3261 12.2.2
-				// Request with to tag, but no matching dialog found.
-				// Exception: ACK for an Invite request for which a dialog has not
-				// been created.
+				// The request carries a To tag and no dialog matches it. RFC 3261
+				// section 12.2.2. An ACK is the exception, since its INVITE may
+				// have created no dialog.
 				request.reply(481);
 			}
 		}
@@ -1411,7 +1410,7 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 	// =================
 
 	#addTransaction(transaction: Transactions.Transaction): void {
-		// Each transaction goes in the table its own `type` names, a pairing
+		// Each transaction goes in the table its own `type` gives, a pairing
 		// the union cannot express.
 		const table = this.#transactions[transaction.type] as Map<
 			string,
@@ -1510,7 +1509,7 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 	 *
 	 * A transaction only counts while {@link Transactions.isPending} says it
 	 * is still waiting for its answer. A usage with something left to send
-	 * keeps itself registered instead, which the session check covers.
+	 * keeps itself registered instead, and the session check covers that.
 	 */
 	#isIdle(): boolean {
 		if (this.#sessions.size !== 0) {
@@ -1537,8 +1536,8 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 	}
 
 	/**
-	 * Closes a stopping UA as soon as what was pending when it was stopped is
-	 * done with, instead of waiting for the whole CLOSE_TIMEOUT_MS.
+	 * Close a stopping UA as soon as what was pending is done with, instead
+	 * of waiting for the whole CLOSE_TIMEOUT_MS.
 	 */
 	#mayClose(): void {
 		// A close timer is only pending while the UA is stopping.
@@ -1571,9 +1570,9 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 				continue;
 			}
 
-			// Compare AORs plus the 'gr' parameter, which is what identifies the
-			// instance (RFC 5627, Section 3.1). Any other parameter a proxy may
-			// have added on the way takes no part in the match.
+			// Compare AORs plus the 'gr' parameter. That parameter identifies
+			// the instance, RFC 5627 section 3.1. Any other parameter a proxy
+			// may have added on the way takes no part in the match.
 			if (
 				uri.toAor() === ruri.toAor() &&
 				uri.getParam('gr') === ruri.getParam('gr')
@@ -1586,7 +1585,7 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 	}
 
 	/**
-	 * Get the session to which the request belongs to, if any.
+	 * Get the session the request belongs to, if any.
 	 */
 	#findSession({
 		callId,
@@ -1681,8 +1680,8 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 
 		const shown = configuration as unknown as Record<string, unknown>;
 
-		// Named rather than left as plain text, so that a parameter that is
-		// renamed is reported here too.
+		// Taken from the object and not written out as text, so that a
+		// parameter that is renamed is reported here too.
 		const parameters = Object.keys(configuration) as (keyof Configuration)[];
 
 		for (const parameter of parameters) {
@@ -1870,8 +1869,8 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 }
 
 /**
- * The address the UA puts in the Contact header field of its requests, which
- * is the configured one until the registrar grants a GRUU.
+ * The address the UA puts in the Contact header field of its requests. It is
+ * the configured one until the registrar grants a GRUU.
  */
 function createContact(uri: URI): UAContact {
 	return {

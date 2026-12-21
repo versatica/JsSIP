@@ -26,13 +26,13 @@ const config = tsEslint.config(
 			'simple-import-sort': simpleImportSortEslint,
 		},
 		rules: {
-			// A module is imported once, with `type` on the individual names that
-			// are types, rather than through a second `import type` statement.
+			// A module is imported once, with `type` on the individual names
+			// that are types, and not through a second `import type` statement.
 			//
-			// NOTE: A module every one of whose names is a type keeps its
-			// `import type` statement, which is what erases it at compile time.
-			// That matters here, where `SIPMessage`, `UA` and `Transactions`
-			// import one another.
+			// NOTE: A module whose names are all types keeps its `import type`
+			// statement. That statement erases the import at compile time, and
+			// it matters here: `SIPMessage`, `UA` and `Transactions` import one
+			// another.
 			'import-x/no-duplicates': [2, { 'prefer-inline': true }],
 			// Node.js builtins, then packages, then the relative imports, each
 			// sorted alphabetically. They are printed as a single block, with no
@@ -71,10 +71,10 @@ const config = tsEslint.config(
 			// Blank lines around the statements that branch or leave the flow, and
 			// after a block or a run of declarations.
 			//
-			// NOTE: This replaces `newline-after-var` and `newline-before-return`,
-			// both of which ESLint deprecated in favour of it. The last entry is
-			// what `newline-after-var` allowed for: a run of declarations is not
-			// broken up, only followed by a blank line.
+			// NOTE: This replaces `newline-after-var` and
+			// `newline-before-return`. ESLint deprecated both in favour of it.
+			// The last entry covers what `newline-after-var` allowed: a run of
+			// declarations is not broken up, only followed by a blank line.
 			//
 			// NOTE: The entries are applied in order and the later ones win, so
 			// the exception has to come after the rule it excepts.

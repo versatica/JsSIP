@@ -80,8 +80,7 @@ export class DialogId {
 	) {}
 
 	/**
-	 * The three of them concatenated, which is the key the UA indexes dialogs
-	 * by.
+	 * The three of them concatenated. The UA indexes dialogs by it.
 	 */
 	toString(): string {
 		return `${this.callId}${this.localTag}${this.remoteTag}`;
@@ -175,9 +174,9 @@ export class Dialog extends EnhancedEventEmitter<DialogEvents> {
 	#routeSet: string[];
 
 	/**
-	 * Private so that a dialog can only be built through `Create()`, which
-	 * is the one that rejects a message that cannot establish one. That is what
-	 * lets every field above be definitely assigned.
+	 * Private so that a dialog can only be built through `Create()`. That one
+	 * rejects a message that cannot establish a dialog, and so every field
+	 * above is definitely assigned.
 	 */
 	private constructor(
 		ua: UACore,
@@ -326,7 +325,7 @@ export class Dialog extends EnhancedEventEmitter<DialogEvents> {
 	}
 
 	/**
-	 * Take over an out of dialog INVITE that names this dialog in its
+	 * Take over an out of dialog INVITE that points at this dialog in its
 	 * Replaces header field.
 	 *
 	 * @remarks
@@ -435,8 +434,8 @@ export class Dialog extends EnhancedEventEmitter<DialogEvents> {
 			this.#remoteSeqnum = cseq;
 		}
 
-		// NOTE: An in-dialog request always reaches the dialog through its server
-		// transaction, which the `UA` creates before routing it.
+		// NOTE: An in-dialog request always reaches the dialog through its
+		// server transaction. The `UA` creates it before routing the request.
 		const serverTransaction = request.serverTransaction!;
 
 		// RFC3261 14.2 Modifying an Existing Session -UAS BEHAVIOR-.

@@ -16,7 +16,7 @@ export function startLine(message: string): string {
 }
 
 /**
- * Whether the message is a request rather than a response.
+ * Whether the message is a request.
  */
 export function isRequest(message: string): boolean {
 	return !message.startsWith('SIP/2.0 ');
@@ -183,7 +183,7 @@ function assemble(
 	}
 
 	// JsSIP's parser reads the body as data.substr(start, Content-Length), so
-	// this counts characters rather than bytes.
+	// this counts characters and not bytes.
 	fields.push(`Content-Length: ${payload.length}`);
 
 	return [firstLine, ...fields, '', payload].join(CRLF);

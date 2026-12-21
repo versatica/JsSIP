@@ -1,6 +1,6 @@
 /**
- * The names the library and the application share: who did something, which
- * way it went, and why it ended. Nothing else belongs here.
+ * The three names the library and the application share: who did something,
+ * in what direction, and why it ended. Nothing else belongs here.
  *
  * @remarks
  * - Reachable as `JsSIP.common` at runtime.
@@ -24,8 +24,8 @@ export type Direction = 'incoming' | 'outgoing';
 /**
  * Why a session, a registration or a message ended or failed.
  *
- * Reported in the `cause` field of the `failed` and `ended` events, together
- * with the `originator` telling which side caused it.
+ * Reported in the `cause` field of the `failed` and `ended` events. The
+ * `originator` tells which side caused it.
  *
  * @example
  * ```ts
@@ -84,7 +84,7 @@ export enum Cause {
 	 */
 	INCOMPATIBLE_SDP = 'Incompatible SDP',
 	/**
-	 * A session description was expected in the message and it carried none.
+	 * A session description was expected and the message carried none.
 	 */
 	MISSING_SDP = 'Missing SDP',
 	/**
@@ -98,8 +98,8 @@ export enum Cause {
 	 */
 	TERMINATED = 'Terminated',
 	/**
-	 * The media handler failed, for instance while building a session
-	 * description or while applying the one of the peer.
+	 * The media handler failed. For instance while building a session
+	 * description, or while applying the one the peer sent.
 	 */
 	MEDIA_ERROR = 'Media Error',
 	/**
@@ -112,8 +112,8 @@ export enum Cause {
 	 */
 	NO_ANSWER = 'No Answer',
 	/**
-	 * The incoming call carried an Expires header field and the local user did
-	 * not answer within the time it gave.
+	 * The incoming call carried an Expires header field, and it ran out before
+	 * the local user answered.
 	 */
 	EXPIRES = 'Expires',
 	/**
@@ -121,8 +121,8 @@ export enum Cause {
 	 */
 	NO_ACK = 'No ACK',
 	/**
-	 * An in-dialog request failed in a way that ends the dialog, so a 408 or
-	 * 481 response to it.
+	 * An in-dialog request got a 408 or a 481 response. Either one ends the
+	 * dialog.
 	 */
 	DIALOG_ERROR = 'Dialog Error',
 	/**
@@ -130,7 +130,7 @@ export enum Cause {
 	 */
 	BAD_MEDIA_DESCRIPTION = 'Bad Media Description',
 	/**
-	 * The session ended due to loss of RTP.
+	 * The session ended because RTP stopped arriving.
 	 */
 	RTP_TIMEOUT = 'RTP Timeout',
 }

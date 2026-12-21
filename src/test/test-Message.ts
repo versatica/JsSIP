@@ -107,7 +107,7 @@ describe('outgoing MESSAGE', () => {
 	});
 
 	/* NOTE: `normalizeTarget()` coerces most strings into a SIP URI by taking
-	 * them as the user part, so a target only fails when the result cannot be
+	 * them as the user part. A target only fails if the result cannot be
 	 * parsed, such as one with an empty host.
 	 */
 	test('a target that is not a valid SIP URI is refused', async () => {

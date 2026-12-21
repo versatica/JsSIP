@@ -24,7 +24,7 @@ export const USER_AGENT: string = '__JSSIP_NAME__ __JSSIP_VERSION__';
 export const SIP = 'sip';
 
 /**
- * The `sips` URI scheme, which asks for the request to travel over TLS.
+ * The `sips` URI scheme. It asks for the request to travel over TLS.
  *
  * @internal
  */

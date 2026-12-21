@@ -42,8 +42,8 @@ export type MessageSucceededEvent = {
  */
 export type MessageFailedEvent = {
 	/**
-	 * `'remote'` when the peer answered with a negative response, `'system'`
-	 * when the request timed out or the transport failed.
+	 * `'remote'` if the peer answered with a negative response, `'system'` if
+	 * the request timed out or the transport failed.
 	 */
 	originator: Originator;
 	/**
@@ -51,8 +51,7 @@ export type MessageFailedEvent = {
 	 */
 	cause: Cause;
 	/**
-	 * The negative response, and `undefined` when the originator is
-	 * `'system'`.
+	 * The negative response. `undefined` if the originator is `'system'`.
 	 */
 	response?: IncomingResponse;
 };
@@ -81,8 +80,8 @@ export type MessageEvents = {
 };
 
 /**
- * What a message reports about itself as soon as it has a direction, so that
- * the UA can hold it and report it in turn.
+ * What a message reports about itself as soon as it has a direction. The UA
+ * holds it and reports it in turn.
  *
  * @internal
  */
@@ -128,8 +127,8 @@ export type SendMessageOptions = {
 	 */
 	eventHandlers?: Partial<MessageEventHandlers>;
 	/**
-	 * User part of the From header field, which also adds a
-	 * P-Preferred-Identity header field with the configured address.
+	 * User part of the From header field. It also adds a P-Preferred-Identity
+	 * header field with the configured address.
 	 */
 	fromUserName?: string;
 	/**
@@ -312,9 +311,9 @@ export class Message extends EnhancedEventEmitter<MessageEvents> {
 			requestParams.fromDisplayName = options.fromDisplayName;
 		}
 
-		// Set event handlers. They are registered one by one, rather than by
-		// iterating the object, so that each listener keeps the signature of the
-		// event it is registered for.
+		// Set event handlers. They are registered one by one, and not by
+		// iterating the object, so that each listener keeps the signature of its
+		// own event.
 		if (eventHandlers.succeeded) {
 			this.on('succeeded', eventHandlers.succeeded);
 		}
@@ -440,7 +439,7 @@ export class Message extends EnhancedEventEmitter<MessageEvents> {
 	}
 
 	/**
-	 * The received request, which `accept()` and `reject()` reply to once they
+	 * The received request. `accept()` and `reject()` reply to it once they
 	 * have checked that the message is an incoming one.
 	 */
 	#incomingRequest(): IncomingRequest {

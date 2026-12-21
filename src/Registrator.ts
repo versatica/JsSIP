@@ -29,8 +29,8 @@ export type ExtraContactParams = Record<string, string | number | boolean>;
  */
 export type UnregisterOptions = {
 	/**
-	 * Whether to remove every binding of the address of record, rather than
-	 * just the one of this UA.
+	 * Whether to remove every binding of the address of record, and not just
+	 * the one of this UA.
 	 *
 	 * @defaultValue `false`
 	 */
@@ -49,7 +49,7 @@ export type RegisteredEvent = {
 	 * How long (in seconds) the registrar granted the binding for. Taken from
 	 * the `expires` parameter of the Contact header field pointing at this UA,
 	 * from the Expires header field, or from the `registerExpires`
-	 * configuration parameter when the response carries neither.
+	 * configuration parameter if the response carries neither.
 	 */
 	expires: number;
 };
@@ -59,13 +59,13 @@ export type RegisteredEvent = {
  */
 export type UnregisteredEvent = {
 	/**
-	 * The response the event reports, and `undefined` when none arrived, so
-	 * on a request timeout, on a transport error and when the UA is stopped.
+	 * The response the event reports. `undefined` if none arrived: on a
+	 * request timeout, on a transport error, and when the UA is stopped.
 	 */
 	response?: IncomingResponse;
 	/**
-	 * Why the registration failed or the binding was given up. Not given when
-	 * a positive response to an un-REGISTER removed the binding.
+	 * Why the registration failed or the binding was removed. Not given if a
+	 * positive response to an un-REGISTER removed the binding.
 	 */
 	cause?: Cause;
 };
@@ -555,7 +555,7 @@ export class Registrator extends EnhancedEventEmitter<RegistratorEvents> {
 	}
 
 	/**
-	 * Give the binding up when the transport goes down.
+	 * Drop the binding when the transport goes down.
 	 *
 	 * @internal
 	 */

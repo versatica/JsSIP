@@ -30,7 +30,7 @@ export const MIN_DURATION_MS = 70;
 export const MAX_DURATION_MS = 6000;
 
 /**
- * Tone duration when none is given.
+ * Tone duration if none is given.
  */
 export const DEFAULT_DURATION_MS = 100;
 
@@ -40,7 +40,7 @@ export const DEFAULT_DURATION_MS = 100;
 export const MIN_INTER_TONE_GAP_MS = 50;
 
 /**
- * Gap left between tones when none is given.
+ * Gap left between tones if none is given.
  */
 export const DEFAULT_INTER_TONE_GAP_MS = 500;
 

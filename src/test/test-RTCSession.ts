@@ -39,7 +39,7 @@ const PEER_URI = 'sip:bob@example.com';
 const PEER_CONTACT = 'sip:bob@192.0.2.1:5060';
 const PEER_TAG = 'peertag';
 
-// The third party of an attended transfer, which calls in asking to take the
+// The third party of an attended transfer. It calls in asking to take the
 // established dialog over.
 const REPLACING_URI = 'sip:carol@example.com';
 const REPLACING_TAG = 'replacingtag';
@@ -72,7 +72,7 @@ function logEvents(events: EVENT[]): Partial<RTCSessionEventHandlers> {
 	);
 }
 
-// Rings and answers, which is what most of these tests want of the peer.
+// Rings and answers, as most of these tests want of the peer.
 const RINGS_AND_ANSWERS = [100, 180, 200];
 
 /**
@@ -110,8 +110,8 @@ class PeerSocket extends TestSocket {
 				break;
 			}
 
-			// The NOTIFY requests here are the ones the UA sends when it is the
-			// one being asked to transfer.
+			// The NOTIFY requests here are the ones the UA sends while it is
+			// the one being asked to transfer.
 			case 'NOTIFY':
 			case 'INFO':
 			case 'UPDATE':
@@ -152,8 +152,8 @@ class PeerSocket extends TestSocket {
 	}
 
 	/**
-	 * Calls in with an INVITE that asks to take the established dialog over,
-	 * which is how the third party of an attended transfer arrives.
+	 * Calls in with an INVITE that asks to take the established dialog over.
+	 * That is how the third party of an attended transfer arrives.
 	 */
 	replaces(replaced?: string): void {
 		const invite = this.requests('INVITE')[0]!;
@@ -184,7 +184,7 @@ class PeerSocket extends TestSocket {
 	/**
 	 * Re-offers the call with a re-INVITE, the other way a peer puts it on
 	 * hold. A peer that re-offers `sendrecv` asks for the call back. A B2BUA
-	 * does this when it moves the far end somewhere else.
+	 * does this if it moves the far end somewhere else.
 	 */
 	reinvite(direction: Direction = 'sendonly'): void {
 		this.receive(
@@ -199,7 +199,7 @@ class PeerSocket extends TestSocket {
 		// Every INVITE the peer sends, whether a re-INVITE or one replacing the
 		// call, needs its answer acknowledged from this side. The answers to
 		// the INVITEs the UA sends never reach here, since they are received
-		// rather than sent.
+		// and not sent.
 		if (method(response) === 'INVITE' && status(response) === 200) {
 			this.receive(
 				buildRequest('ACK', LOCAL_CONTACT, {
@@ -222,8 +222,8 @@ class PeerSocket extends TestSocket {
 	}
 
 	/**
-	 * Asks the UA to transfer the call to the given target, which may carry
-	 * URI header fields of its own.
+	 * Asks the UA to transfer the call to the given target. The target may
+	 * carry URI header fields of its own.
 	 */
 	refer(target: string): void {
 		this.receive(this.inDialog('REFER', [`Refer-To: <${target}>`]));
@@ -251,7 +251,7 @@ class PeerSocket extends TestSocket {
 	private notifyRefer(refer: string, statusLine: string, state: string): void {
 		this.receive(
 			buildRequest('NOTIFY', LOCAL_CONTACT, {
-				// The dialog as the peer sees it, which the REFER states the other
+				// The dialog as the peer sees it. The REFER states it the other
 				// way round.
 				from: header(refer, 'To'),
 				to: header(refer, 'From'),
@@ -299,7 +299,7 @@ class PeerSocket extends TestSocket {
 
 	// Direction the peer answers with. A smaller one holds us.
 	answerDirection: Direction = 'sendrecv';
-	// Whether a 183 carries SDP too, which is how early media arrives.
+	// Whether a 183 carries SDP too. That is how early media arrives.
 	earlyMedia = false;
 
 	private answer(request: string, code: number): string {
@@ -441,7 +441,7 @@ class CallerSocket extends TestSocket {
 	}
 
 	protected override onResponse(response: string): void {
-		// Acknowledging the answer is what confirms the dialog.
+		// The dialog is confirmed by acknowledging the answer.
 		if (
 			!this.withholdAck &&
 			method(response) === 'INVITE' &&
@@ -505,9 +505,9 @@ async function receiveCall(socket: CallerSocket): Promise<{
 }
 
 /**
- * Runs hold(), unhold() or renegotiate() and waits for the re-INVITE they send
- * to be answered, which is when they call their 'done' callback. They return
- * false instead when the session is in no state to re-offer.
+ * Runs hold(), unhold() or renegotiate() and waits for the re-INVITE they
+ * send to be answered. That is when they call their 'done' callback. They
+ * return false instead if the session is in no state to re-offer.
  */
 function reoffer(start: (done: () => void) => boolean): Promise<void> {
 	return new Promise((resolve, reject) => {
@@ -598,9 +598,9 @@ describe('RTCSession', () => {
 		expect(socket.requests('BYE')).toHaveLength(1);
 	});
 
-	// The `eventHandlers` option takes listeners, which is also what its type
-	// has to say: it was the map of argument tuples for a while, and nothing
-	// an application passed compiled.
+	// The `eventHandlers` option takes listeners, and its type has to say so.
+	// It was the map of argument tuples for a while, and nothing an
+	// application passed compiled.
 	test('the listeners given to call() are registered before it is sent', async () => {
 		const socket = new PeerSocket();
 		const ua = new UA({
@@ -825,7 +825,7 @@ describe('RTCSession', () => {
 
 		await hangUp(ua, session);
 
-		// Only the first body is taken, and the call comes up with media.
+		// Only the first body is taken, and the call ends up with media.
 		expect(announced).toEqual(['local offer', 'remote answer']);
 		expect(settled).toEqual([{ direction: 'sendrecv', sending: true }]);
 	});
@@ -889,8 +889,8 @@ describe('RTCSession', () => {
 
 		await once(session, 'confirmed');
 
-		// The restart gathers again, so this offer is not ready at once and no
-		// re-INVITE has gone out yet when the second one is asked for.
+		// The restart gathers again, so this offer is not ready at once. No
+		// re-INVITE has gone out by the time the second one is asked for.
 		mediaHandler.restartIce();
 
 		const settled = reoffer(done => session.renegotiate({}, done));
@@ -905,8 +905,8 @@ describe('RTCSession', () => {
 	});
 
 	// A session that ends while the media is still building a re-offer used
-	// to fail the re-offer, and failing it ended the session a second time,
-	// which throws.
+	// to fail the re-offer. Failing it ended the session a second time, and
+	// that throws.
 	test('hanging up while a re-offer is being built ends the call once', async () => {
 		const socket = new PeerSocket();
 		const ua = new UA({
@@ -935,7 +935,7 @@ describe('RTCSession', () => {
 
 		await hangUp(ua, session);
 
-		// Give the re-offer, which the queue turned down, its turn to fail.
+		// The queue turned the re-offer down. Give it its turn to fail.
 		await new Promise(resolve => setTimeout(resolve, 0));
 
 		expect(reported).toEqual([`ended ${common.Cause.TERMINATED}`]);
@@ -1246,7 +1246,7 @@ describe('RTCSession', () => {
 		expect(unmuted).toEqual({ audio: false, video: false });
 		expect(enabledAgain).toEqual([true]);
 
-		// Each event is emitted once, when the application asked for it.
+		// Each event is emitted once, as the application asked for it.
 		expect(events).toEqual(['muted', 'unmuted']);
 	});
 
@@ -1324,7 +1324,7 @@ describe('RTCSession', () => {
 
 		await once(session, 'accepted');
 
-		// The call ends while its dialog lives on, waiting for the ACK, which
+		// The call ends while its dialog lives on, waiting for the ACK. That
 		// is the race RFC 3891 section 3 answers 603 for.
 		session.terminate();
 
@@ -1395,7 +1395,8 @@ describe('call transfer', () => {
 
 	// RFC 3891: the dialog an attended transfer asks to replace, as it travels
 	// in the Refer-To URI and as it comes out of it. Every reserved character
-	// is escaped, which RFC 3261 19.1.2 requires of a URI header field value.
+	// is escaped, as RFC 3261 section 19.1.2 requires of a URI header field
+	// value.
 	const REPLACES = 'abc;to-tag=1;from-tag=2';
 	const ESCAPED_REPLACES = 'abc%3Bto-tag%3D1%3Bfrom-tag%3D2';
 
@@ -1427,15 +1428,15 @@ describe('call transfer', () => {
 
 		expect(header(refer, 'Refer-To')).toBe(`<${TRANSFER_TARGET}>`);
 
-		// Built out of the configured address of record, which is the part that
-		// reaches back into the UA through the session.
+		// Built out of the configured address of record. That is the part
+		// reaching back into the UA through the session.
 		expect(header(refer, 'Referred-By')).toBe(`<${LOCAL_URI}>`);
 
 		expect(reported).toEqual(['requestSucceeded', 'trying', 'accepted']);
 	});
 
-	// The status line of each NOTIFY names the event, 100 apart from the rest
-	// of the 1xx and anything from 300 on being a failure.
+	// The status line of each NOTIFY gives the event. 100 is apart from the
+	// rest of the 1xx, and anything from 300 on is a failure.
 	test('a transfer that rings and then fails', async () => {
 		class RingingThenBusySocket extends PeerSocket {
 			protected override referOutcome: [string, string][] = [
@@ -1496,7 +1497,7 @@ describe('call transfer', () => {
 		const socket = new PeerSocket();
 		const [ua, session] = await placeCall(socket);
 
-		// The replacing call arrives as an initial INVITE, which the UA refuses
+		// The replacing call arrives as an initial INVITE. The UA refuses it
 		// with a 405 unless the application is listening for incoming calls.
 		// The session it replaces is reached through the Replaces header field,
 		// so this listener never fires.
@@ -1648,7 +1649,7 @@ describe('call transfer', () => {
 			transfer.accept({ mediaHandler: handler() });
 		});
 
-		// An escape a URI is allowed to carry, which is not valid UTF-8.
+		// An escape a URI is allowed to carry, and not valid UTF-8.
 		socket.refer(`${TRANSFER_TARGET}?Replaces=%80`);
 
 		await delay(100);
@@ -1682,7 +1683,8 @@ describe('call transfer', () => {
 
 		const [end] = await ended;
 
-		// Counted before the UA is stopped, which hangs the new call up too.
+		// Counted before the UA is stopped, since stopping hangs the new call
+		// up too.
 		const byes = socket.requests('BYE').length;
 
 		await stopUA(ua);

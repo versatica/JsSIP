@@ -25,8 +25,8 @@ export type RequestSenderEvents = {
 
 export class RequestSender extends EnhancedEventEmitter<RequestSenderEvents> {
 	/**
-	 * Not set by the constructor. Set by `send()`, which every applicant
-	 * calls right after construction.
+	 * Not set by the constructor. `send()` sets it, and every applicant
+	 * calls `send()` right after construction.
 	 */
 	clientTransaction?: ClientTransaction;
 	readonly #ua: UACore;

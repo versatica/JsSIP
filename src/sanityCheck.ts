@@ -18,8 +18,8 @@ export type SanityCheckContext = {
 	 */
 	callIdPrefix: string;
 	/**
-	 * The transactions the UA is running, which a retransmission or a merged
-	 * request is recognized by.
+	 * The transactions the UA is running. A retransmission or a merged
+	 * request is recognized against them.
 	 */
 	transactions: TransactionRegistry;
 };
@@ -87,8 +87,8 @@ export const sanityCheck = (
 // Requests:
 //  - _rfc3261_8_2_2_1_ Receive a Request with a non supported URI scheme
 //  - _rfc3261_16_3_4_ Receive a Request already sent by us
-//   Does not look at the Via sent-by but at the Call-ID prefix, which every
-//   initial request the UA generates starts with
+//   Does not look at the Via sent-by but at the Call-ID prefix. Every
+//   initial request the UA generates starts with it.
 //  - _rfc3261_18_3_request_ Body Content-Length
 //  - _rfc3261_8_2_2_2_ Merged Requests
 //

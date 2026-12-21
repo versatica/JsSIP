@@ -24,9 +24,9 @@ import { createRandomToken, isDecimal, isEmpty, newUUID } from './utils.js';
  *
  * @remarks
  * - Only the parameters an application can give. The sockets are not one of
- *   them: they are what the transport is built from, and {@link loadSockets}
- *   is what validates them.
- * - Each parameter is described on `UAConfiguration`, which is what the
+ *   them: the transport is built from them, and {@link loadSockets}
+ *   validates them.
+ * - Each parameter is described on `UAConfiguration`, the type the
  *   application gives the UA.
  *
  * @internal
@@ -43,8 +43,8 @@ type MutableConfiguration = {
 };
 
 /**
- * Parameters settled once the UA is configured, which {@link load} also seals
- * at runtime for applications that are not using TypeScript.
+ * Parameters fixed once the UA is configured. {@link load} also seals them
+ * at runtime, for applications that are not using TypeScript.
  */
 type ReadOnlyConfiguration = Readonly<{
 	uri: URI;
@@ -76,9 +76,9 @@ const MUTABLE_PARAMETERS: Record<keyof MutableConfiguration, true> = {
 
 /**
  * Turn whatever the application gave into the value a parameter takes, or
- * give `undefined` when it cannot be used. Each one validates a single
- * parameter, so a parse is never skipped and never produces something its
- * parameter would not accept.
+ * `undefined` if it cannot be used. Each one validates a single parameter,
+ * so a parse is never skipped and never produces something its parameter
+ * would not accept.
  */
 type Parse<T> = (value: unknown) => T | undefined;
 
@@ -142,7 +142,7 @@ const toWeightedSockets: Parse<WeightedSocket[]> = value => {
 };
 
 /**
- * The address of record, which must carry a username.
+ * The address of record. It must carry a user part.
  */
 const toUri: Parse<URI> = value => {
 	const uri = URI.parse(withScheme(value));
@@ -151,7 +151,7 @@ const toUri: Parse<URI> = value => {
 };
 
 /**
- * The registrar, which is a SIP URI without username.
+ * The registrar. It is a SIP URI with no user part.
  */
 const toRegistrarUri: Parse<URI> = value => {
 	const uri = URI.parse(withScheme(value));
@@ -214,8 +214,8 @@ const toFromTagTrail: Parse<string | (() => string)> = value =>
 	typeof value === 'function' ? (value as () => string) : String(value);
 
 /**
- * What a URI parameter reads as, which is `sip:` when the application left
- * the scheme out.
+ * What a URI parameter reads as. The scheme is `sip:` if the application
+ * left it out.
  */
 function withScheme(value: unknown): string {
 	const uri = String(value);
@@ -224,8 +224,8 @@ function withScheme(value: unknown): string {
 }
 
 /**
- * The address of record without its user part, parameters and headers, which
- * is where REGISTER requests go when no registrar is configured.
+ * The address of record without its user part, parameters and headers.
+ * REGISTER requests go there if no registrar is configured.
  */
 function registrarOf(uri: URI): URI {
 	return new URI(uri.scheme, undefined, uri.host, uri.port);
@@ -235,7 +235,7 @@ function registrarOf(uri: URI): URI {
  * Read a parameter the application must provide.
  *
  * @throws
- * - `ConfigurationError` when it is missing or invalid.
+ * - `ConfigurationError` if it is missing or invalid.
  */
 function mandatory<T>(
 	src: Record<string, unknown>,
@@ -250,11 +250,11 @@ function mandatory<T>(
 }
 
 /**
- * Read a parameter the application may provide, `undefined` when it gave
+ * Read a parameter the application may provide, `undefined` if it gave
  * none, so that whoever asks for it spells out its default.
  *
  * @throws
- * - `ConfigurationError` when it is invalid.
+ * - `ConfigurationError` if it is invalid.
  */
 function optional<T>(
 	src: Record<string, unknown>,
@@ -272,7 +272,7 @@ function optional<T>(
  * What a given value parses to.
  *
  * @throws
- * - `ConfigurationError` when the parameter cannot take it.
+ * - `ConfigurationError` if the parameter cannot take it.
  */
 function parsed<T>(value: unknown, parameter: string, parse: Parse<T>): T {
 	const result = parse(value);

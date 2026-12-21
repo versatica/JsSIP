@@ -150,9 +150,9 @@ async function runByes(
 }
 
 describe('UA Request-URI check', () => {
-	// 481 means the request got past the Request-URI check and was rejected for
-	// having no matching dialog, which is all this UA can say about a BYE it
-	// never had a session for.
+	// 481 means the request got past the Request-URI check and was rejected
+	// for having no matching dialog. That is all this UA can say about a BYE
+	// it never had a session for.
 	test('accepts requests addressed to a granted GRUU', async () => {
 		await expect(
 			runByes({
@@ -256,13 +256,13 @@ async function feed(
 }
 
 /**
- * The tables a message is routed through are keyed by what it carries, so a
- * key naming something `Object.prototype` holds must not pass for an entry
+ * The tables a message is routed through are keyed by what it carries. A key
+ * that spells something `Object.prototype` holds must not pass for an entry
  * of ours.
  */
 describe('a message naming a property of Object.prototype', () => {
 	// 481 means the request was routed, found to belong to nothing, and
-	// answered for it, which is all these can amount to.
+	// answered for it. That is all these can amount to.
 	test('a BYE whose dialog id spells one is answered like any other', async () => {
 		// 'constr' + 'uct' + 'or'.
 		const crafted = buildRequest('BYE', AOR, {
@@ -326,9 +326,9 @@ describe('a message naming a property of Object.prototype', () => {
 		await expect(feed(crafted)).resolves.toEqual({ statuses: [], thrown: [] });
 	});
 
-	// The URI headers and parameters a message carries are named by whoever
-	// sent it, so the two names that are already lowercase, `__proto__` and
-	// `constructor`, reach the maps the grammar fills in.
+	// Whoever sent the message chose its URI headers and parameters. The two
+	// names that are already lowercase, `__proto__` and `constructor`, reach
+	// the maps the grammar fills in.
 	test.each(['__proto__', 'constructor'])(
 		'a URI header named %s is parsed like any other',
 		async name => {
@@ -339,8 +339,8 @@ describe('a message naming a property of Object.prototype', () => {
 				cseq: 1,
 			});
 
-			// 405 is what a UA with no 'newMessage' listener answers, so the
-			// message was read and routed rather than throwing on the way in.
+			// A UA with no 'newMessage' listener answers 405, so the message
+			// was read and routed and did not throw on the way in.
 			await expect(feed(crafted)).resolves.toEqual({
 				statuses: [405],
 				thrown: [],
@@ -365,7 +365,7 @@ describe('a message naming a property of Object.prototype', () => {
 });
 
 describe('the transaction table', () => {
-	// Answers every request the UA sends with a 200, which closes a non-INVITE
+	// Answers every request the UA sends with a 200. That closes a non-INVITE
 	// client transaction on the next tick, since Timer K is zero over a
 	// reliable transport.
 	class AnsweringSocket extends TestSocket {

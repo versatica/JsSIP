@@ -125,7 +125,7 @@ export type Failable =
 let failing: Set<Failable> = new Set();
 
 // How many candidates a new connection gathers. Zero means it is done
-// already, which is what most tests want.
+// already, and most tests want that.
 let candidatesToGather = 0;
 
 /**
@@ -158,15 +158,15 @@ export class MockRTCRtpSender {
 		return Promise.resolve();
 	}
 
-	// The stream the track belongs to, which the SDP names in `msid`.
+	// The stream the track belongs to. The SDP carries it in `msid`.
 	setStreams(...streams: MockMediaStream[]): void {
 		this.streams = streams;
 	}
 }
 
 /**
- * One direction of media. `direction` is what the application asked for and
- * what the next SDP says. `currentDirection` is the result of the last
+ * One direction of media. `direction` holds what the application asked for,
+ * and the next SDP says it. `currentDirection` is the result of the last
  * negotiation.
  */
 export class MockRTCRtpTransceiver {
@@ -251,8 +251,8 @@ export class MockRTCPeerConnection {
 	 *
 	 * @remarks
 	 * - A transceiver added before the offer arrived is not reused. Chrome
-	 *   does the same, which is why media of ours has to be put on the
-	 *   transceivers the offer made, and not on ones of our own.
+	 *   does the same. Media of ours has to go on the transceivers the offer
+	 *   made, and not on ones of our own.
 	 * - Every media line of this mock is audio, as `sdp()` writes it.
 	 */
 	private associate(lines: number): void {
@@ -426,8 +426,8 @@ let connectionCount = 0;
 /**
  * Define the globals a media handler reaches for.
  *
- * @param fail - Operations that reject rather than succeed. Each one is the
- *   browser refusing at a different point of setting a call up.
+ * @param fail - Operations that reject instead of succeeding. Each one is
+ *   the browser refusing at a different point of setting a call up.
  */
 export function installWebRTC(fail: Failable[] = []): void {
 	failing = new Set(fail);

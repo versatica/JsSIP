@@ -19,8 +19,9 @@ type Event = { name: string; expires: number; status: number };
 
 /**
  * Registers, then refreshes the binding once, the way an application driven by
- * 'registrationExpiring' does. Resolves on timers rather than on the events
- * under test, so that a missing event fails the assertion instead of hanging.
+ * 'registrationExpiring' does. Resolves on timers and not on the events
+ * under test, so that a missing event fails the assertion instead of
+ * hanging.
  */
 async function runRegistration(grantedExpires: number): Promise<Event[]> {
 	const socket = new RegistrarSocket({ expires: grantedExpires });
@@ -68,7 +69,7 @@ describe('Registrator', () => {
 
 	test('reports the granted expiry, not the refresh timer floor', async () => {
 		// Shorter than the floor JsSIP applies to its own refresh timer. The
-		// binding still dies when the registrar says it does, so reporting the
+		// binding still dies when the registrar says it does. Reporting the
 		// floor would promise more lifetime than there is.
 		const granted = MIN_REGISTER_EXPIRES - 5;
 

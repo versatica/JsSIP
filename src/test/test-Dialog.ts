@@ -34,8 +34,8 @@ describe('Dialog.Create()', () => {
 	});
 
 	/**
-	 * A SUBSCRIBE as it arrives from the wire, so that the dialog is built out
-	 * of a real `IncomingMessage` rather than a stub.
+	 * A SUBSCRIBE as it arrives from the wire, so that the dialog is built
+	 * out of a real `IncomingMessage` and not a stub.
 	 */
 	function subscribe(fields: string[]): IncomingMessage {
 		const data = buildRequest('SUBSCRIBE', AOR, {
@@ -185,8 +185,8 @@ async function receiveInvite(
 	const ua = new UA({ sockets: socket, uri: AOR, register: false });
 	const sessions: RTCSession[] = [];
 
-	// Without a listener the UA answers an INVITE 405 and builds no session at
-	// all, which would hide what is being checked here.
+	// Without a listener the UA answers an INVITE 405 and builds no session
+	// at all. That would hide what is being checked here.
 	ua.on('newRTCSession', ({ session }) => sessions.push(session));
 
 	await startUA(ua);

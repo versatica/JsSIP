@@ -18,7 +18,7 @@ import { startUA, untilDisconnected } from './include/ua.js';
 import './include/common.js';
 
 /**
- * The values are strings so that a mismatch shows the names rather than the
+ * The values are strings, so that a mismatch shows the names and not the
  * ordinals.
  */
 enum EVENT {
@@ -74,8 +74,8 @@ describe('subscriber/notifier communication', () => {
 
 	type Result = {
 		/**
-		 * The subscriber, which is where the termination codes live: they are
-		 * a plain object in the implementation, not reachable statically.
+		 * The subscriber. The termination codes live on it, as a plain object
+		 * in the implementation, and are not reachable statically.
 		 */
 		subscriber: Subscriber;
 		// Everything that happened, in order.
@@ -256,7 +256,7 @@ describe('subscriber/notifier communication', () => {
 		expect(result.subscribes).toEqual([
 			{ ...subscribe, isUnsubscribe: false },
 			// The un-SUBSCRIBE carries the same body as the initial one here,
-			// because that is what terminate() was given.
+			// because terminate() was given that body.
 			{ ...subscribe, isUnsubscribe: true },
 		]);
 

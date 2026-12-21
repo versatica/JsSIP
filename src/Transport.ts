@@ -89,7 +89,7 @@ export type TransportEvents = {
 
 /**
  * Manages the {@link SocketHandler} instances the UA is configured with and recovers
- * the transport when the one in use goes down, falling back to the others by
+ * the transport if the one in use goes down, falling back to the others by
  * weight.
  */
 export class Transport extends EnhancedEventEmitter<TransportEvents> {

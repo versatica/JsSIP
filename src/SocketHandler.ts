@@ -34,9 +34,9 @@ export interface SocketHandler {
 	 */
 	readonly url: string;
 	/**
-	 * SIP URI of the socket, used to build the Route header field of outgoing
-	 * requests when the UA is configured with a preloaded route (for example
-	 * `sip:sip.example.com:443;transport=ws`).
+	 * SIP URI of the socket, such as `sip:sip.example.com:443;transport=ws`.
+	 * It builds the Route header field of outgoing requests if the UA is
+	 * configured with a preloaded route.
 	 */
 	readonly sipUri: string;
 	/**
@@ -46,12 +46,12 @@ export interface SocketHandler {
 	viaTransport: string;
 
 	/**
-	 * Called by us when the socket availability for sending and
-	 * receiving data is required.
+	 * Called by us when the socket is needed for sending and receiving data.
 	 *
 	 * @remarks
-	 * - {@link SocketHandler.onconnect} must be called as soon as the socket is ready,
-	 *   or {@link SocketHandler.ondisconnect} if it fails to connect or is not usable.
+	 * - Call {@link SocketHandler.onconnect} as soon as the socket is ready.
+	 *   Call {@link SocketHandler.ondisconnect} if it cannot connect or is not
+	 *   usable.
 	 */
 	connect(): void;
 
@@ -67,8 +67,8 @@ export interface SocketHandler {
 	 * Called by us when the given data needs to be sent.
 	 *
 	 * @remarks
-	 * - We only ever send a string. The rest is what `WebSocket`
-	 *   takes, so that a socket can be one.
+	 * - We only ever send a string. The other types are the ones `WebSocket`
+	 *   accepts, so a `WebSocket` can be a socket handler on its own.
 	 *
 	 * @returns `true` if the data was successfully sent, `false` otherwise.
 	 */
@@ -118,9 +118,12 @@ export interface SocketHandler {
 }
 
 /**
- * A {@link SocketHandler} together with the preference the UA gives it. Accepted in
- * the `sockets` configuration parameter to run several transports, so that the
- * UA falls back to another one when a connection attempt fails.
+ * A {@link SocketHandler} together with the preference the UA gives it.
+ *
+ * @remarks
+ * - The `sockets` configuration parameter takes several of them to run
+ *   several transports. The UA falls back to another one if a connection
+ *   attempt fails.
  */
 export interface WeightedSocket {
 	/**

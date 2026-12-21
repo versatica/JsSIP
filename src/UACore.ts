@@ -36,9 +36,9 @@ export interface UAContext {
  * and the tables it keeps of what it owns.
  *
  * @remarks
- * - `UA` implements it, and is what is really passed around. The type is
- *   what a class of ours declares instead, so that the API an application
- *   calls is out of its reach.
+ * - `UA` implements it, and the `UA` itself gets passed around. A
+ *   class of ours declares this type instead, so that the API an
+ *   application calls is out of its reach.
  *
  * @internal
  */

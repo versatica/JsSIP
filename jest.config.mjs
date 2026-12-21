@@ -4,10 +4,10 @@ const config = {
 	testEnvironment: 'node',
 	testRegex: 'src/test/(.*/)?test-.*\\.ts',
 	// The sources are an ES module, so the tests run as one too. Jest needs
-	// `--experimental-vm-modules`, which `npm-scripts.mjs` passes.
+	// `--experimental-vm-modules`, and `npm-scripts.mjs` passes it.
 	extensionsToTreatAsEsm: ['.ts'],
-	// Every relative import names a `.js` file. Jest is given the `.ts` the
-	// name stands for.
+	// Every relative import points at a `.js` file. Jest is given the `.ts`
+	// the name stands for.
 	moduleNameMapper: {
 		'^(\\.{1,2}/.*)\\.js$': '$1',
 	},

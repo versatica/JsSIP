@@ -90,7 +90,7 @@ export const escapeUser = (user: string): string =>
  *
  * @param uri - URI the Refer-To header field holds.
  *
- * @returns The unescaped `Replaces` parameter, or undefined when it is not
+ * @returns The unescaped `Replaces` parameter, or undefined if it is not
  *   one that can be used.
  *
  * @remarks
@@ -198,8 +198,8 @@ export const normalizeTarget = (
  * The few header field names SIP spells its own way.
  *
  * @remarks
- * - A `Map` rather than an object, so that a name the prototype already
- *   defines does not break the lookup.
+ * - A `Map` and not an object. A name the prototype already defines would
+ *   break the lookup.
  */
 const HEADER_EXCEPTIONS = new Map([
 	['Call-Id', 'Call-ID'],

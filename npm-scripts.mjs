@@ -9,8 +9,8 @@ const taskArgs = process.argv.slice(3).join(' ');
 
 // Branch a release is made from.
 const MAIN_BRANCH = 'master';
-// The sources are an ES module, so Jest needs its ESM support, which is
-// still behind a flag. Node 24.9 makes it unnecessary.
+// The sources are an ES module, so Jest needs its ESM support. That support
+// is still behind a flag. Node 24.9 makes it unnecessary.
 const JEST_ENV = { NODE_OPTIONS: '--experimental-vm-modules' };
 
 // Where `release:notes` writes what the GitHub release is announced with.
@@ -58,10 +58,11 @@ void run();
 async function run() {
 	switch (task) {
 		// As per the NPM documentation, the `prepare` script runs when the
-		// package is installed from a git URL and when `npm install` is run in
-		// this directory, but not when it is installed from the registry, which
-		// already carries lib/. So this is what builds the library for a git
-		// install, and why `npm-scripts.mjs` is in the `files` list.
+		// package is installed from a git URL and when `npm install` is run
+		// in this directory. It does not run on an install from the registry,
+		// since that one already carries lib/. So this builds the library for
+		// a git install, and that is why `npm-scripts.mjs` is in the `files`
+		// list.
 		case 'prepare': {
 			buildTypescript({ force: false });
 
@@ -131,8 +132,8 @@ async function run() {
 		}
 
 		// NPM runs `prepublishOnly` on `npm publish` alone, and not on
-		// `npm pack`, `npm install` or `npm ci`. It is what keeps the package
-		// from being published by hand.
+		// `npm pack`, `npm install` or `npm ci`. It keeps the package from
+		// being published by hand.
 		case 'prepublishOnly': {
 			prepublishOnly();
 
@@ -238,9 +239,9 @@ function grammar() {
 }
 
 // Build sources into a file for publishing.
-// NOTE: `esbuild` is imported here rather than at the top, so that a task
-// that does not bundle anything runs without the dependencies installed,
-// which is what `release:notes` does in GitHub Actions.
+// NOTE: `esbuild` is imported here and not at the top, so that a task that
+// bundles nothing runs without the dependencies installed. `release:notes`
+// does that in GitHub Actions.
 async function build(minify = true) {
 	const esbuild = (await import('esbuild')).default;
 	const entry = path.resolve('lib/JsSIP.js');
@@ -281,7 +282,7 @@ async function build(minify = true) {
  * the version bump, the CHANGELOG heading and the tag.
  *
  * Publishing is not part of it. The pushed tag triggers the
- * `jssip-npm-publish` workflow, which creates the GitHub release and
+ * `jssip-npm-publish` workflow. That workflow creates the GitHub release and
  * publishes to NPM from GitHub Actions.
  */
 async function release(version) {
@@ -341,8 +342,8 @@ async function release(version) {
 }
 
 /**
- * The CHANGELOG entries collected under the given heading, which is `NEXT`
- * until the release renames it to the version.
+ * The CHANGELOG entries collected under the given heading. The heading is
+ * `NEXT` until the release renames it to the version.
  */
 function releaseNotes(name) {
 	const changelog = fs.readFileSync('CHANGELOG.md', { encoding: 'utf8' });
@@ -433,12 +434,12 @@ async function checkRelease() {
 }
 
 /**
- * Assembles the tarball exactly as a publish would and reports what it holds,
- * which is what validates the `files` list in `package.json`.
+ * Assembles the tarball exactly as a publish would and reports what it
+ * holds. That is how the `files` list in `package.json` is validated.
  *
- * NOTE: `npm pack --dry-run` rather than `npm publish --dry-run`, since the
+ * NOTE: `npm pack --dry-run` and not `npm publish --dry-run`, since the
  * latter contacts the registry and fails whenever the version in
- * `package.json` is already published, which is the usual state between
+ * `package.json` is already published. That is the usual state between
  * releases.
  */
 function publishDryRun() {
@@ -482,9 +483,9 @@ function buildTypescript({ force = true, args = '' } = {}) {
 
 /**
  * Writes what `package.json` holds into the built output, in place of the
- * placeholders `src/JsSIP.ts` declares. This is what keeps the library from
- * having to read the manifest at run time, which neither an ES module nor a
- * bundle can do as easily as CommonJS can.
+ * placeholders `src/JsSIP.ts` declares. The library then never reads the
+ * manifest at run time. Neither an ES module nor a bundle can do that as
+ * easily as CommonJS can.
  */
 function replacePlaceholders() {
 	logInfo('replacePlaceholders()');
@@ -558,8 +559,8 @@ function checkDocs() {
 }
 
 /**
- * Runs the command and hands back what it wrote, rather than letting it
- * through to the terminal.
+ * Runs the command and returns what it wrote, instead of letting it through
+ * to the terminal.
  */
 function captureCmd(command) {
 	logInfo(`captureCmd(): ${command}`);

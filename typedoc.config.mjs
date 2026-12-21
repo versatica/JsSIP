@@ -1,13 +1,13 @@
 /**
  * Configuration for Typedoc.
  *
- * NOTE: The entry points are the sources rather than the built
- * `lib/JsSIP.d.ts`, so that the documentation is the one written inline in the
- * sources and it can be generated without building first.
+ * NOTE: The entry points are the sources and not the built
+ * `lib/JsSIP.d.ts`. The documentation is then the one written inline in the
+ * sources, and it can be generated without building first.
  *
  * NOTE: There is no `entryPoints`. Typedoc reads them from the `typedoc`
  * condition of each entry of `exports` in `package.json`. The public modules
- * are named once, as in rtp.js.
+ * are listed once, as in rtp.js.
  *
  * NOTE: There is one entry point per module, so that each one gets its own
  * page and names only have to be unique within a module. A single entry point
@@ -20,8 +20,8 @@
  * undocumented.
  *
  * NOTE: `intentionallyNotExported` silences `validation.notExported` for the
- * types that public members refer to but that are declared in a module which
- * is not an entry point.
+ * types that public members refer to but that are declared outside an entry
+ * point.
  *
  * NOTE: `projectDocuments` is not set on purpose. The README is already the
  * landing page through `readme`.

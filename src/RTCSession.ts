@@ -128,7 +128,7 @@ export type AnswerOptions = ExtraHeaders & {
 	 */
 	mediaHandler: MediaHandler;
 	/**
-	 * Anything the application wants to keep along with the session, which
+	 * Anything the application wants to keep along with the session. It
 	 * becomes its `data`.
 	 */
 	data?: unknown;
@@ -160,8 +160,8 @@ export type RejectOptions = ExtraHeaders & {
  */
 export type TerminateOptions = RejectOptions & {
 	/**
-	 * Body of the request or response, which needs a Content-Type header
-	 * field line among `extraHeaders`.
+	 * Body of the request or response. It needs a Content-Type header field
+	 * line among `extraHeaders`.
 	 */
 	body?: string;
 	/**
@@ -186,7 +186,8 @@ export type ReferOptions = ExtraHeaders & {
 	 */
 	eventHandlers?: SendReferOptions['eventHandlers'];
 	/**
-	 * Session the transfer is to replace, which makes it an attended one.
+	 * Session the transfer is to replace. Giving one makes the transfer an
+	 * attended one.
 	 */
 	replaces?: RTCSession;
 };
@@ -261,7 +262,7 @@ export type DTMFOptions = ExtraHeaders & {
  */
 export type HoldOptions = ExtraHeaders & {
 	/**
-	 * Whether to re-offer with an UPDATE rather than a re-INVITE.
+	 * Whether to re-offer with an UPDATE instead of a re-INVITE.
 	 */
 	useUpdate?: boolean;
 };
@@ -304,7 +305,7 @@ export type ConnectingEvent = {
  */
 export type SendingEvent = {
 	/**
-	 * The INVITE about to go out, which can still be mangled.
+	 * The INVITE about to go out. It can still be mangled.
 	 */
 	request: OutgoingRequest;
 };
@@ -319,7 +320,7 @@ export type SendingEvent = {
 export type ProgressEvent =
 	| {
 			/**
-			 * The call is an incoming one, which we are ringing ourselves.
+			 * The call is an incoming one, and we are ringing it ourselves.
 			 */
 			originator: 'local';
 			/**
@@ -329,7 +330,7 @@ export type ProgressEvent =
 	  }
 	| {
 			/**
-			 * The call is an outgoing one, which the peer is ringing.
+			 * The call is an outgoing one, and the peer is ringing it.
 			 */
 			originator: 'remote';
 			/**
@@ -348,7 +349,7 @@ export type ProgressEvent =
 export type AcceptedEvent =
 	| {
 			/**
-			 * The call is an incoming one, which we answered.
+			 * The call is an incoming one, and we answered it.
 			 */
 			originator: 'local';
 			/**
@@ -358,7 +359,7 @@ export type AcceptedEvent =
 	  }
 	| {
 			/**
-			 * The call is an outgoing one, which the peer answered.
+			 * The call is an outgoing one, and the peer answered it.
 			 */
 			originator: 'remote';
 			/**
@@ -387,7 +388,7 @@ export type ConfirmedEvent =
 	  }
 	| {
 			/**
-			 * The call is an incoming one, which the peer acknowledged.
+			 * The call is an incoming one, and the peer acknowledged it.
 			 */
 			originator: 'remote';
 			/**
@@ -495,12 +496,11 @@ export type ReferEvent = {
 	 */
 	request: IncomingRequest;
 	/**
-	 * Takes the transfer on, which places a call to the target the REFER
-	 * names.
+	 * Accept the transfer. It places a call to the target of the REFER.
 	 */
 	accept: (options: OutgoingCallOptions, initCallback?: InitCallback) => void;
 	/**
-	 * Turns the transfer down.
+	 * Turn the transfer down.
 	 */
 	reject: VoidFunction;
 };
@@ -514,12 +514,12 @@ export type ReplacesEvent = {
 	 */
 	request: IncomingRequest;
 	/**
-	 * Takes the replacing call on, which ends this one once the new call is
+	 * Accept the replacing call. It ends this one once the new call is
 	 * confirmed.
 	 */
 	accept: (initCallback?: InitCallback) => void;
 	/**
-	 * Turns the replacing call down.
+	 * Turn the replacing call down.
 	 */
 	reject: VoidFunction;
 };
@@ -538,7 +538,7 @@ export type SDPEvent = {
 	 */
 	type: 'offer' | 'answer';
 	/**
-	 * The description itself. Mangling it here is what gets used.
+	 * The description itself. What a listener leaves here is used.
 	 */
 	sdp: string;
 };
@@ -628,13 +628,13 @@ export type RTCSessionEvents = {
 	 */
 	update: [event: ReInviteEvent];
 	/**
-	 * The peer asked for the call to be transferred, which taking on places
-	 * a call to the target.
+	 * The peer asked for the call to be transferred. Accepting places a call
+	 * to the target.
 	 */
 	refer: [event: ReferEvent];
 	/**
-	 * A call arrived asking to take this one over, which taking on ends this
-	 * call once the new one is established.
+	 * A call arrived asking to take this one over. Accepting ends this call
+	 * once the new one is established.
 	 */
 	replaces: [event: ReplacesEvent];
 	/**
@@ -679,7 +679,7 @@ export type RTCSessionEventHandlers = {
  *
  * @remarks
  * - Applications get one from `UA.call()`, and from the UA's `newRTCSession`
- *   event when the peer is the one calling.
+ *   event if the peer is the one calling.
  *
  * @example
  * ```ts
@@ -697,14 +697,14 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 	#status = Status.INIT;
 	#dialog?: Dialog;
 	// Whether `terminate()` is holding the BYE back until the ACK of a 2xx
-	// arrives, which is the only time the dialog outlives the session.
+	// arrives. That is the only time the dialog outlives the session.
 	// RFC 3261 section 15.
 	#byeDeferred = false;
 	readonly #earlyDialogs: Record<string, Dialog> = {};
 	#contact?: string;
 	#fromTag?: string;
 	#toTag?: string;
-	// Media of the call, which the application built.
+	// Media of the call. The application built it.
 	#mediaHandler?: MediaHandler;
 	// The media handler is asked one thing at a time. A description takes a
 	// while to build, and the one before it has to be finished first.
@@ -748,7 +748,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 		audio: false,
 		video: false,
 	};
-	// Session timers (RFC 4028), which the constructor fills in from the UA
+	// Session timers (RFC 4028). The constructor fills them in from the UA
 	// configuration.
 	readonly #sessionTimers: {
 		enabled: boolean;
@@ -796,7 +796,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 	 */
 
 	/**
-	 * Identifier of the call, which is its Call-ID and its local tag.
+	 * Identifier of the call: its Call-ID and its local tag.
 	 */
 	get id(): string | undefined {
 		return this.#id;
@@ -937,7 +937,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 	}
 
 	/**
-	 * Place the call, which is what `UA.call()` does.
+	 * Place the call. `UA.call()` calls this.
 	 *
 	 * @internal
 	 */
@@ -984,7 +984,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 		}
 
 		// Set event handlers. The map pairs each name with the listener of
-		// that event, which the loop cannot express on its own.
+		// that event. The loop below cannot say so on its own.
 		const emitter = this as unknown as EnhancedEventEmitter;
 
 		for (const [event, handler] of Object.entries(eventHandlers)) {
@@ -1064,8 +1064,8 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 	}
 
 	/**
-	 * Take on an incoming call, which is what the UA does with an INVITE
-	 * that starts one.
+	 * Take an incoming call. The UA calls this for an INVITE that starts
+	 * one.
 	 *
 	 * @internal
 	 */
@@ -1783,9 +1783,9 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 	 * @throws
 	 * - `TypeError` if the target is not a valid one.
 	 *
-	 * @returns The subscription to the state of the transfer, which the NOTIFY
-	 *   requests the peer sends back are reported through. `false` if the call
-	 *   is not established.
+	 * @returns The subscription to the state of the transfer. It reports the
+	 *   NOTIFY requests the peer sends back. `false` if the call is not
+	 *   established.
 	 */
 	refer(options: ReferOptions): RTCSession_ReferSubscriber | false {
 		logger.debug('refer()');
@@ -2271,7 +2271,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 		this.#status = Status.TERMINATED;
 
 		// Nothing more is asked of the media. A task still waiting gets an
-		// `AwaitQueueStoppedError`, which the one that pushed it logs.
+		// `AwaitQueueStoppedError`. Whoever pushed the task logs it.
 		this.#mediaAwaitQueue.stop();
 
 		// Close the media handler. It stops the local stream too.
@@ -2391,8 +2391,8 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 	): Promise<void> {
 		try {
 			let sdp;
-			// How to answer the peer if the media fails. The task below says
-			// which of its two steps it was.
+			// How to answer the peer if the media fails. The task below tells
+			// which of its two steps failed.
 			let failure: { status: number; cause: Cause } | undefined;
 
 			// The offer of the peer and the answer to it are one task. Nothing
@@ -2541,8 +2541,8 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 	): boolean {
 		const localTag = type === 'UAS' ? message.toTag : message.fromTag;
 		const remoteTag = type === 'UAS' ? message.fromTag : message.toTag;
-		// `String()` because the three come off a message and may be missing, in
-		// which case the key names no stored dialog, as it always has.
+		// `String()` because the three come off a message and may be missing.
+		// The key then matches no stored dialog, as it always has.
 		const id = new DialogId(
 			String(message.callId),
 			String(localTag),
@@ -2907,8 +2907,8 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 			createRequestSender: this.#createRequestSender,
 		});
 
-		// The subscription starts with a 100, which the notifier only sends
-		// once it has somewhere to send it.
+		// The subscription starts with a 100. The notifier only sends it once
+		// it has somewhere to send it.
 		notifier.notify(100);
 
 		// Emit 'refer'.
@@ -3036,18 +3036,18 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 	}
 
 	/**
-	 * Answer an out of dialog INVITE that names a dialog of this call in its
-	 * Replaces header field.
+	 * Answer an out of dialog INVITE that points at a dialog of this call in
+	 * its Replaces header field.
 	 *
 	 * @remarks
-	 * - Kept out of `receiveRequest()`, which is for requests that arrive
+	 * - Kept out of `receiveRequest()`. That one is for requests that arrive
 	 *   within the dialog.
 	 */
 	#receiveReplaces(request: IncomingRequest): void {
 		logger.debug('receiveReplaces()');
 
 		// RFC 3891 section 3: a dialog that has already terminated is declined.
-		// The replacement fails along with the call it names.
+		// The replacement fails along with the call it points at.
 		if (this.isEnded()) {
 			request.reply(603);
 
@@ -3191,8 +3191,8 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 
 			// If not, send an ACK  and terminate.
 			else {
-				// The dialog of the fork, which the ACK and the BYE below travel
-				// within.
+				// The dialog of the fork. The ACK and the BYE below travel
+				// within it.
 				try {
 					const forked = this.#ua.createDialog(response, 'UAC');
 

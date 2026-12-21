@@ -66,7 +66,7 @@ describe('Utils', () => {
 		expect(utils.headerize('cseq')).toBe('CSeq');
 		expect(utils.headerize('www-authenticate')).toBe('WWW-Authenticate');
 
-		// `_` is part of the name rather than a separator. RFC 3261
+		// `_` is part of the name and not a separator. RFC 3261
 		// section 25.1.
 		expect(utils.headerize('X_Foo')).toBe('X_foo');
 		expect(utils.headerize('__proto__')).toBe('__proto__');

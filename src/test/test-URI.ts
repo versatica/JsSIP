@@ -140,8 +140,8 @@ describe('URI', () => {
 		);
 	});
 
-	// The parameters and headers are named by whoever wrote the URI, so a
-	// name that `Object.prototype` also holds is a name like any other.
+	// Whoever wrote the URI chose its parameters and headers. A name that
+	// `Object.prototype` also holds is a name like any other.
 	test.each(['__proto__', 'constructor'])(
 		'a parameter named %s is held like any other',
 		name => {

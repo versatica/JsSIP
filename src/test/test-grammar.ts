@@ -278,8 +278,8 @@ describe('grammar', () => {
 		test.each(Object.entries(grammar.HEADER_RULES))(
 			'%s is read by the %s rule',
 			(name, rule) => {
-				// NOTE: The rule is named after the header field, and a field
-				// that may carry several values names the rule for one of them.
+				// NOTE: The rule is called after the header field. A field that
+				// may carry several values gives the rule for one of them.
 				const field = headerize(name).replace(/-/g, '_');
 
 				expect([field, `${field}_value`]).toContain(rule);

@@ -120,7 +120,7 @@ export interface MediaHandler<
 	 * @remarks
 	 * - A kind the call does not send yet is added here. `recvonly` is how
 	 *   a call receives media it does not send.
-	 * - Hold narrows this, it does not replace it. `sendrecv` held is
+	 * - Hold limits this, it does not replace it. `sendrecv` held is
 	 *   `sendonly`, and `recvonly` held is `inactive`.
 	 */
 	setDirection(kind: MediaKind, direction: MediaDirection): void;

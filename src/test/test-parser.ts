@@ -331,7 +331,7 @@ describe('parser', () => {
 		);
 	});
 
-	// NOTE: `maddr` names where to send, not who to address. The rule that
+	// NOTE: `maddr` says where to send, not who to address. The rule that
 	// reads it used to record the host of the message too.
 	describe('a parameter that carries a host', () => {
 		test('a URI keeps its own host', () => {
@@ -432,7 +432,7 @@ describe('parser', () => {
 	});
 
 	// RFC 3261 section 20.44. The URIs used to be read with the URI rules,
-	// which left their scheme, host and port on the challenge.
+	// and that left their scheme, host and port on the challenge.
 	test('the domain of a challenge is a list of URIs', () => {
 		const data =
 			'Digest realm="a", domain="sip://p1.example.com:5060/x  sip:p2.example.com", nonce="c"';
@@ -735,9 +735,7 @@ P-Preferred-Identity: "Cullen Jennings" <sip:fluffy@cisco.com>\r\n\r\n';
 				'<sip:p2.example.com;lr>',
 			]);
 			expect(message.parseHeader('route')?.uri.host).toBe('p1.example.com');
-			expect(message.parseHeader('route', 1)?.uri.host).toBe(
-				'p2.example.com'
-			);
+			expect(message.parseHeader('route', 1)?.uri.host).toBe('p2.example.com');
 		});
 
 		// NOTE: A header field the builder reads would make the whole message

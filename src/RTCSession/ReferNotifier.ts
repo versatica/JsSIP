@@ -8,7 +8,7 @@ const EVENT_TYPE = 'refer';
 const BODY_TYPE = 'message/sipfrag;version=2.0';
 
 /**
- * How long the subscription lasts when the REFER indicated no duration.
+ * How long the subscription lasts if the REFER gave no duration.
  */
 const DEFAULT_EXPIRES_SEC = 300;
 
@@ -19,7 +19,7 @@ const DEFAULT_EXPIRES_SEC = 300;
  */
 export type ReferNotifierOptions = {
 	/**
-	 * Value of the `id` parameter of the Event header field, which ties the
+	 * Value of the `id` parameter of the Event header field. It ties the
 	 * notifications to the REFER.
 	 */
 	id: number;

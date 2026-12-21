@@ -103,8 +103,8 @@ function referOutcome(
 		eventHandlers: {
 			requestSucceeded: event => reported.push(['requestSucceeded', event]),
 			requestFailed: event => reported.push(['requestFailed', event]),
-			// The subscriber is indexed by its id, so what matters about this
-			// event is the id the session can read when it fires.
+			// The subscriber is indexed by its id. What matters about this
+			// event is the id the session can read once it fires.
 			authenticated: () => reported.push(['authenticated', subscriber.id]),
 		},
 	});
@@ -209,7 +209,7 @@ describe('the outcome of the REFER', () => {
 	});
 });
 
-// A NOTIFY as the peer sends it, of which only the body is read.
+// A NOTIFY as the peer sends it. Only its body is read.
 function notify(body: string): IncomingRequest {
 	return { body } as IncomingRequest;
 }

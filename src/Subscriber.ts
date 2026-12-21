@@ -43,8 +43,8 @@ export enum TerminationCode {
 	 */
 	SUBSCRIBE_NON_OK_RESPONSE = 2,
 	/**
-	 * A SUBSCRIBE was accepted with a 2xx carrying no Contact header field,
-	 * which leaves no dialog to run the subscription in.
+	 * A SUBSCRIBE was accepted with a 2xx carrying no Contact header field.
+	 * There is no dialog to run the subscription in.
 	 */
 	SUBSCRIBE_WRONG_OK_RESPONSE = 3,
 	/**
@@ -69,8 +69,8 @@ export enum TerminationCode {
 	 */
 	WRONG_NOTIFY_RECEIVED = 7,
 	/**
-	 * The UA was stopped while the un-SUBSCRIBE waited for its final NOTIFY,
-	 * which a stopped UA would drop.
+	 * The UA was stopped while the un-SUBSCRIBE waited for its final NOTIFY.
+	 * A stopped UA would drop that NOTIFY.
 	 */
 	UA_STOPPED = 8,
 }
@@ -123,7 +123,7 @@ export type SubscriberTerminatedEvent = {
 	terminationCode: TerminationCode;
 	/**
 	 * Reason parameter of the Subscription-State header field of the final
-	 * NOTIFY, when one carried it.
+	 * NOTIFY, if it carried one.
 	 */
 	reason?: string;
 	/**
@@ -131,7 +131,7 @@ export type SubscriberTerminatedEvent = {
 	 */
 	retryAfter?: number;
 	/**
-	 * The negative response that ended the subscription, when one did.
+	 * The negative response that ended the subscription, if one did.
 	 */
 	response?: IncomingResponse;
 };
@@ -226,7 +226,7 @@ export type SubscriberOptions = {
 	 */
 	allowEvents?: string;
 	/**
-	 * Parameters of the initial SUBSCRIBE, which take priority over the ones
+	 * Parameters of the initial SUBSCRIBE. They take priority over the ones
 	 * the UA is configured with.
 	 *
 	 * @remarks
@@ -467,7 +467,7 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEvents> {
 	 * - Called by the `UA`. The application must not call it.
 	 * - [RFC 6665 Section 4.1.2.4](https://datatracker.ietf.org/doc/html/rfc6665#section-4.1.2.4):
 	 *   the first NOTIFY may arrive before the 2xx response to the initial
-	 *   SUBSCRIBE, in which case it is the one creating the dialog.
+	 *   SUBSCRIBE. Then it is the NOTIFY that creates the dialog.
 	 *
 	 * @internal
 	 */
@@ -482,7 +482,7 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEvents> {
 
 	/**
 	 * Take over the NOTIFY that arrived before the 2xx response to the
-	 * initial SUBSCRIBE, which creates the subscription dialog.
+	 * initial SUBSCRIBE. It creates the subscription dialog.
 	 *
 	 * @remarks
 	 * - Called by the `UA`. The application must not call it.

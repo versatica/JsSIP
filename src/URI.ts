@@ -19,14 +19,14 @@ export type URIScheme = 'sip' | string;
  * value, such as the `lr` of a loose route, is held as `null`.
  *
  * @remarks
- * - A `Map` rather than an object, so that a name the prototype already
- *   defines does not break the lookup.
+ * - A `Map` and not an object. A name the prototype already defines would
+ *   break the lookup.
  */
 export type Parameters = Map<string, string | null>;
 
 /**
- * What a {@link URI} takes its parameters as: the {@link Parameters} it
- * holds them in, or the plain object the constructor has always accepted.
+ * What the {@link URI} constructor takes its parameters as: the
+ * {@link Parameters} it holds them in, or a plain object.
  */
 export type ParametersInit = Parameters | Record<string, string | null>;
 
@@ -35,23 +35,23 @@ export type ParametersInit = Parameters | Record<string, string | null>;
  * several times, hence the array.
  *
  * @remarks
- * - A `Map` rather than an object, for the reason given on
- *   {@link Parameters}.
+ * - A `Map` and not an object, for the reason given on {@link Parameters}.
  */
 export type Headers = Map<string, string[]>;
 
 /**
- * What a {@link URI} takes its headers as: the {@link Headers} it holds them
- * in, or the plain object the constructor has always accepted.
+ * What the {@link URI} constructor takes its headers as: the {@link Headers}
+ * it holds them in, or a plain object.
  */
 export type HeadersInit = Headers | Record<string, string[]>;
 
 /**
- * The entries of either form, so that both can be read the same way.
+ * The entries of a `Map` or of a plain object, so that both are read the
+ * same way.
  *
  * @remarks
- * - Only the own properties of an object are read, so a name that
- *   `Object.prototype` holds is not mistaken for one that was given.
+ * - Only the own properties of an object are read. A name that
+ *   `Object.prototype` holds is not taken for one that was given.
  */
 export function entriesOf<T>(
 	given?: Map<string, T> | Record<string, T>
@@ -64,12 +64,12 @@ export function entriesOf<T>(
 }
 
 /**
- * Represents a SIP URI and provides a set of attributes and methods to
- * retrieve and set the different parts of a URI.
+ * A SIP URI. Every part of it can be read and changed.
  *
- * It can be represented in its full form, including parameters and headers,
- * and in the AoR form. It can also be cloned, so a second URI can be formed
- * from itself.
+ * @remarks
+ * - It is written out in full with {@link URI.toString}, and as an address
+ *   of record with {@link URI.toAor}.
+ * - {@link URI.clone} gives a copy that shares nothing with it.
  *
  * @example
  * ```ts
@@ -162,7 +162,7 @@ export class URI {
 	}
 
 	/**
-	 * User part of the URI, `undefined` when the URI has none.
+	 * User part of the URI, `undefined` if the URI has none.
 	 */
 	get user(): string | undefined {
 		return this.#user;
@@ -190,7 +190,7 @@ export class URI {
 	}
 
 	/**
-	 * Port of the URI, `undefined` when the URI has none.
+	 * Port of the URI, `undefined` if the URI has none.
 	 */
 	get port(): number | undefined {
 		return this.#port;
@@ -286,8 +286,8 @@ export class URI {
 	/**
 	 * Set the given URI header.
 	 *
-	 * @param name - Header field name, which gets capitalized as it is written
-	 *   in SIP messages.
+	 * @param name - Header field name. It is capitalized the way a SIP message
+	 *   writes it.
 	 * @param value - A single value or several of them.
 	 */
 	setHeader(name: string, value: string | string[]): void {
@@ -344,8 +344,8 @@ export class URI {
 	}
 
 	/**
-	 * A copy of the URI that shares nothing with it, so that either can be
-	 * modified without affecting the other.
+	 * A copy of the URI that shares nothing with it. Either one can be changed
+	 * without touching the other.
 	 */
 	clone(): URI {
 		return new URI(
@@ -393,7 +393,7 @@ export class URI {
 	}
 
 	/**
-	 * The host of the URI and its port, when it has one.
+	 * The host of the URI and its port, if it has one.
 	 *
 	 * @example
 	 * ```ts
@@ -409,9 +409,8 @@ export class URI {
 	}
 
 	/**
-	 * The parameters of the URI as they are written in a SIP message, each one
-	 * with the semicolon that introduces it, and an empty string when the URI
-	 * has none.
+	 * The parameters of the URI as a SIP message writes them, each one with
+	 * its leading semicolon. An empty string if the URI has none.
 	 *
 	 * @example
 	 * ```ts
@@ -433,10 +432,10 @@ export class URI {
 	}
 
 	/**
-	 * The address of record of the URI, so its scheme, user and host without
-	 * any parameter nor header.
+	 * The address of record of the URI: its scheme, user and host, with no
+	 * parameters or headers.
 	 *
-	 * @param showPort - Whether to include the port, which is left out by
+	 * @param showPort - Whether to include the port. It is left out by
 	 *   default.
 	 *
 	 * @example

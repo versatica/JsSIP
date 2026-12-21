@@ -6,7 +6,7 @@
  * NOTE: Peggy does not look for this file. It is passed with `-c`.
  *
  * NOTE: `dts` writes `GrammarParser.d.ts`, so it is not written by hand. It
- * names the allowed rules in `StartRuleNames`. `grammar.ts` checks its own
+ * lists the allowed rules in `StartRuleNames`. `grammar.ts` checks its own
  * rules against that list.
  *
  * NOTE: `returnTypes` is not set on purpose. It types the generated

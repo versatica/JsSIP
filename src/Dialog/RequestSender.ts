@@ -79,9 +79,9 @@ export class DialogRequestSender extends EnhancedEventEmitter<DialogRequestSende
 
 		// RFC3261 14.2 Modifying an Existing Session -UAC BEHAVIOR-.
 		//
-		// NOTE: `send()` always creates the client transaction, and the `'state'
-		// in` check just narrows out `AckClientTransaction` (the only one with no
-		// state), which the method check already makes impossible here.
+		// NOTE: `send()` always creates the client transaction. The `'state'
+		// in` check only rules out `AckClientTransaction`, the one transaction
+		// with no state, and the method check above already rules it out.
 		if (
 			(this.#request.method === Method.INVITE ||
 				(this.#request.method === Method.UPDATE && this.#request.body)) &&

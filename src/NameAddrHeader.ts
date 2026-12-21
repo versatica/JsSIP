@@ -9,16 +9,16 @@ import * as grammar from './grammar.js';
 import { entriesOf, type Parameters, type ParametersInit, URI } from './URI.js';
 
 /**
- * Represents a `name-addr` or an `addr-spec` value as stated in the BNF
- * grammar of [RFC 3261](https://datatracker.ietf.org/doc/html/rfc3261).
+ * One value of a header field that carries an address, such as From, To or
+ * Contact. [RFC 3261](https://datatracker.ietf.org/doc/html/rfc3261) calls
+ * it `name-addr` or `addr-spec`.
  *
- * A `name-addr` value is in the form `"display name" <URI>`. An `addr-spec`
- * value is in the form `URI`.
+ * A `name-addr` is written `"display name" <URI>`. An `addr-spec` is the URI
+ * alone.
  *
  * @remarks
- * - Its parameters are those of the header field, not those of the URI. The
- *   latter live in the {@link URI} reachable through
- *   {@link NameAddrHeader.uri}.
+ * - Its parameters are those of the header field, not those of the URI.
+ *   Those belong to the {@link URI} on {@link NameAddrHeader.uri}.
  *
  * @example
  * ```ts
@@ -90,7 +90,7 @@ export class NameAddrHeader {
 	}
 
 	/**
-	 * Display name shown before the address, `undefined` when the header field
+	 * Display name shown before the address, `undefined` if the header field
 	 * has none.
 	 */
 	get displayName(): string | undefined {
@@ -186,8 +186,8 @@ export class NameAddrHeader {
 
 	/**
 	 * A copy of the header field value that shares nothing with it, its
-	 * {@link URI} included, so that either can be modified without affecting
-	 * the other.
+	 * {@link URI} included. Either one can be changed without touching the
+	 * other.
 	 */
 	clone(): NameAddrHeader {
 		return new NameAddrHeader(
@@ -198,9 +198,8 @@ export class NameAddrHeader {
 	}
 
 	/**
-	 * The header field value as it is written in a SIP message, with the
-	 * display name quoted, the address between angle brackets and the
-	 * parameters appended.
+	 * The header field value as a SIP message writes it: the display name
+	 * quoted, the address between angle brackets, then the parameters.
 	 *
 	 * @example
 	 * ```ts

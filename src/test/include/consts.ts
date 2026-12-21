@@ -7,8 +7,9 @@ export const SOCKET_DESCRIPTION = {
 };
 
 /**
- * What the application configures. A function, so that each test gets its own
- * object to hand to a UA, which mutates the configuration it is given.
+ * What the application configures. A function, so that each test gets an
+ * object of its own to pass to a UA. The UA mutates the configuration it is
+ * given.
  */
 export function uaConfiguration(
 	overrides: Partial<UAConfiguration> & Pick<UAConfiguration, 'sockets'>

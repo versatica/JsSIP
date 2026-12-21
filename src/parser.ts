@@ -128,7 +128,7 @@ function getHeader(data: string, headerStart: number): number {
 		}
 
 		// RFC 3261 7.3.1: only a line starting with SP or HTAB continues the
-		// header field, which the grammar has as `LWS = [*WSP CRLF] 1*WSP`.
+		// header field. The grammar has it as `LWS = [*WSP CRLF] 1*WSP`.
 		// Whitespace of any other kind begins neither a continuation nor a
 		// field name, so the CRLF ahead of it ends the field.
 		const next = data.charAt(partialEnd + 2);

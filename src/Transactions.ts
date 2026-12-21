@@ -62,8 +62,8 @@ export type ServerTransactionEvents = {
 };
 
 /**
- * What the UA transaction tables need of a transaction, which is the one
- * thing every transaction class has in common.
+ * What the UA transaction tables need of a transaction. It is the one thing
+ * every transaction class has in common.
  */
 export interface RegistrableTransaction {
 	readonly type: Type;

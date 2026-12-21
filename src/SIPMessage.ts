@@ -175,7 +175,7 @@ export class OutgoingRequest {
 	 */
 	ruri: URI;
 	/**
-	 * Body of the request, `undefined` when it carries none.
+	 * Body of the request, `undefined` if it carries none.
 	 */
 	body?: string;
 	/**
@@ -202,11 +202,12 @@ export class OutgoingRequest {
 	 */
 	cseq: number;
 	/**
-	 * `declare` makes TypeScript generate no field declaration for
-	 * these, so they do not become own properties set to `undefined` on every
-	 * instance, which is what `useDefineForClassFields` would otherwise do.
-	 * `sdp` is created by `parseSDP()` and `transaction` is assigned by
-	 * `Transactions` when the request is sent.
+	 * `declare` makes TypeScript generate no field declaration for these.
+	 * Without it `useDefineForClassFields` would make them own properties set
+	 * to `undefined` on every instance.
+	 *
+	 * `sdp` is created by `parseSDP()`. `transaction` is assigned by
+	 * `Transactions` as the request is sent.
 	 *
 	 * @internal
 	 */
@@ -311,8 +312,8 @@ export class OutgoingRequest {
 	/**
 	 * Replace the given header field by the given value.
 	 *
-	 * @param name - Header field name, which gets capitalized as it is written
-	 *   in SIP messages.
+	 * @param name - Header field name. It is capitalized the way a SIP message
+	 *   writes it.
 	 * @param value - A single value or several of them, one per header field
 	 *   line.
 	 *
@@ -529,8 +530,8 @@ export class OutgoingRequest {
 }
 
 /**
- * Holds the INVITE request that starts an outgoing session, which can be
- * cancelled before it is answered.
+ * The INVITE request that starts an outgoing session. It can be cancelled
+ * before the peer answers it.
  */
 export class InitialOutgoingInviteRequest extends OutgoingRequest {
 	/**
@@ -552,8 +553,7 @@ export class InitialOutgoingInviteRequest extends OutgoingRequest {
 	}
 
 	/**
-	 * Cancel the INVITE, so that the session is given up before the peer
-	 * answers it.
+	 * Cancel the INVITE, so that the session ends before the peer answers it.
 	 *
 	 * @param reason - Value of the Reason header field of the CANCEL.
 	 *
@@ -636,8 +636,8 @@ export type IncomingMessageParams = {
 	 * Tag parameter of the From header field.
 	 *
 	 * @remarks
-	 * - `undefined` when the tag parameter is absent, and also when it is
-	 *   present with no value (`;tag`).
+	 * - `undefined` if the tag parameter is absent, and also if it is present
+	 *   with no value (`;tag`).
 	 */
 	fromTag?: string;
 	/**
@@ -650,7 +650,7 @@ export type IncomingMessageParams = {
 	 */
 	toTag?: string;
 	/**
-	 * Body of the message, an empty string when it carries none.
+	 * Body of the message, an empty string if it carries none.
 	 */
 	body: string;
 	/**
@@ -704,11 +704,11 @@ export type IncomingResponseParams = IncomingMessageParams & {
 };
 
 /**
- * Holds a received SIP request or response.
+ * A received SIP request or response.
  *
  * @remarks
  * - The application gets an {@link IncomingRequest} or an
- *   {@link IncomingResponse} rather than this class.
+ *   {@link IncomingResponse}, never this class on its own.
  */
 export class IncomingMessage {
 	// Header store operations.
@@ -884,7 +884,7 @@ export class IncomingMessage {
 	 */
 	via?: grammar.ViaHeader;
 	/**
-	 * Branch parameter of the topmost Via header field, which identifies the
+	 * Branch parameter of the topmost Via header field. It identifies the
 	 * transaction.
 	 */
 	viaBranch?: string;
@@ -913,7 +913,7 @@ export class IncomingMessage {
 	 */
 	toTag?: string;
 	/**
-	 * Body of the SIP message, an empty string when it carries none.
+	 * Body of the SIP message, an empty string if it carries none.
 	 */
 	body: string;
 	/**
@@ -924,27 +924,27 @@ export class IncomingMessage {
 	 */
 	sdp?: SDP;
 	/**
-	 * Interval (in seconds) of the Session-Expires header field, only set when
+	 * Interval (in seconds) of the Session-Expires header field. Only set if
 	 * the message carries one.
 	 */
 	sessionExpires?: number;
 	/**
-	 * Refresher parameter of the Session-Expires header field, so which side
-	 * refreshes the session. Only set when the message carries one.
+	 * Refresher parameter of the Session-Expires header field. It tells which
+	 * side refreshes the session. Only set if the message carries one.
 	 */
 	sessionExpiresRefresher?: string;
 	/**
-	 * Value of the Refer-To header field, only set when the message carries
+	 * Value of the Refer-To header field. Only set if the message carries
 	 * one.
 	 */
 	referTo?: grammar.ReferToHeader;
 	/**
-	 * Value of the Replaces header field, only set when the message carries
+	 * Value of the Replaces header field. Only set if the message carries
 	 * one.
 	 */
 	replaces?: grammar.ReplacesHeader;
 	/**
-	 * Value of the Event header field, only set when the message carries one.
+	 * Value of the Event header field. Only set if the message carries one.
 	 */
 	event?: grammar.EventHeader;
 
@@ -1122,7 +1122,7 @@ export class IncomingRequest extends IncomingMessage {
 	 *
 	 * @param code - Status code of the response, between 100 and 699.
 	 * @param reason - Reason phrase. The one the IANA registry gives for the
-	 *   status code when not given.
+	 *   status code if not given.
 	 * @param extraHeaders - Whole `Name: value` header field lines to add to
 	 *   the response.
 	 * @param body - Body of the response, if any.
@@ -1155,8 +1155,9 @@ export class IncomingRequest extends IncomingMessage {
 		// whose To header field is missing or unparseable.
 		let to = this.getHeader('To');
 
-		// NOTE: `code` is normalized into a local rather than onto the parameter
-		// itself, so that the `TypeError` below reports the value as it was given.
+		// NOTE: `code` is normalized into a local and not onto the parameter
+		// itself, so that the `TypeError` below reports the value as it was
+		// given.
 		const statusCode: number | undefined = code || undefined;
 
 		reason = reason || undefined;
@@ -1264,8 +1265,8 @@ export class IncomingRequest extends IncomingMessage {
 		if (body) {
 			const length = strUtf8Length(body);
 
-			// Only label the body when the caller did not, or the response would
-			// carry two Content-Type header fields.
+			// Only label the body if the caller did not. Two Content-Type header
+			// fields would otherwise go out.
 			if (
 				!extraHeaders.some(header => /^\s*(content-type|c)\s*:/i.test(header))
 			) {
@@ -1292,7 +1293,7 @@ export class IncomingRequest extends IncomingMessage {
 	 *
 	 * @param code - Status code of the response, between 100 and 699.
 	 * @param reason - Reason phrase. The one the IANA registry gives for the
-	 *   status code when not given.
+	 *   status code if not given.
 	 *
 	 * @throws
 	 * - `TypeError` if `code` is not between 100 and 699.

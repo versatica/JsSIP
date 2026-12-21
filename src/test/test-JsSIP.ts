@@ -3,10 +3,10 @@ import * as JsSIP from '../JsSIP.js';
 import './include/common.js';
 
 describe('the JsSIP module', () => {
-	/* NOTE: `name` and `version` are placeholders in the sources, which the
-	 * build writes the `package.json` values into. Only their presence can be
-	 * checked here; that the values arrive is checked by the build itself,
-	 * which fails when a placeholder reaches no built file.
+	/* NOTE: `name` and `version` are placeholders in the sources. The build
+	 * writes the `package.json` values into them. Only their presence can be
+	 * checked here. The build checks that the values arrive, and fails if a
+	 * placeholder reaches no built file.
 	 */
 	test('exposes everything an application reaches for', () => {
 		expect(Object.keys(JsSIP).sort()).toEqual([

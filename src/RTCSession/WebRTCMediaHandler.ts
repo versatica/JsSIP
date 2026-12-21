@@ -99,7 +99,7 @@ export class WebRTCMediaHandler
 	implements MediaHandler<WebRTCMediaHandlerEvents>
 {
 	readonly #connection: RTCPeerConnection;
-	// Tracks to send, in a stream of their own. The SDP names it in `msid`.
+	// Tracks to send, in a stream of their own. The SDP carries it in `msid`.
 	readonly #localMediaStream: MediaStream;
 	// True once the local tracks are on the connection.
 	#attached = false;
@@ -113,7 +113,8 @@ export class WebRTCMediaHandler
 	#videoMuted = false;
 	// Track of each sender before the hold. `resume()` puts them back.
 	readonly #heldTracks: Map<RTCRtpSender, MediaStreamTrack> = new Map();
-	// MediaDirection asked for, per kind. Hold narrows it, it does not replace it.
+	// MediaDirection asked for, per kind. Hold limits it, it does not replace
+	// it.
 	readonly #mediaDirections: Map<MediaKind, MediaDirection> = new Map();
 
 	constructor({ pcConfig, tracks = [] }: WebRTCMediaHandlerOptions = {}) {
@@ -142,7 +143,7 @@ export class WebRTCMediaHandler
 	}
 
 	setDirection(kind: MediaKind, direction: MediaDirection): void {
-		// The connection hears about it when the next SDP is built. Only then
+		// The connection hears about it once the next SDP is built. Only then
 		// do we know whether we offer or answer.
 		this.#mediaDirections.set(kind, direction);
 	}
@@ -252,12 +253,12 @@ export class WebRTCMediaHandler
 	}
 
 	/**
-	 * Put the local tracks on the connection, once. Called when the first
-	 * SDP is built, not before.
+	 * Put the local tracks on the connection, once. Called as the first SDP
+	 * is built, not before.
 	 *
 	 * @remarks
-	 * - When we answer, the SDP of the peer has already been applied and the
-	 *   transceivers exist. We take those. When we offer, there are none yet
+	 * - If we answer, the SDP of the peer has already been applied and the
+	 *   transceivers exist. We use those. If we offer, there are none yet
 	 *   and we add them. mediasoup-client works the same way: it adds a
 	 *   transceiver to send, and reuses the ones the remote SDP made.
 	 * - A transceiver we add while answering is never used. The SDP of the
@@ -334,8 +335,8 @@ export class WebRTCMediaHandler
 	 * MediaDirection for every transceiver. While we hold, we stop receiving.
 	 *
 	 * @remarks
-	 * - Only our own hold counts. When the peer holds us it already stops
-	 *   our media with its own direction. If we answered `recvonly` too, we
+	 * - Only our own hold counts. A peer that holds us already stops our
+	 *   media with its own direction. If we answered `recvonly` too, we
 	 *   would say that we do not want to send any more, and the call would
 	 *   stay like that until the peer sent a new offer.
 	 */
@@ -383,8 +384,8 @@ export class WebRTCMediaHandler
 
 			const direction = this.#holdDirection(kind);
 			// We send nothing while we hold, and nothing on a direction that
-			// does not send. `sendonly` is what we say while we hold, and the
-			// application can also ask for it, and then we do send.
+			// does not send. We say `sendonly` while we hold. The application
+			// may also ask for `sendonly`, and then we do send.
 			const sending =
 				!this.#held && (direction === 'sendrecv' || direction === 'sendonly');
 
@@ -499,8 +500,8 @@ export class WebRTCMediaHandler
 		const connection = this.#connection;
 
 		// A restart always waits, because the candidates it looks for are new
-		// ones. Otherwise there is nothing to wait for when gathering is over,
-		// or when it runs and we have what we need already.
+		// ones. Otherwise there is nothing to wait for: gathering is over, or
+		// it runs and we have what we need already.
 		if (
 			!iceRestart &&
 			(connection.iceGatheringState === 'complete' ||

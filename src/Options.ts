@@ -42,8 +42,8 @@ export type OptionsSucceededEvent = {
  */
 export type OptionsFailedEvent = {
 	/**
-	 * `'remote'` when the peer answered with a negative response, `'system'`
-	 * when the request timed out or the transport failed.
+	 * `'remote'` if the peer answered with a negative response, `'system'` if
+	 * the request timed out or the transport failed.
 	 */
 	originator: Originator;
 	/**
@@ -51,8 +51,7 @@ export type OptionsFailedEvent = {
 	 */
 	cause: Cause;
 	/**
-	 * The negative response, and `undefined` when the originator is
-	 * `'system'`.
+	 * The negative response. `undefined` if the originator is `'system'`.
 	 */
 	response?: IncomingResponse;
 };
@@ -220,8 +219,8 @@ export class Options extends EnhancedEventEmitter<OptionsEvents> {
 	}
 
 	/**
-	 * Who sent the OPTIONS: `outgoing` when the local user did, `incoming`
-	 * when the remote peer did.
+	 * Who sent the OPTIONS: `outgoing` if the local user did, `incoming` if
+	 * the remote peer did.
 	 */
 	get direction(): Direction | undefined {
 		return this.#direction;
@@ -244,16 +243,16 @@ export class Options extends EnhancedEventEmitter<OptionsEvents> {
 	}
 
 	/**
-	 * Local identity. The From header field value when the direction is
-	 * `outgoing`, the To header field value when it is `incoming`.
+	 * Local identity. The From header field value if the direction is
+	 * `outgoing`, the To header field value if it is `incoming`.
 	 */
 	get localIdentity(): NameAddrHeader | undefined {
 		return this.#localIdentity;
 	}
 
 	/**
-	 * Remote identity. The To header field value when the direction is
-	 * `outgoing`, the From header field value when it is `incoming`.
+	 * Remote identity. The To header field value if the direction is
+	 * `outgoing`, the From header field value if it is `incoming`.
 	 */
 	get remoteIdentity(): NameAddrHeader | undefined {
 		return this.#remoteIdentity;
@@ -286,9 +285,9 @@ export class Options extends EnhancedEventEmitter<OptionsEvents> {
 		const eventHandlers = utils.cloneObject(options.eventHandlers);
 		const contentType = options.contentType || 'application/sdp';
 
-		// Set event handlers. They are registered one by one, rather than by
-		// iterating the object, so that each listener keeps the signature of the
-		// event it is registered for.
+		// Set event handlers. They are registered one by one, and not by
+		// iterating the object, so that each listener keeps the signature of its
+		// own event.
 		if (eventHandlers.succeeded) {
 			this.on('succeeded', eventHandlers.succeeded);
 		}
@@ -414,7 +413,7 @@ export class Options extends EnhancedEventEmitter<OptionsEvents> {
 	}
 
 	/**
-	 * The received request, which `accept()` and `reject()` reply to once they
+	 * The received request. `accept()` and `reject()` reply to it once they
 	 * have checked that the OPTIONS is an incoming one.
 	 */
 	#incomingRequest(): IncomingRequest {

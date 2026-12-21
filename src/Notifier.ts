@@ -56,8 +56,8 @@ export enum TerminationCode {
 }
 
 /**
- * State of the subscription, which the Subscription-State header field of
- * every NOTIFY reports.
+ * State of the subscription. The Subscription-State header field of every
+ * NOTIFY reports it.
  */
 export enum State {
 	/**
@@ -83,7 +83,7 @@ const DEFAULT_EXPIRES_SEC = 900;
  */
 export type NotifierSubscribeEvent = {
 	/**
-	 * Whether the SUBSCRIBE carries `Expires: 0`, which ends the
+	 * Whether the SUBSCRIBE carries `Expires: 0`, so that it ends the
 	 * subscription. A refresh does not.
 	 */
 	isUnsubscribe: boolean;
@@ -111,7 +111,7 @@ export type NotifierEvents = {
 	subscribe: [event: NotifierSubscribeEvent];
 	/**
 	 * The subscription ran out. A listener may send a last body by calling
-	 * `terminate()`, which the notifier does itself otherwise.
+	 * `terminate()`. The notifier calls it itself if no listener does.
 	 */
 	expired: [];
 	/**
@@ -143,13 +143,13 @@ export type NotifierOptions = {
 	 */
 	allowEvents?: string;
 	/**
-	 * Whether the subscription starts out pending rather than active.
+	 * Whether the subscription starts out pending instead of active.
 	 *
 	 * @defaultValue `false`
 	 */
 	pending?: boolean;
 	/**
-	 * How long (in seconds) the subscription lasts when the SUBSCRIBE carries
+	 * How long (in seconds) the subscription lasts if the SUBSCRIBE carries
 	 * no Expires header field.
 	 *
 	 * @defaultValue `900`
@@ -220,8 +220,8 @@ type SendNotifyOptions = {
  */
 export class Notifier extends EnhancedEventEmitter<NotifierEvents> {
 	/**
-	 * Answer a SUBSCRIBE the UA cannot dispatch to an existing dialog,
-	 * invoking the callback when it is one a notifier could serve.
+	 * Answer a SUBSCRIBE the UA cannot dispatch to an existing dialog. The
+	 * callback is invoked if a notifier could serve it.
 	 *
 	 * @remarks
 	 * - Called by the `UA`. The application must not call it.
@@ -453,7 +453,7 @@ export class Notifier extends EnhancedEventEmitter<NotifierEvents> {
 	}
 
 	/**
-	 * Accept the subscription, which answers the SUBSCRIBE that created the
+	 * Accept the subscription. It answers the SUBSCRIBE that created the
 	 * notifier and reports it through the `subscribe` event.
 	 *
 	 * @throws
@@ -474,7 +474,7 @@ export class Notifier extends EnhancedEventEmitter<NotifierEvents> {
 	}
 
 	/**
-	 * Move a pending subscription to active, which the next NOTIFY reports.
+	 * Move a pending subscription to active. The next NOTIFY reports it.
 	 *
 	 * @throws
 	 * - {@link InvalidStateError} if the notifier has already terminated.
