@@ -638,7 +638,8 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 	};
 	/**
 	 * User actions outside any session or dialog, so the MESSAGE and OPTIONS
-	 * requests that have not finished yet.
+	 * requests that have not finished yet. Each one takes itself out once it
+	 * is done with.
 	 *
 	 * @internal
 	 */
@@ -1129,17 +1130,10 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 			} catch (error) {}
 		}
 
-		// Close every applicant.
-		//
-		// NOTE: Neither `Message` nor `Options` exposes a `close()`, so every
-		// one of these throws into the empty catch and nothing is closed. Kept
-		// as it is until it is decided what stopping should do to a pending
-		// MESSAGE or OPTIONS.
-		for (const applicant of this.applicants) {
-			try {
-				(applicant as unknown as { close: () => void }).close();
-			} catch (error) {}
-		}
+		// NOTE: Applicants are left alone. A MESSAGE or an OPTIONS in flight
+		// is a single transaction, and it ends on its own with the response
+		// or with its timeout. Closing it would only keep the answer from
+		// the application.
 
 		this.#status = Status.USER_CLOSED;
 

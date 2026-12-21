@@ -24,6 +24,24 @@ class OptionsSocket extends TestSocket {
 	}
 }
 
+// Answers the OPTIONS only once it is told to, so that a test can stop the
+// UA while the request is in flight.
+class SlowOptionsSocket extends TestSocket {
+	private pending?: string;
+
+	protected override onRequest(request: string): void {
+		if (method(request) !== 'OPTIONS') {
+			return;
+		}
+
+		this.pending = request;
+	}
+
+	answer(): void {
+		this.receive(buildResponse(this.pending!, 200, { toTag: 'remotetag' }));
+	}
+}
+
 /**
  * The applicants the UA is holding on to. They are the `Message` and
  * `Options` instances that have not closed yet.
@@ -57,6 +75,31 @@ describe('the applicants the UA holds', () => {
 		expect(applicants(ua)).toHaveLength(0);
 
 		await stopUA(ua);
+	});
+
+	test('an OPTIONS in flight is answered while the UA stops', async () => {
+		const socket = new SlowOptionsSocket();
+		const ua = new UA({ sockets: socket, uri: AOR, register: false });
+
+		await startUA(ua);
+
+		let succeeded = false;
+
+		ua.sendOptions({
+			target: REMOTE,
+			eventHandlers: { succeeded: () => (succeeded = true) },
+		});
+
+		const stopped = stopUA(ua);
+
+		socket.answer();
+
+		await stopped;
+
+		// Stopping leaves an applicant alone, so the application hears the
+		// answer and the UA waits for it.
+		expect(succeeded).toBe(true);
+		expect(applicants(ua)).toHaveLength(0);
 	});
 
 	test('a rejected outgoing OPTIONS is let go of too', async () => {
