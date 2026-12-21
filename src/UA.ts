@@ -1805,9 +1805,13 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 			return;
 		}
 
+		// A stopping UA drops the requests it receives, but not an ACK: it
+		// answers an INVITE of ours, and a session that hung up before it
+		// arrived is holding a BYE back until it does. RFC 3261 section 15.
 		if (
 			this.#status === Status.USER_CLOSED &&
-			message instanceof IncomingRequest
+			message instanceof IncomingRequest &&
+			message.method !== Method.ACK
 		) {
 			return;
 		}

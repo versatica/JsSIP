@@ -1250,7 +1250,7 @@ describe('RTCSession', () => {
 		expect(events).toEqual(['muted', 'unmuted']);
 	});
 
-	test('hanging up before the ACK holds the BYE back until it arrives', async () => {
+	test('the BYE held back goes out even if the UA is stopping', async () => {
 		const socket = new CallerSocket();
 		const { ua, session } = await receiveCall(socket);
 
@@ -1276,11 +1276,8 @@ describe('RTCSession', () => {
 
 		expect(beforeAck).toBe(0);
 
-		// The BYE never follows, because stopping the UA closed it before the
-		// ACK arrived and a closed UA drops incoming requests. The ACK does
-		// bring the BYE out while the UA is still running. This expectation
-		// should become 1 once that is fixed.
-		expect(socket.requests('BYE')).toHaveLength(0);
+		// The ACK arrives while the UA is stopping, and the BYE follows it.
+		expect(socket.requests('BYE')).toHaveLength(1);
 	});
 
 	test('the BYE held back goes out once the ACK arrives', async () => {

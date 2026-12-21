@@ -1343,6 +1343,10 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 
 						this.#dialog?.terminate();
 						this.#dialog = undefined;
+
+						// The session is done with the UA now. `#close()` held
+						// this back so that the UA would wait for the ACK.
+						this.emit('@closed');
 					};
 
 					// Send the BYE as soon as the ACK is received...
@@ -2318,7 +2322,12 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 			}
 		}
 
-		this.emit('@closed');
+		// A session holding a BYE back stays registered with the UA until the
+		// BYE is out. Otherwise the UA would see nothing outstanding and
+		// close before the ACK arrives.
+		if (!this.#byeDeferred) {
+			this.emit('@closed');
+		}
 	}
 
 	/**
