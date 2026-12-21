@@ -230,6 +230,13 @@ class PeerSocket extends TestSocket {
 	}
 
 	/**
+	 * Hangs the established call up.
+	 */
+	bye(): void {
+		this.receive(this.inDialog('BYE'));
+	}
+
+	/**
 	 * Sends a NOTIFY within the dialog, carrying only the header fields given,
 	 * so that a suite can leave out header fields a well-formed NOTIFY would
 	 * carry.
@@ -1651,6 +1658,46 @@ describe('call transfer', () => {
 			'SIP/2.0 180 Ringing',
 			'SIP/2.0 200 OK',
 		]);
+	});
+
+	// https://github.com/versatica/JsSIP/issues/556: the peer that asked for
+	// the transfer hangs up before the target answers. The dialog the NOTIFY
+	// travels in is gone by the time there is something to report.
+	test('a transfer reports nothing once the peer that asked has hung up', async () => {
+		class ImpatientSocket extends PeerSocket {
+			protected override onRequest(request: string): void {
+				// The INVITE placed to the transfer target. The peer hangs the
+				// first call up before this one is answered.
+				if (isInvite(request) && ruri(request) === TRANSFER_TARGET) {
+					this.bye();
+				}
+
+				super.onRequest(request);
+			}
+		}
+
+		const socket = new ImpatientSocket();
+		const [ua, session] = await placeCall(socket);
+
+		const asked = once(session, 'refer');
+
+		socket.refer(TRANSFER_TARGET);
+
+		const [transfer] = await asked;
+
+		transfer.accept({ mediaHandler: handler() });
+
+		await delay(150);
+		await stopUA(ua);
+
+		// The 100 went out while the call was still up. What the transfer did
+		// afterwards had no dialog left to report in, and nothing threw.
+		expect(socket.notified()).toEqual(['SIP/2.0 100 Trying']);
+		expect(socket.thrown).toEqual([]);
+
+		// The call to the target was made, and it is not torn down by the
+		// report that could not be sent.
+		expect(socket.requests('INVITE')).toHaveLength(2);
 	});
 
 	test('an attended transfer carries its Replaces into the INVITE', async () => {

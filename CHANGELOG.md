@@ -75,6 +75,7 @@ The media of a call is carried by a `MediaHandler` the application builds and gi
 - RTCSession: A re-INVITE or an UPDATE whose SDP cannot be applied is answered once.
 - RTCSession: A call hung up while a re-offer is still being built ends once.
 - RTCSession: The `sdp` event is emitted once per local description.
+- RTCSession: A transfer no longer throws if the peer that asked for it hangs up before the target answers. The NOTIFY had no dialog left to travel in (#556). Thanks to @ikq for reporting.
 - RTCSession: A call hung up before the ACK of its 2xx arrived sends its BYE even if `UA.stop()` comes first. The BYE used to be lost.
 
 **Other**
