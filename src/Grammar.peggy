@@ -15,6 +15,44 @@
   function setData(value) {
     data = options.data = value;
   }
+
+  // Collect one value of a header field that carries a name-addr, with the
+  // text it was read from.
+  function pushNameAddr(raw) {
+    var header;
+
+    if (!data.nameAddrs) data.nameAddrs = [];
+
+    try {
+      header = new NameAddrHeader(data.uri, data.displayName, data.params);
+      delete data.uri;
+      delete data.displayName;
+      delete data.params;
+    } catch(e) {
+      header = null;
+    }
+
+    data.nameAddrs.push({ 'raw': raw, 'parsed': header });
+  }
+
+  // Report the collected values, or -1 if any of them could not be read.
+  function collectNameAddrs() {
+    var idx;
+
+    // NOTE: A lone STAR in a Contact matches no value, so there is nothing
+    // to collect and nothing to turn down.
+    if (!data.nameAddrs) data.nameAddrs = [];
+
+    for (idx = 0; idx < data.nameAddrs.length; idx++) {
+      if (data.nameAddrs[idx].parsed === null) {
+        setData(-1);
+
+        return;
+      }
+    }
+
+    setData(data.nameAddrs);
+  }
 }
 
 
@@ -429,38 +467,10 @@ Call_ID  =  word ( "@" word )? {
 // CONTACT
 
 Contact             = ( STAR / (contact_param (COMMA contact_param)*) ) {
-                        var idx, length;
-                        // A lone STAR matches no contact_param, so there is
-                        // nothing to collect and nothing to turn down.
-                        if (!data.multiHeader) data.multiHeader = [];
-                        length = data.multiHeader.length;
-                        for (idx = 0; idx < length; idx++) {
-                          if (data.multiHeader[idx].parsed === null) {
-                            setData(null);
-                            break;
-                          }
-                        }
-                        if (data !== null) {
-                          setData(data.multiHeader);
-                        } else {
-                          setData(-1);
-                        }}
+                        collectNameAddrs(); }
 
 contact_param       = (addr_spec / name_addr) (SEMI contact_params)* {
-                        var header;
-                        if(!data.multiHeader) data.multiHeader = [];
-                        try {
-                          header = new NameAddrHeader(data.uri, data.displayName, data.params);
-                          delete data.uri;
-                          delete data.displayName;
-                          delete data.params;
-                        } catch(e) {
-                          header = null;
-                        }
-                        data.multiHeader.push( { 'possition': location().end.offset,
-                                                  'offset': location().start.offset,
-                                                  'parsed': header
-                                                });}
+                        pushNameAddr(text()); }
 
 name_addr           = ( display_name )? LAQUOT SIP_URI RAQUOT
 
@@ -645,9 +655,11 @@ realm               = "realm"i EQUAL realm_value
 
 realm_value         = realm: quoted_string_clean { data.realm = realm; }
 
-domain              = "domain"i EQUAL LDQUOT URI ( SP+ URI )* RDQUOT
-
-URI                 = absoluteURI / abs_path
+// NOTE: The URIs are read as text, as `realm` and `nonce` are. Reading them
+// with the URI rules would record their scheme, host and port on the
+// challenge, since those rules collect what they read.
+domain              = "domain"i EQUAL domain: quoted_string_clean {
+                      data.domain = domain.trim().split(/ +/); }
 
 nonce               = "nonce"i EQUAL nonce_value
 
@@ -678,35 +690,10 @@ option_tag     = token
 // RECORD-ROUTE
 
 Record_Route  = rec_route (COMMA rec_route)* {
-                  var idx, length;
-                  length = data.multiHeader.length;
-                  for (idx = 0; idx < length; idx++) {
-                    if (data.multiHeader[idx].parsed === null) {
-                      setData(null);
-                      break;
-                    }
-                  }
-                  if (data !== null) {
-                    setData(data.multiHeader);
-                  } else {
-                    setData(-1);
-                  }}
+                  collectNameAddrs(); }
 
 rec_route     = name_addr ( SEMI rr_param )* {
-                  var header;
-                  if(!data.multiHeader) data.multiHeader = [];
-                  try {
-                    header = new NameAddrHeader(data.uri, data.displayName, data.params);
-                    delete data.uri;
-                    delete data.displayName;
-                    delete data.params;
-                  } catch(e) {
-                    header = null;
-                  }
-                  data.multiHeader.push( { 'possition': location().end.offset,
-                                            'offset': location().start.offset,
-                                            'parsed': header
-                                          });}
+                  pushNameAddr(text()); }
 
 rr_param      = generic_param
 
@@ -749,9 +736,11 @@ Require       = option_tag (COMMA option_tag)*
 
 // ROUTE
 
-Route        = route_param (COMMA route_param)*
+Route        = route_param (COMMA route_param)* {
+                 collectNameAddrs(); }
 
-route_param  = name_addr ( SEMI rr_param )*
+route_param  = name_addr ( SEMI rr_param )* {
+                 pushNameAddr(text()); }
 
 
 // SUBSCRIPTION-STATE

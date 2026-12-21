@@ -721,14 +721,17 @@ export class IncomingMessage {
 	 * Insert a header of the given name and value into the last position of the
 	 * given header store.
 	 *
+	 * @param parsed - Parsed form of the value, if it is already known.
+	 *
 	 * @internal
 	 */
 	static addHeader(
 		headers: IncomingHeaders,
 		name: string,
-		value: string
+		value: string,
+		parsed?: unknown
 	): void {
-		const header: IncomingHeader = { raw: value };
+		const header: IncomingHeader = { raw: value, parsed };
 
 		name = headerize(name);
 

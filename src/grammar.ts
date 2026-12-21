@@ -256,41 +256,21 @@ export type ReasonHeader = {
 export type ReferToHeader = NameAddrHeader;
 
 /**
- * Result of the `Route` start rule.
- *
- * @remarks
- * - Only the last value is collected if the header field carries several.
- */
-export type RouteHeader = {
-	/**
-	 * URI of the route.
-	 */
-	uri: URI;
-};
-
-/**
  * Result of a rule that collects nothing. It only tells if the text matches.
  */
 export type NotCollected = unknown;
 
 /**
- * One value of a header field that may carry several, as collected by the
- * `Contact` and `Record_Route` start rules.
- *
- * @remarks
- * - The two offsets cut the single value out of the raw header field.
+ * One value of a header field that carries a name-addr, as collected by the
+ * `Contact`, `Record_Route` and `Route` start rules.
  *
  * @internal
  */
-export type MultiHeader = {
+export type NameAddrValue = {
 	/**
-	 * Where the value ends in the raw header field.
+	 * The value as it arrived on the wire.
 	 */
-	possition: number;
-	/**
-	 * Where the value starts in the raw header field.
-	 */
-	offset: number;
+	raw: string;
 	/**
 	 * The value itself.
 	 */
@@ -369,7 +349,7 @@ export type GrammarResults = {
 	/**
 	 * The Contact header field. It may carry several values.
 	 */
-	Contact: MultiHeader[];
+	Contact: NameAddrValue[];
 	/**
 	 * The Content-Disposition header field. Matched but not collected.
 	 */
@@ -425,7 +405,7 @@ export type GrammarResults = {
 	/**
 	 * The Record-Route header field. It may carry several values.
 	 */
-	Record_Route: MultiHeader[];
+	Record_Route: NameAddrValue[];
 	/**
 	 * The Refer-To header field.
 	 */
@@ -439,9 +419,9 @@ export type GrammarResults = {
 	 */
 	Require: NotCollected;
 	/**
-	 * The Route header field.
+	 * The Route header field. It may carry several values.
 	 */
-	Route: RouteHeader;
+	Route: NameAddrValue[];
 	/**
 	 * The Session-Expires header field.
 	 */

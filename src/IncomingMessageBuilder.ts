@@ -126,12 +126,9 @@ export class IncomingMessageBuilder {
 						IncomingMessage.addHeader(
 							this.#headers,
 							'record-route',
-							value.substring(header.possition, header.offset)
+							header.raw,
+							header.parsed
 						);
-						this.#headers['Record-Route']![
-							IncomingMessage.getHeaders(this.#headers, 'record-route').length -
-								1
-						]!.parsed = header.parsed;
 					}
 				}
 
@@ -161,11 +158,9 @@ export class IncomingMessageBuilder {
 						IncomingMessage.addHeader(
 							this.#headers,
 							'contact',
-							value.substring(header.possition, header.offset)
+							header.raw,
+							header.parsed
 						);
-						this.#headers['Contact']![
-							IncomingMessage.getHeaders(this.#headers, 'contact').length - 1
-						]!.parsed = header.parsed;
 					}
 				}
 

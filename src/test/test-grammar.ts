@@ -68,17 +68,21 @@ const objectRules: { rule: Rule; input: string; members: string[] }[] = [
 		input: 'SIP;cause=200;text="Call completed elsewhere";foo=bar',
 		members: ['cause', 'params', 'protocol', 'text'],
 	},
-	{
-		rule: 'Route',
-		input: '<sip:p1.example.com;lr>',
-		members: ['uri'],
-	},
+
 	{
 		rule: 'WWW_Authenticate',
 		input:
-			'Digest realm="a", nonce="c", opaque="d", stale=true, algorithm=MD5' +
-			', qop="auth"',
-		members: ['algorithm', 'nonce', 'opaque', 'qop', 'realm', 'stale'],
+			'Digest realm="a", domain="sip:b.example.com", nonce="c"' +
+			', opaque="d", stale=true, algorithm=MD5, qop="auth"',
+		members: [
+			'algorithm',
+			'domain',
+			'nonce',
+			'opaque',
+			'qop',
+			'realm',
+			'stale',
+		],
 	},
 	{
 		rule: 'Proxy_Authenticate',
@@ -156,6 +160,10 @@ const multiRules: { rule: Rule; input: string }[] = [
 		rule: 'Record_Route',
 		input: '<sip:p1.example.com;lr>, <sip:p2.example.com;lr>',
 	},
+	{
+		rule: 'Route',
+		input: '<sip:p1.example.com;lr>, <sip:p2.example.com;lr>',
+	},
 ];
 
 /**
@@ -217,12 +225,12 @@ describe('grammar', () => {
 			expectParsed(parsed);
 			expect(Array.isArray(parsed)).toBe(true);
 
-			const values = parsed as grammar.MultiHeader[];
+			const values = parsed as grammar.NameAddrValue[];
 
 			expect(values).toHaveLength(2);
 
 			for (const value of values) {
-				expect(membersOf(value)).toEqual(['offset', 'parsed', 'possition']);
+				expect(membersOf(value)).toEqual(['parsed', 'raw']);
 				expect(value.parsed).toBeInstanceOf(NameAddrHeader);
 			}
 		});

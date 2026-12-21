@@ -431,6 +431,23 @@ describe('parser', () => {
 		expect(auth.opaque).toBe('00000188');
 	});
 
+	// RFC 3261 section 20.44. The URIs used to be read with the URI rules,
+	// which left their scheme, host and port on the challenge.
+	test('the domain of a challenge is a list of URIs', () => {
+		const data =
+			'Digest realm="a", domain="sip://p1.example.com:5060/x  sip:p2.example.com", nonce="c"';
+		const auth = grammar.parse(data, 'challenge');
+
+		expectParsed(auth);
+		expect(auth.domain).toEqual([
+			'sip://p1.example.com:5060/x',
+			'sip:p2.example.com',
+		]);
+		expect(auth).not.toHaveProperty('scheme');
+		expect(auth).not.toHaveProperty('host');
+		expect(auth).not.toHaveProperty('port');
+	});
+
 	test('parse Event', () => {
 		const data = 'Presence;Param1=QWe;paraM2';
 		const event = grammar.parse(data, 'Event');
