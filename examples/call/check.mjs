@@ -82,6 +82,21 @@ async function serve() {
 
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 
+/** The codec each side lists first in the SDP it created last. */
+const FIRST_CODEC = `
+	const codec = name => {
+		const sdp = window.handlers[name].connection.localDescription.sdp;
+		const lines = sdp.split(/\\r?\\n/);
+		const media = lines.find(line => line.startsWith('m=audio'));
+		const first = media.split(' ')[3];
+		const rtpmap = lines.find(line => line.startsWith('a=rtpmap:' + first + ' '));
+
+		return rtpmap.split(' ')[1];
+	};
+
+	return JSON.stringify({ alice: codec('alice'), bob: codec('bob') });
+`;
+
 /** What alice's audio is doing: the mute she reports, and her track. */
 const ALICE_AUDIO = `
 	const audio = window.handlers.alice.connection
@@ -595,6 +610,59 @@ const SCENARIOS = [
 			},
 		],
 	},
+
+	// The application owns the peer connection, so it picks the codecs itself.
+	// Nothing in the library stands between it and `setCodecPreferences()`.
+	// Both sides here ask for PCMU first, in the 'sdp:creating' event of
+	// their handler.
+	{
+		title: 'codecs the application asks for',
+		video: false,
+		pcmuFirst: true,
+		established: {
+			alice: {
+				directions: 'audio sendrecv/sendrecv',
+				sending: 'flowing',
+				receiving: 'flowing',
+				log: ['local offer sendrecv', 'remote answer sendrecv'],
+			},
+			bob: {
+				directions: 'audio sendrecv/sendrecv',
+				sending: 'flowing',
+				receiving: 'flowing',
+				log: ['remote offer sendrecv', 'local answer sendrecv'],
+			},
+		},
+		// The first offer and the first answer, so the call starts on PCMU.
+		inspect: {
+			what: 'the call comes up on PCMU',
+			expression: FIRST_CODEC,
+			expected: '{"alice":"PCMU/8000","bob":"PCMU/8000"}',
+		},
+		steps: [
+			{
+				// Every later SDP is reported too, so the choice holds.
+				click: 'aliceRenegotiate',
+				alice: {
+					directions: 'audio sendrecv/sendrecv',
+					sending: 'flowing',
+					receiving: 'flowing',
+					log: ['local offer sendrecv', 'remote answer sendrecv'],
+				},
+				bob: {
+					directions: 'audio sendrecv/sendrecv',
+					sending: 'flowing',
+					receiving: 'flowing',
+					log: ['remote offer sendrecv', 'local answer sendrecv'],
+				},
+				inspect: {
+					what: 'the re-offer and its answer stay on PCMU',
+					expression: FIRST_CODEC,
+					expected: '{"alice":"PCMU/8000","bob":"PCMU/8000"}',
+				},
+			},
+		],
+	},
 ];
 
 const server = await serve();
@@ -872,6 +940,7 @@ async function establish({
 	video = true,
 	useUpdate = false,
 	startMuted = false,
+	pcmuFirst = false,
 }) {
 	await page.reload();
 
@@ -880,6 +949,8 @@ async function establish({
 	await tick('video', video);
 	await tick('useUpdate', useUpdate);
 	await tick('aliceStartMuted', startMuted);
+	await tick('alicePcmuFirst', pcmuFirst);
+	await tick('bobPcmuFirst', pcmuFirst);
 
 	await click('start');
 	await page.waitFor('the media', 'window.mediaStream');

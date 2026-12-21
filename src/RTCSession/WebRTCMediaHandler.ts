@@ -52,6 +52,24 @@ export type WebRTCMediaHandlerOptions = {
  */
 export type WebRTCMediaHandlerEvents = MediaHandlerEvents & {
 	/**
+	 * The local SDP is about to be created. Every transceiver of the call is
+	 * there already, so this is the moment to change them.
+	 *
+	 * @remarks
+	 * - A listener runs before the SDP is created, so what it changes is in
+	 *   that SDP. The work has to be done synchronously.
+	 *
+	 * @example
+	 * ```ts
+	 * mediaHandler.on('sdp:creating', () => {
+	 * 	for (const transceiver of mediaHandler.connection.getTransceivers()) {
+	 * 		transceiver.setCodecPreferences(codecs);
+	 * 	}
+	 * });
+	 * ```
+	 */
+	'sdp:creating': [type: 'offer' | 'answer'];
+	/**
 	 * A new ICE candidate, found while the SDP is being built. The
 	 * application can send the SDP early. Call `ready` to stop waiting for
 	 * more candidates.
@@ -464,6 +482,10 @@ export class WebRTCMediaHandler
 
 		// Apply the hold first, so that the SDP below already says it.
 		await this.#applyHold();
+
+		// The transceivers are all there now. The application works on them
+		// here, and the SDP below carries what it did.
+		this.emit('sdp:creating', type);
 
 		let description;
 

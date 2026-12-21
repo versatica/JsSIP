@@ -102,6 +102,24 @@ function useMediaHandler(name: 'alice' | 'bob'): WebRTCMediaHandler {
 
 	const handler = new WebRTCMediaHandler({ tracks });
 
+	// The codec the side wants first. The transceivers it is set on only
+	// exist while an SDP is created, and the handler reports that moment.
+	if (checked(`${name}PcmuFirst`)) {
+		handler.on('sdp:creating', () => {
+			const codecs = RTCRtpSender.getCapabilities('audio')?.codecs ?? [];
+			const preferred = [
+				...codecs.filter(codec => /pcmu/i.test(codec.mimeType)),
+				...codecs.filter(codec => !/pcmu/i.test(codec.mimeType)),
+			];
+
+			for (const transceiver of handler.connection.getTransceivers()) {
+				if (transceiver.receiver.track.kind === 'audio') {
+					transceiver.setCodecPreferences(preferred);
+				}
+			}
+		});
+	}
+
 	handlers[name] = handler;
 
 	handler.connection.addEventListener('track', ({ streams }) => {

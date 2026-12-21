@@ -1060,6 +1060,76 @@ describe('RTCSession', () => {
 		expect(socket.requests('BYE')).toHaveLength(0);
 	});
 
+	// The application works on the transceivers in the 'sdp:creating' event,
+	// which is the only moment an answer has: its transceivers come from the
+	// offer of the peer, applied within answer().
+	test('the media handler reports every SDP it is about to build', async () => {
+		const socket = new CallerSocket();
+		const { ua, session } = await receiveCall(socket);
+		const mediaHandler = handler();
+		const reported: string[] = [];
+
+		mediaHandler.on('sdp:creating', type => {
+			reported.push(type);
+
+			// The transceivers of the offer of the peer are there already, and
+			// the answer carries what is set on them here.
+			for (const transceiver of mediaHandler.connection.getTransceivers()) {
+				transceiver.direction = 'sendonly';
+			}
+		});
+
+		session.answer({ mediaHandler });
+
+		await once(session, 'confirmed');
+
+		const ok = socket
+			.responses('INVITE')
+			.find(answer => status(answer) === 200)!;
+		const direction = /^a=(sendrecv|sendonly|recvonly|inactive)$/m.exec(
+			body(ok)
+		)?.[1];
+
+		await hangUp(ua, session);
+
+		// One SDP was built, the answer, and the event said so.
+		expect(reported).toEqual(['answer']);
+		expect(direction).toBe('sendonly');
+	});
+
+	// An application that would rather not listen can add the transceiver
+	// itself before the call, and work on that one. Only the side that offers
+	// can do it: the transceivers of an answer come from the peer.
+	test('a transceiver the application added is the one the call uses', async () => {
+		const socket = new PeerSocket();
+		const ua = new UA({
+			sockets: socket,
+			uri: LOCAL_URI,
+			contactUri: LOCAL_CONTACT,
+			register: false,
+		});
+
+		await startUA(ua);
+
+		const mediaHandler = handler();
+		const mine = mediaHandler.connection.addTransceiver('audio', {
+			direction: 'sendrecv',
+		});
+
+		const session = ua.call({ target: PEER_URI, mediaHandler });
+
+		await once(session, 'confirmed');
+
+		const used = mediaHandler.connection.getTransceivers();
+
+		await hangUp(ua, session);
+
+		// The call put its track on that transceiver instead of adding one of
+		// its own, so whatever the application set on it holds.
+		expect(used).toEqual([mine]);
+		expect(mine.sender.track?.kind).toBe('audio');
+	});
+
 	test('an answer that cannot form a dialog fails the call', async () => {
 		const socket = new PeerSocket();
 		const ua = new UA({
