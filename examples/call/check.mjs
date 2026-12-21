@@ -74,6 +74,18 @@ async function serve() {
 
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 
+/** What alice's audio is doing: the mute she reports, and her track. */
+const ALICE_AUDIO = `
+	const audio = window.handlers.alice.connection
+		.getSenders()
+		.find(sender => sender.track && sender.track.kind === 'audio');
+
+	return JSON.stringify({
+		muted: window.sessions.alice.isMuted().audio,
+		enabled: audio ? audio.track.enabled : 'no audio sender',
+	});
+`;
+
 /**
  * The scenarios: the buttons to click and the expected result of each click.
  *
@@ -399,16 +411,7 @@ const SCENARIOS = [
 				},
 				inspect: {
 					what: 'the audio alice muted while held is still muted',
-					expression: `
-						const audio = window.handlers.alice.connection
-							.getSenders()
-							.find(sender => sender.track && sender.track.kind === 'audio');
-
-						return JSON.stringify({
-							muted: window.sessions.alice.isMuted().audio,
-							enabled: audio ? audio.track.enabled : 'no audio sender',
-						});
-					`,
+					expression: ALICE_AUDIO,
 					expected: '{"muted":true,"enabled":false}',
 				},
 			},
@@ -530,6 +533,56 @@ const SCENARIOS = [
 						'unhold (remote)',
 						'local answer sendrecv',
 					],
+				},
+			},
+		],
+	},
+
+	{
+		title: 'a call alice starts muted',
+		video: false,
+		startMuted: true,
+		established: {
+			alice: {
+				directions: 'audio sendrecv/sendrecv',
+				sending: 'flowing',
+				receiving: 'flowing',
+				log: ['local offer sendrecv', 'remote answer sendrecv'],
+			},
+			bob: {
+				directions: 'audio sendrecv/sendrecv',
+				sending: 'flowing',
+				receiving: 'flowing',
+				log: ['remote offer sendrecv', 'local answer sendrecv'],
+			},
+		},
+		// The microphone alice handed over was muted already. The call leaves
+		// it off and says that she is muted.
+		inspect: {
+			what: 'the call comes up muted',
+			expression: ALICE_AUDIO,
+			expected: '{"muted":true,"enabled":false}',
+		},
+		steps: [
+			{
+				click: 'aliceUnmute',
+				alice: {
+					directions: 'audio sendrecv/sendrecv',
+					sending: 'flowing',
+					receiving: 'flowing',
+					log: ['unmuted (audio)'],
+				},
+				bob: {
+					directions: 'audio sendrecv/sendrecv',
+					sending: 'flowing',
+					receiving: 'flowing',
+					log: [],
+				},
+				// Unmuting is what opens the microphone.
+				inspect: {
+					what: 'the microphone is open once alice unmutes',
+					expression: ALICE_AUDIO,
+					expected: '{"muted":false,"enabled":true}',
 				},
 			},
 		],
@@ -766,14 +819,28 @@ async function snapshot(seen) {
 	return state;
 }
 
+/** Read something out of the page, if the scenario or the step asks for it. */
+async function inspect({ inspect: wanted }) {
+	if (!wanted) {
+		return;
+	}
+
+	compare(wanted.what, await page.evaluate(wanted.expression), wanted.expected);
+}
+
 /** Reload the page and set up a call between the two sides. */
-async function establish({ video = true, useUpdate = false }) {
+async function establish({
+	video = true,
+	useUpdate = false,
+	startMuted = false,
+}) {
 	await page.reload();
 
-	// They are read when the media is captured and when a re-offer is sent,
-	// so set them first.
+	// They are read when the media is captured, when the handler is built
+	// and when a re-offer is sent, so set them first.
 	await tick('video', video);
 	await tick('useUpdate', useUpdate);
+	await tick('aliceStartMuted', startMuted);
 
 	await click('start');
 	await page.waitFor('the media', 'window.mediaStream');
@@ -830,6 +897,8 @@ try {
 			}
 		}
 
+		await inspect(scenario);
+
 		for (const step of scenario.steps) {
 			log(`  ${step.click}`);
 
@@ -842,13 +911,7 @@ try {
 				compare(name, state[name], step[name]);
 			}
 
-			if (step.inspect) {
-				compare(
-					step.inspect.what,
-					await page.evaluate(step.inspect.expression),
-					step.inspect.expected
-				);
-			}
+			await inspect(step);
 		}
 	}
 } finally {

@@ -90,9 +90,17 @@ function useMediaHandler(name: 'alice' | 'bob'): WebRTCMediaHandler {
 	// NOTE: A clone of its own for each side. `track.enabled`, which is what
 	// mute sets, belongs to the track rather than to the sender, so sharing
 	// one capture between the two of them would have either side mute both.
-	const handler = new WebRTCMediaHandler({
-		tracks: mediaStream?.clone().getTracks() ?? [],
-	});
+	const tracks = mediaStream?.clone().getTracks() ?? [];
+
+	// A microphone the application has muted before the call starts. The
+	// call leaves it off and reports the side as muted.
+	if (checked(`${name}StartMuted`)) {
+		for (const track of tracks) {
+			track.enabled = false;
+		}
+	}
+
+	const handler = new WebRTCMediaHandler({ tracks });
 
 	handlers[name] = handler;
 

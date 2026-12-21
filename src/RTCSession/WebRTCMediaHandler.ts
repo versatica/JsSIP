@@ -37,6 +37,9 @@ export type WebRTCMediaHandlerOptions = {
 	 * - A handler with no tracks sends nothing. Use
 	 *   {@link WebRTCMediaHandler.setDirection} with `recvonly` to receive a
 	 *   kind the call does not send.
+	 * - A track given disabled is a track the application has muted. The
+	 *   handler leaves it off, and {@link WebRTCMediaHandler.isMuted} says
+	 *   so.
 	 *
 	 * @defaultValue None.
 	 */
@@ -80,6 +83,16 @@ export type WebRTCMediaHandlerEvents = MediaHandlerEvents & {
 };
 
 /**
+ * Whether the tracks of a kind are all muted. A kind with no track is not
+ * muted.
+ */
+function isKindMuted(tracks: MediaStreamTrack[], kind: MediaKind): boolean {
+	const trackGroup = tracks.filter(track => track.kind === kind);
+
+	return trackGroup.length > 0 && trackGroup.every(track => !track.enabled);
+}
+
+/**
  * The media of a call, over a `RTCPeerConnection`.
  *
  * @example
@@ -109,8 +122,9 @@ export class WebRTCMediaHandler
 	#iceReady = false;
 	// True while we hold the call.
 	#held = false;
-	#audioMuted = false;
-	#videoMuted = false;
+	// A kind starts muted if the tracks given for it are disabled.
+	#audioMuted: boolean;
+	#videoMuted: boolean;
 	// Track of each sender before the hold. `resume()` puts them back.
 	readonly #heldTracks: Map<RTCRtpSender, MediaStreamTrack> = new Map();
 	// MediaDirection asked for, per kind. Hold limits it, it does not replace
@@ -127,6 +141,8 @@ export class WebRTCMediaHandler
 
 		this.#connection = new RTCPeerConnection(pcConfig);
 		this.#localMediaStream = new MediaStream(tracks);
+		this.#audioMuted = isKindMuted(tracks, 'audio');
+		this.#videoMuted = isKindMuted(tracks, 'video');
 
 		this.#connection.addEventListener('iceconnectionstatechange', () => {
 			if (this.#connection.iceConnectionState === 'failed') {

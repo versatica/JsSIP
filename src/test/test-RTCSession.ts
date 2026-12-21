@@ -1200,6 +1200,41 @@ describe('RTCSession', () => {
 		expect(answerDirection).toBe('sendonly');
 	});
 
+	test('a track given muted stays muted, and is reported as such', async () => {
+		const socket = new CallerSocket();
+		const { ua, session } = await receiveCall(socket);
+
+		const tracks = fakeTracks({ audio: true });
+
+		// The application hands over a microphone it has muted itself.
+		tracks[0]!.enabled = false;
+
+		const mediaHandler = new WebRTCMediaHandler({ tracks });
+
+		session.answer({ mediaHandler });
+
+		await once(session, 'confirmed');
+
+		const muted = session.isMuted();
+		const enabled = tracks[0]!.enabled;
+
+		// Unmuting is what opens the microphone.
+		session.unmute({ audio: true, video: false });
+
+		const unmuted = session.isMuted();
+		const enabledAgain = tracks[0]!.enabled;
+
+		await hangUp(ua, session);
+
+		// `enabled` belongs to the application. The call does not open a
+		// microphone the application closed.
+		expect(enabled).toBe(false);
+		expect(muted).toEqual({ audio: true, video: false });
+
+		expect(enabledAgain).toBe(true);
+		expect(unmuted).toEqual({ audio: false, video: false });
+	});
+
 	// https://github.com/versatica/JsSIP/issues/685: mute() threw before the
 	// call was answered. The mute flag was already set, so the call could not
 	// be muted after that.
