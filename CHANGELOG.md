@@ -50,6 +50,8 @@ The media of a call is carried by a `MediaHandler` the application builds and gi
 **Fixes**
 
 - `message.parseHeader()` returns `undefined` for a header field the grammar has no rule for, such as `X-Foo`. It used to throw.
+- A URI keeps its host when it carries a `maddr` parameter. `sip:bob@biloxi.example.com;maddr=10.0.0.9`.
+- A Via keeps its host and its host type when it carries a `maddr`, a `received` or any parameter whose value is a host.
 - RTCSession: A held call no longer sends media.
 - RTCSession: Holding no longer disables the tracks of the local stream, which stopped the application's own preview.
 - RTCSession: A re-INVITE or an UPDATE that re-offers the call while we hold is answered holding (#977). Thanks to @jschwinn for reporting.

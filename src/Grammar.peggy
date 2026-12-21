@@ -174,15 +174,28 @@ password        = ( unreserved / escaped / "&" / "=" / "+" / "$" / "," )* {
 
 hostport        = host ( ":" port )?
 
-host            = ( hostname / IPv4address / IPv6reference ) {
-                    data.host = text().toLowerCase();
-                    return data.host; }
+// NOTE: `host` and `via_host` are the only rules that record the host of a
+// message. A parameter that carries a host, such as `maddr`, matches
+// `host_value` instead, so that it does not overwrite them.
+
+host            = host: hostname      { data.host = host.toLowerCase();
+                                        data.hostType = 'domain';
+                                        return data.host; }
+                / host: IPv4address   { data.host = host.toLowerCase();
+                                        data.hostType = 'IPv4';
+                                        return data.host; }
+                / host: IPv6reference { data.host = host.toLowerCase();
+                                        data.hostType = 'IPv6';
+                                        return data.host; }
+
+// A host read as the value of something else. Nothing is collected.
+host_value      = host: ( hostname / IPv4address / IPv6reference ) {
+                    return host.toLowerCase(); }
 
 // 'hostname' grammar is relaxed from RFC 3261:
 // 'domainlabel' and 'toplabel' can end with dash or hypen
 
 hostname        = ( domainlabel "." )* toplabel  "." ? {
-                  data.hostType = 'domain';
                   return text(); }
 
 domainlabel     = alphanum ( alphanum / "-" / "_" )*
@@ -190,7 +203,6 @@ domainlabel     = alphanum ( alphanum / "-" / "_" )*
 toplabel        = ALPHA ( alphanum / "-" / "_" )*
 
 IPv6reference   = "[" IPv6address "]" {
-                    data.hostType = 'IPv6';
                     return text(); }
 
 IPv6address     = ( h16 ":" h16 ":" h16 ":" h16 ":" h16 ":" h16 ":" ls32
@@ -209,7 +221,6 @@ IPv6address     = ( h16 ":" h16 ":" h16 ":" h16 ":" h16 ":" h16 ":" ls32
                   / h16 (":" h16)? (":" h16)? (":" h16)? (":" h16)? (":" h16)? "::" h16
                   / h16 (":" h16)? (":" h16)? (":" h16)? (":" h16)? (":" h16)? (":" h16)? "::"
                   ) {
-                  data.hostType = 'IPv6';
                   return text(); }
 
 
@@ -219,7 +230,6 @@ ls32            = ( h16 ":" h16 ) / IPv4address
 
 
 IPv4address     = dec_octet "." dec_octet "." dec_octet "." dec_octet {
-                    data.hostType = 'IPv4';
                     return text(); }
 
 dec_octet       = "25" [\x30-\x35]          // 250-255
@@ -261,7 +271,7 @@ ttl_param         = "ttl="i ttl: ttl {
                       if(!data.params) data.params = new Map();
                       data.params.set('ttl', ttl); }
 
-maddr_param       = "maddr="i maddr: host {
+maddr_param       = "maddr="i maddr: host_value {
                       if(!data.uriParams) data.uriParams = new Map();
                       data.uriParams.set('maddr', maddr); }
 
@@ -491,7 +501,7 @@ generic_param       = param: token  value: ( EQUAL gen_value )? {
                         data.params.set(param.toLowerCase(),
                           value === null ? undefined : value[1]);}
 
-gen_value           = token / host / quoted_string
+gen_value           = token / host_value / quoted_string
 
 
 // CONTENT-DISPOSITION
@@ -810,7 +820,7 @@ via_params        = via_ttl / via_maddr / via_received / via_branch / response_p
 via_ttl           = "ttl"i EQUAL via_ttl_value: ttl {
                       data.ttl = via_ttl_value; }
 
-via_maddr         = "maddr"i EQUAL via_maddr: host {
+via_maddr         = "maddr"i EQUAL via_maddr: host_value {
                       data.maddr = via_maddr; }
 
 via_received      = "received"i EQUAL via_received: (IPv4address / IPv6address) {
@@ -838,8 +848,12 @@ transport         = via_transport: ("UDP"i / "TCP"i / "TLS"i / "SCTP"i / other_t
 
 sent_by           = via_host ( COLON via_port )?
 
-via_host          = ( IPv4address / IPv6reference / hostname ) {
-                      data.host = text(); }
+via_host          = host: IPv4address   { data.host = host;
+                                          data.hostType = 'IPv4'; }
+                  / host: IPv6reference { data.host = host;
+                                          data.hostType = 'IPv6'; }
+                  / host: hostname      { data.host = host;
+                                          data.hostType = 'domain'; }
 
 via_port          = via_sent_by_port: (DIGIT ? DIGIT ? DIGIT ? DIGIT ? DIGIT ?) {
                       data.port = parseInt(via_sent_by_port.join('')); }

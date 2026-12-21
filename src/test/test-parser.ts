@@ -331,6 +331,83 @@ describe('parser', () => {
 		);
 	});
 
+	// NOTE: `maddr` names where to send, not who to address. The rule that
+	// reads it used to record the host of the message too.
+	describe('a parameter that carries a host', () => {
+		test('a URI keeps its own host', () => {
+			const uri = URI.parse(
+				'sip:bob@biloxi.example.com;maddr=edge.atlanta.example.net'
+			);
+
+			expectDefined(uri);
+			expect(uri.host).toBe('biloxi.example.com');
+			expect(uri.getParam('maddr')).toBe('edge.atlanta.example.net');
+			expect(uri.toString()).toBe(
+				'sip:bob@biloxi.example.com;maddr=edge.atlanta.example.net'
+			);
+		});
+
+		test('a Via keeps its own host and host type', () => {
+			const via = grammar.parse(
+				'SIP/2.0/WSS alice.example.com;branch=z9hG4bK1;maddr=203.0.113.7',
+				'Via'
+			);
+
+			expectParsed(via);
+			expect(via.host).toBe('alice.example.com');
+			expect(via.hostType).toBe('domain');
+			expect(via.maddr).toBe('203.0.113.7');
+		});
+
+		test('a received parameter does not change the host type', () => {
+			const via = grammar.parse(
+				'SIP/2.0/WSS df7jal23ls0d.invalid;branch=z9;received=5.6.7.8',
+				'Via'
+			);
+
+			expectParsed(via);
+			expect(via.host).toBe('df7jal23ls0d.invalid');
+			expect(via.hostType).toBe('domain');
+			expect(via.received).toBe('5.6.7.8');
+		});
+
+		test('a generic parameter does not change the host', () => {
+			const via = grammar.parse(
+				'SIP/2.0/UDP host.example.com;branch=z9;foo=[2001:DB8::1]',
+				'Via'
+			);
+
+			expectParsed(via);
+			expect(via.host).toBe('host.example.com');
+			expect(via.hostType).toBe('domain');
+		});
+
+		test('a Contact keeps the host of its URI', () => {
+			const contacts = grammar.parse(
+				'<sip:bob@biloxi.example.com;maddr=edge.example.net>;expires=60',
+				'Contact'
+			);
+
+			expectParsed(contacts);
+			expect(contacts[0]!.parsed.uri.host).toBe('biloxi.example.com');
+		});
+
+		test('a Request-URI keeps its host', () => {
+			const line = grammar.parse(
+				'INVITE sip:bob@biloxi.example.com;maddr=192.0.2.4 SIP/2.0',
+				'Request_Response'
+			);
+
+			expectParsed(line);
+
+			if (!('method' in line)) {
+				throw new Error('the first line was not read as a request line');
+			}
+
+			expect(line.uri?.host).toBe('biloxi.example.com');
+		});
+	});
+
 	test('parse CSeq', () => {
 		const data = '123456  CHICKEN';
 		const cseq = grammar.parse(data, 'CSeq');
