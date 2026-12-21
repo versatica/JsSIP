@@ -1105,16 +1105,13 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 			expires = Number(request.getHeader('expires')) * 1000;
 		}
 
-		// Set the toTag before
-		// replying a response code that will create a dialog.
+		// A reply that creates the dialog carries the To tag, so it goes on
+		// before any reply is sent.
 		request.toTag = utils.newTag();
 
-		/**
-		 * A dialog creation error can only be caused by the received request,
-		 * since the To tag is set above.
-		 *
-		 * NOTE: `_createDialog()` reports it through the 'failed' event.
-		 */
+		// NOTE: The request is refused and nothing is reported. The
+		// application has not seen this call yet, so a 'failed' event would
+		// reach nobody.
 		if (!this.#createDialog(request, 'UAS', true)) {
 			request.reply(400, 'Error creating dialog');
 
@@ -1210,14 +1207,16 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 
 		this.#status = Status.ANSWERED;
 
-		/**
-		 * A dialog creation error can only be caused by the received request,
-		 * since the To tag is set above.
-		 *
-		 * NOTE: `_createDialog()` reports it through the 'failed' event.
-		 */
+		// Only the request can be at fault here. The To tag is ours, and the
+		// early dialog was created out of the same request.
 		if (!this.#createDialog(request, 'UAS')) {
 			request.reply(400, 'Error creating dialog');
+
+			this.#failed({
+				originator: 'remote',
+				cause: Cause.INTERNAL_ERROR,
+				message: request,
+			});
 
 			return;
 		}
@@ -2543,6 +2542,13 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 		return event.sdp;
 	}
 
+	/**
+	 * Create the dialog of the call, early or confirmed.
+	 *
+	 * @returns False if the message cannot form a dialog. The caller says
+	 *   what that means for the call: only a caller the application can hear
+	 *   reports it.
+	 */
 	#createDialog(
 		message: IncomingMessage,
 		type: DialogType,
@@ -2572,12 +2578,6 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 						DialogStatus.EARLY
 					);
 				} catch {
-					this.#failed({
-						originator: 'remote',
-						cause: Cause.INTERNAL_ERROR,
-						message: message as IncomingRequest | IncomingResponse,
-					});
-
 					return false;
 				}
 
@@ -2616,12 +2616,6 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 			try {
 				dialog = this.#ua.createDialog(message, type);
 			} catch {
-				this.#failed({
-					originator: 'remote',
-					cause: Cause.INTERNAL_ERROR,
-					message: message as IncomingRequest | IncomingResponse,
-				});
-
 				return false;
 			}
 
@@ -3258,8 +3252,13 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 
 				// Create Early Dialog if 1XX comes with contact.
 				if (response.hasHeader('contact')) {
-					// An error on dialog creation will fire 'failed' event.
 					if (!this.#createDialog(response, 'UAC', true)) {
+						this.#failed({
+							originator: 'remote',
+							cause: Cause.INTERNAL_ERROR,
+							message: response,
+						});
+
 						break;
 					}
 				}
@@ -3306,8 +3305,13 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 					break;
 				}
 
-				// An error on dialog creation will fire 'failed' event.
 				if (!this.#createDialog(response, 'UAC')) {
+					this.#failed({
+						originator: 'remote',
+						cause: Cause.INTERNAL_ERROR,
+						message: response,
+					});
+
 					break;
 				}
 
@@ -3670,7 +3674,8 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 			);
 		}
 
-		// An error on dialog creation will fire 'failed' event.
+		// NOTE: Nothing is reported if the dialog cannot be created. Whoever
+		// is ending the call this way reports the failure itself.
 		if (this.#dialog || this.#createDialog(response, 'UAC')) {
 			this.sendRequest(Method.ACK);
 			this.sendRequest(Method.BYE, {

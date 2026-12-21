@@ -289,6 +289,10 @@ class PeerSocket extends TestSocket {
 		});
 	}
 
+	// Whether the answers to an INVITE carry a Contact. Without one the call
+	// has no dialog to live in.
+	contact = true;
+
 	// Media directions of the SDP offers the UA has sent, in order.
 	directions(): (string | undefined)[] {
 		return this.requests('INVITE').map(
@@ -312,7 +316,8 @@ class PeerSocket extends TestSocket {
 		return buildResponse(request, code, {
 			// A 100 Trying creates nothing, so it gets no tag of ours.
 			toTag: code > 100 ? PEER_TAG : undefined,
-			extraHeaders: isInvite(request) ? [`Contact: <${PEER_CONTACT}>`] : [],
+			extraHeaders:
+				isInvite(request) && this.contact ? [`Contact: <${PEER_CONTACT}>`] : [],
 			contentType: answersTheOffer ? 'application/sdp' : undefined,
 			body: answersTheOffer ? sdp(1, [this.answerDirection]) : undefined,
 		});
@@ -1046,6 +1051,34 @@ describe('RTCSession', () => {
 		// A failed INVITE is still acknowledged, and no BYE follows it.
 		expect(socket.requests('ACK')).toHaveLength(1);
 		expect(socket.requests('BYE')).toHaveLength(0);
+	});
+
+	test('an answer that cannot form a dialog fails the call', async () => {
+		const socket = new PeerSocket();
+		const ua = new UA({
+			sockets: socket,
+			uri: LOCAL_URI,
+			contactUri: LOCAL_CONTACT,
+			register: false,
+		});
+
+		// RFC 3261 section 12.1.2: the dialog remembers the peer in the
+		// Contact of its answer. Without it there is no dialog.
+		socket.contact = false;
+
+		await startUA(ua);
+
+		const session = ua.call({ target: PEER_URI, mediaHandler: handler() });
+
+		const [failure] = await once(session, 'failed');
+
+		await stopUA(ua);
+
+		// The application hears it, because the call reached it first.
+		expect(failure).toMatchObject({
+			originator: 'remote',
+			cause: common.Cause.INTERNAL_ERROR,
+		});
 	});
 
 	// The media handler failed. Only the session can end the call.
