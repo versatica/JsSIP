@@ -4,11 +4,50 @@
  * @module SocketHandler
  */
 
+import type { EnhancedEventEmitter } from './enhancedEvents.js';
 import * as grammar from './grammar.js';
 import { Logger } from './Logger.js';
 import { isFunction, isString } from './utils.js';
 
 const logger = new Logger('SocketHandler');
+
+/**
+ * Reported when the socket goes down.
+ */
+export type SocketDisconnectedEvent = {
+	/**
+	 * Whether an error took the socket down.
+	 */
+	error: boolean;
+	/**
+	 * Code the socket closed with, if it gave one.
+	 */
+	code?: number;
+	/**
+	 * Reason the socket closed with, if it gave one.
+	 */
+	reason?: string;
+};
+
+/**
+ * What a socket handler reports to us.
+ */
+export type SocketHandlerEvents = {
+	/**
+	 * The socket can send and receive data. Report it once
+	 * {@link SocketHandler.connect} has got the socket up.
+	 */
+	connect: [];
+	/**
+	 * The socket can no longer send or receive. Report it if it goes down on
+	 * its own, and if {@link SocketHandler.connect} cannot get it up.
+	 */
+	disconnect: [event: SocketDisconnectedEvent];
+	/**
+	 * A full SIP message arrived.
+	 */
+	data: [data: string | ArrayBuffer];
+};
 
 /**
  * Abstracts us from the mechanism used to send and receive SIP traffic.
@@ -20,6 +59,12 @@ const logger = new Logger('SocketHandler');
  * @remarks
  * - {@link WebSocketHandler} is the implementation shipped for browser
  *   environments.
+ * - A handler reports what the socket is doing through the events of
+ *   {@link SocketHandlerEvents}, so it is an event emitter. One written by
+ *   the application extends the `EnhancedEventEmitter` of the
+ *   `jssip/enhancedEvents` module, as {@link WebSocketHandler} does. It
+ *   carries the API of the `EventEmitter` of Node, with the events of the
+ *   handler typed.
  *
  * @example
  * ```ts
@@ -27,7 +72,7 @@ const logger = new Logger('SocketHandler');
  * const ua = new JsSIP.UA({ sockets: socket, uri: 'sip:alice@example.com' });
  * ```
  */
-export interface SocketHandler {
+export interface SocketHandler extends EnhancedEventEmitter<SocketHandlerEvents> {
 	/**
 	 * URI of the remote peer, as given to the implementation. Only used for
 	 * logging.
@@ -49,9 +94,8 @@ export interface SocketHandler {
 	 * Called by us when the socket is needed for sending and receiving data.
 	 *
 	 * @remarks
-	 * - Call {@link SocketHandler.onconnect} as soon as the socket is ready.
-	 *   Call {@link SocketHandler.ondisconnect} if it cannot connect or is not
-	 *   usable.
+	 * - Report `connect` as soon as the socket is ready, and `disconnect` if
+	 *   it cannot be got up.
 	 */
 	connect(): void;
 
@@ -59,7 +103,7 @@ export interface SocketHandler {
 	 * Called by us when the socket is no longer needed for now.
 	 *
 	 * @remarks
-	 * - Event handlers called after this one are ignored.
+	 * - Anything reported after this one is ignored.
 	 */
 	disconnect(): void;
 
@@ -83,38 +127,6 @@ export interface SocketHandler {
 	 * Whether the transport is in the middle of connecting.
 	 */
 	isConnecting(): boolean;
-
-	/**
-	 * Must be called when the socket becomes usable for sending and receiving
-	 * data, after {@link SocketHandler.connect} was called or an unsolicited
-	 * disconnection occurred.
-	 *
-	 * @remarks
-	 * - Assigned by us. The application must not call it.
-	 */
-	onconnect(): void;
-
-	/**
-	 * Must be called when the socket becomes unusable for sending or receiving
-	 * data.
-	 *
-	 * @param error - Whether the socket disconnected due to an error.
-	 * @param code - Socket disconnection code, if any.
-	 * @param reason - Socket disconnection reason, if any.
-	 *
-	 * @remarks
-	 * - Assigned by us. The application must not call it.
-	 */
-	ondisconnect(error: boolean, code?: number, reason?: string): void;
-
-	/**
-	 * Must be called when there is a full SIP message to be processed by the
-	 * library.
-	 *
-	 * @remarks
-	 * - Assigned by us. The application must not call it.
-	 */
-	ondata(data: string | ArrayBuffer): void;
 }
 
 /**
@@ -191,7 +203,7 @@ export const isSocketHandler = (socket: unknown): socket is SocketHandler => {
 
 	// Check Methods.
 	try {
-		['connect', 'disconnect', 'send'].forEach(method => {
+		['connect', 'disconnect', 'send', 'on'].forEach(method => {
 			if (!isFunction(candidate[method])) {
 				logger.warn(`missing or invalid JsSIP.SocketHandler method: ${method}`);
 

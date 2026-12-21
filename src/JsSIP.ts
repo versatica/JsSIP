@@ -10,7 +10,12 @@ import { WebSocketHandler } from './WebSocketHandler.js';
 
 export { common, errors, grammar };
 export { NameAddrHeader, RTCSession, UA, URI, WebSocketHandler };
-export type { SocketHandler, WeightedSocket } from './SocketHandler.js';
+export type {
+	SocketDisconnectedEvent,
+	SocketHandler,
+	SocketHandlerEvents,
+	WeightedSocket,
+} from './SocketHandler.js';
 
 /**
  * The `debug` module we log through, so that an application can turn the

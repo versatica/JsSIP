@@ -1,6 +1,10 @@
 // Base for the sockets that play the remote peer in tests.
 
-import type { SocketHandler } from '../../SocketHandler.js';
+import { EnhancedEventEmitter } from '../../enhancedEvents.js';
+import type {
+	SocketHandler,
+	SocketHandlerEvents,
+} from '../../SocketHandler.js';
 import { header, isRequest, method, status } from './sipMessage.js';
 
 /**
@@ -11,7 +15,10 @@ import { header, isRequest, method, status } from './sipMessage.js';
  * Subclasses react to what the UA sends by overriding onRequest() and
  * onResponse(), and reply through receive().
  */
-export default abstract class TestSocket implements SocketHandler {
+export default abstract class TestSocket
+	extends EnhancedEventEmitter<SocketHandlerEvents>
+	implements SocketHandler
+{
 	url = 'ws://localhost:12345';
 	viaTransport = 'WS';
 	sipUri = 'sip:localhost:12345;transport=ws';
@@ -25,7 +32,7 @@ export default abstract class TestSocket implements SocketHandler {
 	private tick = 0;
 
 	connect(): void {
-		setTimeout(() => this.onconnect(), 0);
+		setTimeout(() => this.emit('connect'), 0);
 	}
 
 	disconnect(): void {}
@@ -50,13 +57,6 @@ export default abstract class TestSocket implements SocketHandler {
 		return true;
 	}
 
-	onconnect(): void {}
-
-	ondisconnect(): void {}
-
-	// eslint-disable-next-line @typescript-eslint/no-unused-vars
-	ondata(_data: string | ArrayBuffer): void {}
-
 	/**
 	 * Hands the messages to the UA, asynchronously and in the given order.
 	 */
@@ -64,7 +64,7 @@ export default abstract class TestSocket implements SocketHandler {
 		for (const message of messages) {
 			setTimeout(() => {
 				try {
-					this.ondata(message);
+					this.emit('data', message);
 				} catch (error) {
 					this.thrown.push(error);
 				}

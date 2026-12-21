@@ -6,10 +6,10 @@ import { EnhancedEventEmitter } from './enhancedEvents.js';
 import { Logger } from './Logger.js';
 import {
 	isSocketHandler,
+	type SocketDisconnectedEvent,
 	type SocketHandler,
 	type WeightedSocket,
 } from './SocketHandler.js';
-import { noop } from './utils.js';
 
 const logger = new Logger('Transport');
 
@@ -200,11 +200,7 @@ export class Transport extends EnhancedEventEmitter<TransportEvents> {
 		});
 
 		if (!this.#closeRequested) {
-			// Bind socket event callbacks.
-			this.#socket.onconnect = this.#onConnect.bind(this);
-			this.#socket.ondisconnect = this.#onDisconnect.bind(this);
-			this.#socket.ondata = this.#onData.bind(this);
-
+			this.#listen();
 			this.#socket.connect();
 		}
 
@@ -224,11 +220,7 @@ export class Transport extends EnhancedEventEmitter<TransportEvents> {
 			this.#recoveryTimer = undefined;
 		}
 
-		// Unbind socket event callbacks.
-		this.#socket.onconnect = noop;
-		this.#socket.ondisconnect = noop;
-		this.#socket.ondata = noop;
-
+		this.#stopListening();
 		this.#socket.disconnect();
 		this.emit('@disconnect', {
 			socket: this.#socket,
@@ -263,6 +255,29 @@ export class Transport extends EnhancedEventEmitter<TransportEvents> {
 	/**
 	 * Private API.
 	 */
+
+	/**
+	 * Listen to the socket in use.
+	 */
+	#listen(): void {
+		this.#stopListening();
+
+		this.#socket.on('connect', this.#onConnect);
+		this.#socket.on('disconnect', this.#onDisconnect);
+		this.#socket.on('data', this.#onData);
+	}
+
+	/**
+	 * Leave every socket alone. A socket of the application only reports to
+	 * us while we are using it.
+	 */
+	#stopListening(): void {
+		for (const { socket } of this.#sockets) {
+			socket.off('connect', this.#onConnect);
+			socket.off('disconnect', this.#onDisconnect);
+			socket.off('data', this.#onData);
+		}
+	}
 
 	#reconnect(): void {
 		this.#recoverAttempts += 1;
@@ -327,10 +342,10 @@ export class Transport extends EnhancedEventEmitter<TransportEvents> {
 	}
 
 	/**
-	 * Socket Event Handlers
+	 * What the socket in use reports. Arrow fields on purpose.
 	 */
 
-	#onConnect(): void {
+	readonly #onConnect = (): void => {
 		this.#recoverAttempts = 0;
 		this.#status = Status.CONNECTED;
 
@@ -341,9 +356,12 @@ export class Transport extends EnhancedEventEmitter<TransportEvents> {
 		}
 
 		this.emit('@connect', { socket: this });
-	}
-
-	#onDisconnect(error: boolean, code?: number, reason?: string): void {
+	};
+	readonly #onDisconnect = ({
+		error,
+		code,
+		reason,
+	}: SocketDisconnectedEvent): void => {
 		this.#status = Status.DISCONNECTED;
 		this.emit('@disconnect', {
 			socket: this.#socket,
@@ -366,9 +384,8 @@ export class Transport extends EnhancedEventEmitter<TransportEvents> {
 		}
 
 		this.#reconnect();
-	}
-
-	#onData(data: string | ArrayBuffer): void {
+	};
+	readonly #onData = (data: string | ArrayBuffer): void => {
 		// CRLF Keep Alive request from server, reply.
 		if (data === '\r\n\r\n') {
 			logger.debug('received message with double-CRLF Keep Alive request');
@@ -422,5 +439,5 @@ export class Transport extends EnhancedEventEmitter<TransportEvents> {
 		}
 
 		this.emit('@data', { transport: this, message });
-	}
+	};
 }

@@ -21,6 +21,10 @@
 			"types": "./lib/common.d.ts",
 			"default": "./lib/common.js"
 		},
+		"./enhancedEvents": {
+			"types": "./lib/enhancedEvents.d.ts",
+			"default": "./lib/enhancedEvents.js"
+		},
 		"./errors": {
 			"typedoc": "./src/errors.ts",
 			"types": "./lib/errors.d.ts",

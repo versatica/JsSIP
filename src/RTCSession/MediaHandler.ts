@@ -110,6 +110,10 @@ export type MediaHandlerEvents = {
  *   a handler does not have to queue anything itself.
  * - A handler may report more events of its own, as {@link WebRTCMediaHandler}
  *   does. The application listens for those on the handler it built.
+ * - A handler reports through events, so it is an event emitter. One written
+ *   by the application extends the `EnhancedEventEmitter` of the
+ *   `jssip/enhancedEvents` module. It carries the API of the `EventEmitter`
+ *   of Node, with the events of the handler typed.
  */
 export interface MediaHandler<
 	E extends MediaHandlerEvents = MediaHandlerEvents,

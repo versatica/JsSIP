@@ -4,9 +4,10 @@
  * @module WebSocketHandler
  */
 
+import { EnhancedEventEmitter } from './enhancedEvents.js';
 import * as grammar from './grammar.js';
 import { Logger } from './Logger.js';
-import type { SocketHandler } from './SocketHandler.js';
+import type { SocketHandler, SocketHandlerEvents } from './SocketHandler.js';
 import { noop } from './utils.js';
 
 const logger = new Logger('WebSocketHandler');
@@ -27,36 +28,14 @@ const logger = new Logger('WebSocketHandler');
  * ua.start();
  * ```
  */
-export class WebSocketHandler implements SocketHandler {
+export class WebSocketHandler
+	extends EnhancedEventEmitter<SocketHandlerEvents>
+	implements SocketHandler
+{
 	readonly #url: string;
 	readonly #sipUri: string;
 	#viaTransport: string;
 	#ws?: WebSocket;
-	/**
-	 * Called once the WebSocket is open.
-	 *
-	 * @remarks
-	 * - Assigned by us. The application must not call it.
-	 */
-	declare onconnect: () => void;
-	/**
-	 * Called once the WebSocket is closed, cleanly or not.
-	 *
-	 * @remarks
-	 * - Assigned by us. The application must not call it.
-	 */
-	declare ondisconnect: (
-		error: boolean,
-		code?: number,
-		reason?: string
-	) => void;
-	/**
-	 * Called for every message received over the WebSocket.
-	 *
-	 * @remarks
-	 * - Assigned by us. The application must not call it.
-	 */
-	declare ondata: (data: string | ArrayBuffer) => void;
 
 	/**
 	 * @param url - WebSocket URI of the SIP server, whose scheme must be `ws`
@@ -72,6 +51,8 @@ export class WebSocketHandler implements SocketHandler {
 	 * ```
 	 */
 	constructor(url: string) {
+		super();
+
 		logger.debug('new() [url:"%s"]', url);
 
 		this.#url = url;
@@ -230,7 +211,7 @@ export class WebSocketHandler implements SocketHandler {
 	#onOpen(): void {
 		logger.debug(`WebSocket ${this.#url} connected`);
 
-		this.onconnect();
+		this.emit('connect');
 	}
 
 	#onClose({ wasClean, code, reason }: CloseEvent): void {
@@ -240,13 +221,13 @@ export class WebSocketHandler implements SocketHandler {
 			logger.debug('WebSocket abrupt disconnection');
 		}
 
-		this.ondisconnect(!wasClean, code, reason);
+		this.emit('disconnect', { error: !wasClean, code, reason });
 	}
 
 	#onMessage({ data }: MessageEvent): void {
 		logger.debug('received WebSocket message');
 
-		this.ondata(data);
+		this.emit('data', data);
 	}
 
 	#onError(e: unknown): void {

@@ -44,6 +44,7 @@ The media of a call is carried by a `MediaHandler` the application builds and gi
 - RTCSession: The `causes` getter is removed. Use `JsSIP.common.Cause`.
 - The `Socket` interface is renamed `SocketHandler`, and `isSocket()` is renamed `isSocketHandler()`. The module is `jssip/SocketHandler`.
 - The `WebSocketInterface` class is renamed `WebSocketHandler`. The module is `jssip/WebSocketHandler`.
+- A socket handler reports what the socket is doing through the `connect`, `disconnect` and `data` events, as a media handler does. The `onconnect`, `ondisconnect` and `ondata` methods we used to assign on it are gone. A handler of your own extends `EnhancedEventEmitter`, from the new `jssip/enhancedEvents` module.
 - WebRTCMediaHandler: `close()` does not stop the tracks. They belong to the application.
 - `message.parseHeader()` says what it returns. The name of the header field picks the type, so `parseHeader('from')` gives a `NameAddrHeader` and `parseHeader('cseq')` a `CSeqHeader`. The type argument is gone: write `parseHeader('event')`, not `parseHeader<EventHeader>('event')`.
 
