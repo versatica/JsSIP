@@ -432,12 +432,7 @@ export type ConnectedEvent = TransportConnectedEvent;
  */
 export type DisconnectEvent = TransportDisconnectedEvent;
 
-export type { RegisteredEvent };
-
-/**
- * Reported when a binding is gone, or could not be made.
- */
-export type UnRegisteredEvent = UnregisteredEvent;
+export type { RegisteredEvent, UnregisteredEvent };
 
 /**
  * Reported when a MESSAGE comes in.
@@ -558,11 +553,11 @@ export type UAEvents = {
 	 * The binding is gone, either because `unregister()` removed it or
 	 * because refreshing it failed.
 	 */
-	unregistered: [event: UnRegisteredEvent];
+	unregistered: [event: UnregisteredEvent];
 	/**
 	 * The UA could not register.
 	 */
-	registrationFailed: [event: UnRegisteredEvent];
+	registrationFailed: [event: UnregisteredEvent];
 	/**
 	 * The registration is about to run out.
 	 *

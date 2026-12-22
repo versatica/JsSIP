@@ -146,9 +146,11 @@ export interface WeightedSocket {
 	 * How much the UA prefers this socket over the others. The highest weight
 	 * is tried first and sockets of equal weight are tried in random order.
 	 *
-	 * @defaultValue 0
+	 * @remarks
+	 * - Give `0` to every socket to express no preference, or pass the sockets
+	 *   bare rather than in this form.
 	 */
-	weight?: number;
+	weight: number;
 }
 
 /**

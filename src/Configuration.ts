@@ -114,11 +114,12 @@ const toNonNegativeNumber: Parse<number> = value => {
 
 /**
  * A single socket, an array of them, or an array that gives each one a
- * weight. The three forms can be mixed.
+ * weight. The three forms can be mixed. A socket given on its own weighs
+ * `0`.
  */
 const toWeightedSockets: Parse<WeightedSocket[]> = value => {
 	if (isSocketHandler(value)) {
-		return [{ socket: value }];
+		return [{ socket: value, weight: 0 }];
 	}
 
 	if (!Array.isArray(value) || !value.length) {
@@ -132,9 +133,12 @@ const toWeightedSockets: Parse<WeightedSocket[]> = value => {
 			Object.prototype.hasOwnProperty.call(socket, 'socket') &&
 			isSocketHandler(socket.socket)
 		) {
-			sockets.push(socket);
+			sockets.push({
+				socket: socket.socket,
+				weight: toNonNegativeNumber(socket.weight) ?? 0,
+			});
 		} else if (isSocketHandler(socket)) {
-			sockets.push({ socket });
+			sockets.push({ socket, weight: 0 });
 		}
 	}
 

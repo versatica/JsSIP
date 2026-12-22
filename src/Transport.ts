@@ -4,11 +4,10 @@ import {
 } from './constants.js';
 import { EnhancedEventEmitter } from './enhancedEvents.js';
 import { Logger } from './Logger.js';
-import {
-	isSocketHandler,
-	type SocketDisconnectedEvent,
-	type SocketHandler,
-	type WeightedSocket,
+import type {
+	SocketDisconnectedEvent,
+	SocketHandler,
+	WeightedSocket,
 } from './SocketHandler.js';
 
 const logger = new Logger('Transport');
@@ -123,30 +122,14 @@ export class Transport extends EnhancedEventEmitter<TransportEvents> {
 			logger.warn(`cannot use TextDecoder: ${error}`);
 		}
 
-		if (typeof sockets === 'undefined') {
-			throw new TypeError("Invalid argument. undefined 'sockets' argument");
-		}
-
 		if (!(sockets instanceof Array)) {
 			sockets = [sockets];
 		}
 
 		sockets.forEach(socket => {
-			if (!isSocketHandler(socket.socket)) {
-				throw new TypeError(
-					"Invalid argument. invalid 'JsSIP.SocketHandler' instance"
-				);
-			}
-
-			if (socket.weight && !Number(socket.weight)) {
-				throw new TypeError(
-					"Invalid argument. 'weight' attribute is not a number"
-				);
-			}
-
 			this.#sockets.push({
 				socket: socket.socket,
-				weight: socket.weight ?? 0,
+				weight: socket.weight,
 				status: SocketStatus.READY,
 			});
 		});
