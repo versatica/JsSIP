@@ -913,8 +913,8 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 		} else if (this.#status === Status.READY) {
 			logger.debug('UA is in READY status, not restarted');
 		} else {
-			logger.debug(
-				'ERROR: connection is down, Auto-Recovery system is trying to reconnect'
+			logger.warn(
+				'connection is down, Auto-Recovery system is trying to reconnect'
 			);
 		}
 
