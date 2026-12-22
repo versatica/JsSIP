@@ -42,6 +42,9 @@ The media of a call is carried by a `MediaHandler` the application builds and gi
 - `JsSIP.utils` is gone. It held internal helpers only.
 - `JsSIP.common` carries the three names the API reports with: `Cause`, `Originator` and `Direction`. `JsSIP.C` used to be the whole `Constants` module, so names of our own like `MAX_FORWARDS` and `REASON_PHRASE` were reachable through it. They are ours alone now.
 - RTCSession: The `causes` getter is removed. Use `JsSIP.common.Cause`.
+- `JsSIP.name` is gone. It only ever said `'JsSIP'`.
+- `JsSIP.RTCSession` is gone from the entry point. A session is never built by an application: it comes from `ua.call()` or from `newRTCSession`. Write `import type { RTCSession } from 'jssip/RTCSession'`.
+- The entry point carries `WebRTCMediaHandler`, the media handler we ship, next to `UA` and `WebSocketHandler`. An application builds one per call.
 - The `Socket` interface is renamed `SocketHandler`, and `isSocket()` is renamed `isSocketHandler()`. The module is `jssip/SocketHandler`.
 - The `WebSocketInterface` class is renamed `WebSocketHandler`. The module is `jssip/WebSocketHandler`.
 - A socket handler reports what the socket is doing through the `connect`, `disconnect` and `data` events, as a media handler does. The `onconnect`, `ondisconnect` and `ondata` methods we used to assign on it are gone. A handler of your own extends `EnhancedEventEmitter`, from the new `jssip/enhancedEvents` module.
