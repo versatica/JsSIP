@@ -1,4 +1,4 @@
-import { URI } from '../index.js';
+import { URI } from '../URI.js';
 import * as utils from '../utils.js';
 
 import './include/common.js';

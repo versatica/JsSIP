@@ -1,6 +1,8 @@
 import { setTimeout as delay } from 'timers/promises';
-import { common, errors, UA, WebSocketHandler } from '../index.js';
-import type { UAContactOptions } from '../UA.js';
+import * as common from '../common.js';
+import * as errors from '../errors.js';
+import { UA, type UAContactOptions } from '../UA.js';
+import { WebSocketHandler } from '../WebSocketHandler.js';
 import * as consts from './include/consts.js';
 import RegistrarSocket from './include/RegistrarSocket.js';
 import { buildRequest, buildResponse, status } from './include/sipMessage.js';

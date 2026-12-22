@@ -1,10 +1,11 @@
 import { setTimeout as delay } from 'timers/promises';
 import { Dialog, DialogError, DialogErrorReason } from '../Dialog.js';
-import { UA, WebSocketHandler } from '../index.js';
 import type { Notifier } from '../Notifier.js';
 import { parseMessage } from '../parser.js';
 import type { RTCSession } from '../RTCSession.js';
 import type { IncomingMessage } from '../SIPMessage.js';
+import { UA } from '../UA.js';
+import { WebSocketHandler } from '../WebSocketHandler.js';
 import * as consts from './include/consts.js';
 import {
 	buildRequest,

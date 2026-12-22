@@ -1,12 +1,10 @@
-import {
-	grammar,
-	NameAddrHeader,
-	UA,
-	URI,
-	WebSocketHandler,
-} from '../index.js';
+import * as grammar from '../grammar.js';
+import { NameAddrHeader } from '../NameAddrHeader.js';
 import { parseMessage } from '../parser.js';
 import type { IncomingRequest, IncomingResponse } from '../SIPMessage.js';
+import { UA } from '../UA.js';
+import { URI } from '../URI.js';
+import { WebSocketHandler } from '../WebSocketHandler.js';
 import * as consts from './include/consts.js';
 import { expectDefined, expectParsed } from './include/expect.js';
 

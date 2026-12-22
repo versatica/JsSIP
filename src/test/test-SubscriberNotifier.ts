@@ -1,8 +1,8 @@
 import { setTimeout as delay } from 'timers/promises';
 import { InvalidStateError } from '../errors.js';
-import { UA } from '../index.js';
 import type { Notifier } from '../Notifier.js';
 import { type Subscriber, TerminationCode } from '../Subscriber.js';
+import { UA } from '../UA.js';
 import { expectDefined } from './include/expect.js';
 import LoopSocket from './include/LoopSocket.js';
 import {

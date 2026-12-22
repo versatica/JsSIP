@@ -1,6 +1,5 @@
 import { setTimeout as delay } from 'timers/promises';
-import { UA } from '../index.js';
-import type { RegisteredEvent } from '../UA.js';
+import { type RegisteredEvent, UA } from '../UA.js';
 import RegistrarSocket from './include/RegistrarSocket.js';
 import { startUA, stopUA } from './include/ua.js';
 

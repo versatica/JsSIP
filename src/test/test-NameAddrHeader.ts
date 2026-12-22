@@ -1,4 +1,5 @@
-import { NameAddrHeader, URI } from '../index.js';
+import { NameAddrHeader } from '../NameAddrHeader.js';
+import { URI } from '../URI.js';
 
 import './include/common.js';
 

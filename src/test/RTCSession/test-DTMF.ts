@@ -7,7 +7,6 @@ import type {
 	DialogRequestSenderEvents,
 } from '../../Dialog/RequestSender.js';
 import { EnhancedEventEmitter } from '../../enhancedEvents.js';
-import { UA } from '../../index.js';
 import type { RTCSession } from '../../RTCSession.js';
 import {
 	DEFAULT_DURATION_MS,
@@ -17,6 +16,7 @@ import {
 import type { MediaKinds } from '../../RTCSession/MediaHandler.js';
 import { WebRTCMediaHandler } from '../../RTCSession/WebRTCMediaHandler.js';
 import type { IncomingRequest, IncomingResponse } from '../../SIPMessage.js';
+import { UA } from '../../UA.js';
 import {
 	body,
 	buildRequest,
