@@ -12,7 +12,7 @@
  * @remarks
  * - The two placeholders are rewritten in `lib/` by `npm-scripts.mjs` with
  *   what `package.json` holds, so that nothing has to read the manifest at
- *   run time. See the note in `src/JsSIP.ts`.
+ *   run time. See the note in `src/index.ts`.
  *
  * @internal
  */

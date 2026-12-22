@@ -1,5 +1,5 @@
 import { setTimeout as delay } from 'timers/promises';
-import { common, errors, UA, WebSocketHandler } from '../JsSIP.js';
+import { common, errors, UA, WebSocketHandler } from '../index.js';
 import type { UAContactOptions } from '../UA.js';
 import * as consts from './include/consts.js';
 import RegistrarSocket from './include/RegistrarSocket.js';

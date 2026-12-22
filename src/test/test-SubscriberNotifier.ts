@@ -1,6 +1,6 @@
 import { setTimeout as delay } from 'timers/promises';
 import { InvalidStateError } from '../errors.js';
-import { UA } from '../JsSIP.js';
+import { UA } from '../index.js';
 import type { Notifier } from '../Notifier.js';
 import { type Subscriber, TerminationCode } from '../Subscriber.js';
 import { expectDefined } from './include/expect.js';

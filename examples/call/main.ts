@@ -1,4 +1,4 @@
-import { type RTCSession, UA } from '../../src/JsSIP';
+import { type RTCSession, UA } from '../../src/index';
 import { WebRTCMediaHandler } from '../../src/RTCSession/WebRTCMediaHandler';
 import { loopbackPair } from './loopback';
 

@@ -1,7 +1,7 @@
 import { setTimeout as delay } from 'timers/promises';
 import { Cause } from '../common.js';
 import { UnsupportedError } from '../errors.js';
-import { UA } from '../JsSIP.js';
+import { UA } from '../index.js';
 import type { Message, MessageFailedEvent } from '../Message.js';
 import {
 	body,

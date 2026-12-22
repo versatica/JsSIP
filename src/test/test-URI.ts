@@ -1,4 +1,4 @@
-import { NameAddrHeader, URI } from '../JsSIP.js';
+import { NameAddrHeader, URI } from '../index.js';
 
 import './include/common.js';
 

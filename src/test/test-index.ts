@@ -1,4 +1,4 @@
-import * as JsSIP from '../JsSIP.js';
+import * as JsSIP from '../index.js';
 
 import './include/common.js';
 

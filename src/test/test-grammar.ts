@@ -1,5 +1,5 @@
 import { StartRules } from '../GrammarParser.js';
-import { grammar, NameAddrHeader, URI } from '../JsSIP.js';
+import { grammar, NameAddrHeader, URI } from '../index.js';
 import { headerize } from '../utils.js';
 import { expectParsed } from './include/expect.js';
 

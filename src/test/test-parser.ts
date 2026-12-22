@@ -4,7 +4,7 @@ import {
 	UA,
 	URI,
 	WebSocketHandler,
-} from '../JsSIP.js';
+} from '../index.js';
 import { parseMessage } from '../parser.js';
 import type { IncomingRequest, IncomingResponse } from '../SIPMessage.js';
 import * as consts from './include/consts.js';

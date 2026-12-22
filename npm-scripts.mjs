@@ -244,7 +244,7 @@ function grammar() {
 // does that in GitHub Actions.
 async function build(minify = true) {
 	const esbuild = (await import('esbuild')).default;
-	const entry = path.resolve('lib/JsSIP.js');
+	const entry = path.resolve('lib/index.js');
 	const outfile = path.resolve('./dist', `jssip${minify ? '.min' : ''}.js`);
 	const banner = `
  /*
@@ -483,7 +483,7 @@ function buildTypescript({ force = true, args = '' } = {}) {
 
 /**
  * Writes what `package.json` holds into the built output, in place of the
- * placeholders `src/JsSIP.ts` declares. The library then never reads the
+ * placeholders `src/index.ts` declares. The library then never reads the
  * manifest at run time. Neither an ES module nor a bundle can do that as
  * easily as CommonJS can.
  */

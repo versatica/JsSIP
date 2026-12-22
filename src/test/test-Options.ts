@@ -1,5 +1,5 @@
 import { setTimeout as delay } from 'timers/promises';
-import { UA } from '../JsSIP.js';
+import { UA } from '../index.js';
 import { buildRequest, buildResponse, method } from './include/sipMessage.js';
 import TestSocket from './include/TestSocket.js';
 import { startUA, stopUA } from './include/ua.js';

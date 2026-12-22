@@ -12,9 +12,9 @@
 	"exports": {
 		"./package.json": "./package.json",
 		".": {
-			"typedoc": "./src/JsSIP.ts",
-			"types": "./lib/JsSIP.d.ts",
-			"default": "./lib/JsSIP.js"
+			"typedoc": "./src/index.ts",
+			"types": "./lib/index.d.ts",
+			"default": "./lib/index.js"
 		},
 		"./common": {
 			"typedoc": "./src/common.ts",

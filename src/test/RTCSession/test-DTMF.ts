@@ -7,7 +7,7 @@ import type {
 	DialogRequestSenderEvents,
 } from '../../Dialog/RequestSender.js';
 import { EnhancedEventEmitter } from '../../enhancedEvents.js';
-import { UA } from '../../JsSIP.js';
+import { UA } from '../../index.js';
 import type { RTCSession } from '../../RTCSession.js';
 import {
 	DEFAULT_DURATION_MS,

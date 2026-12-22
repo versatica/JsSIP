@@ -1,6 +1,6 @@
 import { once } from 'events';
 import { setTimeout as delay } from 'timers/promises';
-import { common, UA } from '../JsSIP.js';
+import { common, UA } from '../index.js';
 import type { RTCSession, RTCSessionEventHandlers } from '../RTCSession.js';
 import type { MediaKinds } from '../RTCSession/MediaHandler.js';
 import {
