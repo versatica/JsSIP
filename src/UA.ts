@@ -1,6 +1,6 @@
 import type { Configuration } from './Configuration.js';
 import * as config from './Configuration.js';
-import { Method, SIPS } from './constants.js';
+import { Method, SIP } from './constants.js';
 import type { Credentials } from './Credentials.js';
 import {
 	Dialog,
@@ -795,11 +795,6 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 		this.#data = data;
 	}
 
-	// =====================================
-	//  Configuration parameters the UA
-	//  accepts changes to while it runs.
-	// =====================================
-
 	/**
 	 * Username used to authenticate.
 	 */
@@ -898,10 +893,6 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 	set extraHeaders(extraHeaders: string[] | undefined) {
 		this.#configuration.extraHeaders = extraHeaders;
 	}
-
-	// =================
-	//  High Level API
-	// =================
 
 	/**
 	 * Connect to the server, or resume a UA that was stopped.
@@ -1211,10 +1202,6 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 		return dialog;
 	}
 
-	// =========================
-	// ReceiveRequest.
-	// =========================
-
 	/**
 	 * Take over a request the transport received.
 	 *
@@ -1228,15 +1215,15 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 			logger.debug('Request-URI does not point to us');
 
 			if (request.method !== Method.ACK) {
-				request.replySl(404);
+				request.replyStateless(404);
 			}
 
 			return;
 		}
 
-		// Check request URI scheme.
-		if (request.ruri.scheme === SIPS) {
-			request.replySl(416);
+		// Check request URI scheme. RFC 3261 8.2.2.1.
+		if (request.ruri.scheme !== SIP) {
+			request.replyStateless(416);
 
 			return;
 		}
@@ -1422,10 +1409,6 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 			}
 		}
 	}
-
-	// =================
-	// Utils.
-	// =================
 
 	#addTransaction(transaction: Transactions.Transaction): void {
 		// Each transaction goes in the table its own `type` gives, a pairing
@@ -1746,10 +1729,6 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 		}
 	}
 
-	// ==========================
-	// Transport event handlers.
-	// ==========================
-
 	#handleTransport(): void {
 		this.#transport.on('@connecting', data => {
 			this.emit('connecting', data);
@@ -1864,10 +1843,6 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 			}
 		}
 	}
-
-	// ============================
-	// Registrator event handlers.
-	// ============================
 
 	#handleRegistrator(): void {
 		this.#registrator.on('@registered', data => {

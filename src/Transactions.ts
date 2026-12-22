@@ -867,7 +867,7 @@ export function checkTransaction(
 			const tr = transactions.ist.get(request.viaBranch!);
 
 			if (tr) {
-				request.replySl(200);
+				request.replyStateless(200);
 
 				if (tr.state === Status.PROCEEDING) {
 					return false;
@@ -875,7 +875,7 @@ export function checkTransaction(
 					return true;
 				}
 			} else {
-				request.replySl(481);
+				request.replyStateless(481);
 
 				return true;
 			}

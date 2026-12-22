@@ -1304,7 +1304,7 @@ export class IncomingRequest extends IncomingMessage {
 	 *
 	 * @internal
 	 */
-	replySl(code?: number, reason?: string): void {
+	replyStateless(code: number, reason?: string): void {
 		const vias = this.getHeaders('via');
 
 		// Validate code and reason values.

@@ -155,10 +155,6 @@ export class Transport extends EnhancedEventEmitter<TransportEvents> {
 		this.#socket = this.#getSocket();
 	}
 
-	/**
-	 * Instance Methods
-	 */
-
 	get viaTransport(): string {
 		return this.#socket.viaTransport;
 	}
@@ -253,10 +249,6 @@ export class Transport extends EnhancedEventEmitter<TransportEvents> {
 	}
 
 	/**
-	 * Private API.
-	 */
-
-	/**
 	 * Listen to the socket in use.
 	 */
 	#listen(): void {
@@ -342,9 +334,10 @@ export class Transport extends EnhancedEventEmitter<TransportEvents> {
 	}
 
 	/**
-	 * What the socket in use reports. Arrow fields on purpose.
+	 * What the socket in use reports.
+	 *
+	 * NOTE: Arrow fields, so the same reference can be given to `off()`.
 	 */
-
 	readonly #onConnect = (): void => {
 		this.#recoverAttempts = 0;
 		this.#status = Status.CONNECTED;

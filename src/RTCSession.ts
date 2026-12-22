@@ -2414,10 +2414,6 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 	}
 
 	/**
-	 * Private API.
-	 */
-
-	/**
 	 * RFC3261 13.3.1.4
 	 * Response retransmissions cannot be accomplished by transaction layer
 	 *  since it is destroyed when receiving the first 2xx answer
@@ -2716,10 +2712,6 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 			return true;
 		}
 	}
-
-	/**
-	 * In dialog INVITE Reception
-	 */
 
 	#receiveReinvite(request: IncomingRequest): void {
 		logger.debug('receiveReinvite()');
