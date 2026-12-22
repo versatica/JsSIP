@@ -78,6 +78,9 @@ The media of a call is carried by a `MediaHandler` the application builds and gi
 - RTCSession: A media operation that fails no longer stops every later one.
 - RTCSession: A re-INVITE or an UPDATE whose SDP cannot be applied is answered once.
 - RTCSession: A call hung up while a re-offer is still being built ends once.
+- RTCSession: A re-offer the peer refuses leaves the call as it was, instead of ending it. `hold()`, `unhold()` and `renegotiate()` put the media back, report the state they had, and call the new `failed` callback (#982). Thanks to @deltapath-eric for reporting.
+- A re-offer we answer `491 Request Pending` is no longer applied. The dialog answered the 491 and then let the request through, so the SDP it had just turned down reached the media, and the answer to our own re-offer could no longer be applied. The call ended on that.
+- RTCSession: A `491 Request Pending` is answered by offering again after the wait of RFC 3261 section 14.1, with an SDP built anew. The stored request used to be sent again after a fixed second, carrying an SDP that was already out of date.
 - RTCSession: The `sdp` event is emitted once per local description.
 - RTCSession: A transfer no longer throws if the peer that asked for it hangs up before the target answers. The NOTIFY had no dialog left to travel in (#556). Thanks to @ikq for reporting.
 - RTCSession: A call hung up before the ACK of its 2xx arrived sends its BYE even if `UA.stop()` comes first. The BYE used to be lost.

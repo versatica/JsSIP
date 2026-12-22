@@ -212,6 +212,15 @@ export class MockRTCPeerConnection {
 	}
 
 	setLocalDescription(description: Description): Promise<void> {
+		// An offer of ours that was never answered is dropped, and the
+		// connection is back where it was.
+		if (description.type === 'rollback') {
+			this.localDescription = null;
+			this.signalingState = 'stable';
+
+			return Promise.resolve();
+		}
+
 		this.localDescription = description;
 		this.signalingState =
 			description.type === 'offer' ? 'have-local-offer' : 'stable';

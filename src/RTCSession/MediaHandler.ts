@@ -159,6 +159,17 @@ export interface MediaHandler<
 	setRemoteDescription(type: 'offer' | 'answer', sdp: string): Promise<void>;
 
 	/**
+	 * Drop an offer of ours the peer never answered, so that the media is as
+	 * it was before it.
+	 *
+	 * @remarks
+	 * - Called when a re-offer is refused. RFC 3261 section 14.1 has the call
+	 *   carry on as if nothing had been offered.
+	 * - A handler with nothing to undo does nothing.
+	 */
+	rollback(): Promise<void>;
+
+	/**
 	 * Hold the call. The next SDP says `sendonly` and we stop sending.
 	 */
 	hold(): Promise<void>;

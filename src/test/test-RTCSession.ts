@@ -92,9 +92,17 @@ class PeerSocket extends TestSocket {
 		switch (method(request)) {
 			case 'INVITE': {
 				// A re-INVITE travels within the dialog: no ringing, just an answer.
-				const statuses = tag(header(request, 'To')) ? [200] : this.toInvite;
+				const statuses = tag(header(request, 'To'))
+					? [this.reofferStatus()]
+					: this.toInvite;
 
 				this.receive(...statuses.map(code => this.answer(request, code)));
+
+				break;
+			}
+
+			case 'UPDATE': {
+				this.receive(this.answer(request, this.reofferStatus()));
 
 				break;
 			}
@@ -115,7 +123,6 @@ class PeerSocket extends TestSocket {
 			// the one being asked to transfer.
 			case 'NOTIFY':
 			case 'INFO':
-			case 'UPDATE':
 			case 'BYE': {
 				this.receive(this.answer(request, 200));
 
@@ -300,6 +307,13 @@ class PeerSocket extends TestSocket {
 	// Whether the answers to an INVITE carry a Contact. Without one the call
 	// has no dialog to live in.
 	contact = true;
+	// Status codes to answer the re-offers with, one per re-offer. A re-offer
+	// the list does not reach is answered 200.
+	readonly toReoffers: number[] = [];
+
+	private reofferStatus(): number {
+		return this.toReoffers.shift() ?? 200;
+	}
 
 	// Media directions of the SDP offers the UA has sent, in order.
 	directions(): (string | undefined)[] {
@@ -699,6 +713,141 @@ describe('RTCSession', () => {
 		// the call is held.
 		expect(held).toEqual([{ direction: 'sendonly', sending: false }]);
 		expect(resumed).toEqual([{ direction: 'sendrecv', sending: true }]);
+	});
+
+	// https://github.com/versatica/JsSIP/issues/982: a re-offer the peer
+	// refuses used to end the call with a BYE. RFC 3261 section 14.1 has the
+	// call carry on as if nothing had been offered.
+	test('a hold the peer refuses leaves the call as it was', async () => {
+		const socket = new PeerSocket();
+		const [ua, session, mediaHandler] = await placeCall(socket);
+		const events: string[] = [];
+
+		socket.toReoffers.push(488);
+
+		session.on('hold', () => events.push('hold'));
+		session.on('unhold', () => events.push('unhold'));
+
+		const refused: Promise<number | undefined> = new Promise(resolve => {
+			session.hold({}, undefined, response => resolve(response?.statusCode));
+		});
+
+		const refusedWith = await refused;
+
+		await delay(50);
+
+		const onHold = session.isOnHold();
+		const ended = session.isEnded();
+		// The offer the peer never answered is dropped, so the connection is
+		// where it was before it.
+		const signalling = mediaHandler.connection.signalingState;
+		const media = transceivers(mediaHandler);
+		const byes = socket.requests('BYE').length;
+
+		await hangUp(ua, session);
+
+		expect(refusedWith).toBe(488);
+		expect(ended).toBe(false);
+		expect(byes).toBe(0);
+
+		// The hold was reported and then taken back, since it did not happen.
+		expect(events).toEqual(['hold', 'unhold']);
+		expect(onHold).toEqual({ local: false, remote: false });
+
+		expect(signalling).toBe('stable');
+		expect(media).toEqual([{ direction: 'sendrecv', sending: true }]);
+	});
+
+	test('an UPDATE the peer refuses leaves the call as it was', async () => {
+		const socket = new PeerSocket();
+		const [ua, session] = await placeCall(socket);
+
+		socket.toReoffers.push(488);
+
+		const refused: Promise<number | undefined> = new Promise(resolve => {
+			session.hold({ useUpdate: true }, undefined, response =>
+				resolve(response?.statusCode)
+			);
+		});
+
+		const refusedWith = await refused;
+
+		await delay(50);
+
+		const onHold = session.isOnHold();
+		const byes = socket.requests('BYE').length;
+
+		await hangUp(ua, session);
+
+		expect(refusedWith).toBe(488);
+		expect(byes).toBe(0);
+		expect(onHold).toEqual({ local: false, remote: false });
+	});
+
+	// RFC 3261 section 14.1: a 491 means the peer is offering at the same
+	// time. The side that owns the Call-ID, the one placing the call here,
+	// waits between 2.1 and 4 seconds before offering again.
+	test('a 491 is offered again, with an SDP built anew', async () => {
+		const socket = new PeerSocket();
+		const [ua, session, mediaHandler] = await placeCall(socket);
+
+		socket.toReoffers.push(491);
+
+		await reoffer(done => session.hold({}, done));
+
+		const connection =
+			mediaHandler.connection as unknown as MockRTCPeerConnection;
+		const offers = connection.created.filter(
+			description => description.type === 'offer'
+		).length;
+		const byes = socket.requests('BYE').length;
+		const onHold = session.isOnHold();
+
+		await hangUp(ua, session);
+
+		// The one that placed the call, the one that got the 491, and the one
+		// sent after it. Each one built anew.
+		expect(offers).toBe(3);
+		expect(socket.requests('INVITE')).toHaveLength(3);
+		expect(byes).toBe(0);
+		expect(onHold).toEqual({ local: true, remote: false });
+	}, 10000);
+
+	// RFC 3261 section 14.2: a re-offer that arrives while one of ours is
+	// waiting for its answer is refused, so that the two do not cross.
+	test('a re-INVITE that arrives while ours is pending is answered 491', async () => {
+		class SilentSocket extends PeerSocket {
+			protected override onRequest(request: string): void {
+				// Our re-offer is left unanswered, so it is still pending when
+				// the peer re-offers.
+				if (isInvite(request) && tag(header(request, 'To'))) {
+					return;
+				}
+
+				super.onRequest(request);
+			}
+		}
+
+		const socket = new SilentSocket();
+		const [ua, session] = await placeCall(socket);
+
+		// Our own re-offer goes out, and the peer re-offers before answering.
+		session.hold({});
+
+		await delay(10);
+
+		socket.reinvite();
+
+		await delay(100);
+
+		const answers = socket
+			.responses('INVITE')
+			.map(response => status(response));
+
+		await hangUp(ua, session);
+
+		// 100 is the Trying the server transaction sends on its own.
+		expect(answers).toEqual([100, 491]);
 	});
 
 	test('every description is announced once, re-offers included', async () => {

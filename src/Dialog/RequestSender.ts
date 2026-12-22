@@ -25,6 +25,7 @@ export type CreateRequestSender = (
  */
 export type DialogRequestSenderEvents = {
 	// Private events.
+	'@requestpending': [response: IncomingResponse];
 	'@requesttimeout': [];
 	'@transporterror': [];
 	'@successresponse': [response: IncomingResponse];
@@ -37,10 +38,6 @@ export class DialogRequestSender extends EnhancedEventEmitter<DialogRequestSende
 	readonly #dialog: Dialog;
 	readonly #ua: UACore;
 	readonly #request: OutgoingRequest;
-	/**
-	 * RFC3261 14.1 Modifying an Existing Session. UAC Behavior.
-	 */
-	#reattempt = false;
 
 	constructor(dialog: Dialog, request: OutgoingRequest) {
 		super();
@@ -110,27 +107,16 @@ export class DialogRequestSender extends EnhancedEventEmitter<DialogRequestSende
 		// RFC3261 12.2.1.2 408 or 481 is received for a request within a dialog.
 		if (response.statusCode === 408 || response.statusCode === 481) {
 			this.emit('@dialogerror', response);
-		} else if (
-			response.method === Method.INVITE &&
-			response.statusCode === 491
+		}
+
+		// RFC 3261 section 14.1: the peer is offering at the same time as we
+		// are. Whoever sent the request waits and offers again, with an offer
+		// built from what the media is by then.
+		else if (
+			response.statusCode === 491 &&
+			(response.method === Method.INVITE || response.method === Method.UPDATE)
 		) {
-			if (this.#reattempt) {
-				this.emit('@errorresponse', response);
-			} else {
-				// NOTE: The dialog always has a local sequence number here, since
-				// `Dialog.sendRequest()` created the request being retried.
-				const localSeqnum = (this.#dialog.localSeqnum ?? 0) + 1;
-
-				this.#dialog.localSeqnum = localSeqnum;
-				this.#request.cseq = localSeqnum;
-
-				setTimeout(() => {
-					if (!this.#dialog.isTerminated()) {
-						this.#reattempt = true;
-						this.send();
-					}
-				}, 1000);
-			}
+			this.emit('@requestpending', response);
 		} else if (response.statusCode >= 200 && response.statusCode < 300) {
 			this.emit('@successresponse', response);
 		} else if (response.statusCode >= 300) {

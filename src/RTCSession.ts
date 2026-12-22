@@ -553,13 +553,39 @@ export type InitCallback = (session: RTCSession) => void;
 type ReofferOptions = {
 	extraHeaders?: string[];
 	onSucceeded?: (response?: IncomingResponse) => void;
-	onFailed?: (response?: IncomingResponse) => void;
+	onFailed?: (failure: ReofferFailure) => void;
 	/**
 	 * Whether the UPDATE carries an offer of its own. Only `#sendUpdate()`
 	 * looks at it.
 	 */
 	sdpOffer?: boolean;
+	/**
+	 * How many times this re-offer has been sent. A 491 sends it again.
+	 */
+	attempt?: number;
 };
+
+// Why a re-offer of ours did not go through.
+type ReofferFailure = {
+	// The response that refused it, if a response is what failed.
+	response?: IncomingResponse;
+	// Whether the peer had already accepted the re-offer. Its answer could
+	// not be applied then, and RFC 3261 section 14.1 ends the call. A re-offer
+	// that is refused instead leaves the call as it was.
+	answered: boolean;
+};
+
+// How many times a re-offer is sent before it is given up on. RFC 3261
+// section 14.1 asks for a retry on a 491 and does not say how many.
+const REOFFER_ATTEMPTS = 3;
+
+// How long to wait before offering again after a 491, in milliseconds. RFC
+// 3261 section 14.1: the side that owns the Call-ID waits between 2.1 and 4
+// seconds, the other side up to 2. The two waits do not overlap, so the next
+// pair of offers does not collide again.
+const REOFFER_OWNER_WAIT_MIN_MS = 2100;
+const REOFFER_OWNER_WAIT_MAX_MS = 4000;
+const REOFFER_NON_OWNER_WAIT_MAX_MS = 2000;
 
 /**
  * The events a {@link RTCSession} emits.
@@ -1595,11 +1621,22 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 	 * Put the call on hold, by sending a re-INVITE or an UPDATE.
 	 *
 	 * @param done - Called once the renegotiation has succeeded.
+	 * @param failed - Called with the response if the peer refused it. The
+	 *   call carries on, off hold, and `unhold` is emitted.
 	 *
 	 * @returns `false` if the call is not in a state to be renegotiated, or
 	 *   is already on hold.
+	 *
+	 * @remarks
+	 * - A `491` is the peer offering at the same time. The re-offer is sent
+	 *   again, with a fresh SDP, after the wait RFC 3261 section 14.1 asks
+	 *   for.
 	 */
-	hold(options: HoldOptions = {}, done?: VoidFunction): boolean {
+	hold(
+		options: HoldOptions = {},
+		done?: VoidFunction,
+		failed?: (response?: IncomingResponse) => void
+	): boolean {
 		logger.debug('hold()');
 
 		if (
@@ -1633,12 +1670,21 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 			}
 		};
 
-		const onFailed = (): void => {
-			this.terminate({
-				cause: Cause.MEDIA_ERROR,
-				statusCode: 500,
-				reasonPhrase: 'Hold Failed',
-			});
+		const onFailed = ({ response, answered }: ReofferFailure): void => {
+			if (answered) {
+				this.terminate({
+					cause: Cause.MEDIA_ERROR,
+					statusCode: 500,
+					reasonPhrase: 'Hold Failed',
+				});
+			} else {
+				// The peer refused the hold, so the call is not on hold.
+				this.#localHold = false;
+				this.#undoReoffer(() => this.#mediaHandler?.resume());
+				this.#onunhold('local');
+			}
+
+			failed?.(response);
 		};
 
 		if (options.useUpdate) {
@@ -1663,11 +1709,22 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 	 * Resume the call from hold, by sending a re-INVITE or an UPDATE.
 	 *
 	 * @param done - Called once the renegotiation has succeeded.
+	 * @param failed - Called with the response if the peer refused it. The
+	 *   call carries on, on hold, and `hold` is emitted.
 	 *
 	 * @returns `false` if the call is not in a state to be renegotiated, or
 	 *   is not on hold.
+	 *
+	 * @remarks
+	 * - A `491` is the peer offering at the same time. The re-offer is sent
+	 *   again, with a fresh SDP, after the wait RFC 3261 section 14.1 asks
+	 *   for.
 	 */
-	unhold(options: HoldOptions = {}, done?: VoidFunction): boolean {
+	unhold(
+		options: HoldOptions = {},
+		done?: VoidFunction,
+		failed?: (response?: IncomingResponse) => void
+	): boolean {
 		logger.debug('unhold()');
 
 		if (
@@ -1699,12 +1756,21 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 			}
 		};
 
-		const onFailed = (): void => {
-			this.terminate({
-				cause: Cause.MEDIA_ERROR,
-				statusCode: 500,
-				reasonPhrase: 'Unhold Failed',
-			});
+		const onFailed = ({ response, answered }: ReofferFailure): void => {
+			if (answered) {
+				this.terminate({
+					cause: Cause.MEDIA_ERROR,
+					statusCode: 500,
+					reasonPhrase: 'Unhold Failed',
+				});
+			} else {
+				// The peer refused to take the call back, so it stays on hold.
+				this.#localHold = true;
+				this.#undoReoffer(() => this.#mediaHandler?.hold());
+				this.#onhold('local');
+			}
+
+			failed?.(response);
 		};
 
 		if (options.useUpdate) {
@@ -1730,10 +1796,21 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 	 * after changing the tracks of the media handler.
 	 *
 	 * @param done - Called once the renegotiation has succeeded.
+	 * @param failed - Called with the response if the peer refused it. The
+	 *   call carries on with the media it had.
 	 *
 	 * @returns `false` if the call is not in a state to be renegotiated.
+	 *
+	 * @remarks
+	 * - A `491` is the peer offering at the same time. The re-offer is sent
+	 *   again, with a fresh SDP, after the wait RFC 3261 section 14.1 asks
+	 *   for.
 	 */
-	renegotiate(options: RenegotiateOptions = {}, done?: VoidFunction): boolean {
+	renegotiate(
+		options: RenegotiateOptions = {},
+		done?: VoidFunction,
+		failed?: (response?: IncomingResponse) => void
+	): boolean {
 		logger.debug('renegotiate()');
 
 		if (
@@ -1753,12 +1830,19 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 			}
 		};
 
-		const onFailed = (): void => {
-			this.terminate({
-				cause: Cause.MEDIA_ERROR,
-				statusCode: 500,
-				reasonPhrase: 'Media Renegotiation Failed',
-			});
+		const onFailed = ({ response, answered }: ReofferFailure): void => {
+			if (answered) {
+				this.terminate({
+					cause: Cause.MEDIA_ERROR,
+					statusCode: 500,
+					reasonPhrase: 'Media Renegotiation Failed',
+				});
+			} else {
+				// The peer refused the new media, so the call keeps what it had.
+				this.#undoReoffer();
+			}
+
+			failed?.(response);
 		};
 
 		if (options.useUpdate) {
@@ -3412,7 +3496,11 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 			});
 
 			requestSender.on('@errorresponse', response => {
-				onFailed.call(this, response);
+				onFailed.call(this, { response, answered: false });
+			});
+
+			requestSender.on('@requestpending', response => {
+				this.#reoffer(options, response, Method.INVITE);
 			});
 
 			// The three below do nothing, because the session ends.
@@ -3430,7 +3518,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 
 			requestSender.send();
 		} catch {
-			onFailed.call(this);
+			onFailed.call(this, { answered: false });
 		}
 
 		function onSucceeded(this: RTCSession, response: IncomingResponse): void {
@@ -3450,14 +3538,14 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 
 			// Must have SDP answer.
 			if (!response.body) {
-				onFailed.call(this);
+				onFailed.call(this, { response, answered: true });
 
 				return;
 			} else if (
 				!response.hasHeader('Content-Type') ||
 				response.getHeader('Content-Type')!.toLowerCase() !== 'application/sdp'
 			) {
-				onFailed.call(this);
+				onFailed.call(this, { response, answered: true });
 
 				return;
 			}
@@ -3480,19 +3568,90 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 					options.onSucceeded?.(response);
 				})
 				.catch(() => {
-					onFailed.call(this);
+					onFailed.call(this, { response, answered: true });
 				});
 		}
 
-		function onFailed(this: RTCSession, response?: IncomingResponse): void {
+		function onFailed(this: RTCSession, failure: ReofferFailure): void {
 			// The session may have ended while the media was being asked for.
 			// Then the re-offer has no one left to fail.
 			if (this.#isTerminated()) {
 				return;
 			}
 
-			options.onFailed?.(response);
+			options.onFailed?.(failure);
 		}
+	}
+
+	/**
+	 * Send a re-offer again once the glare is over.
+	 *
+	 * @param method - The request that carries it, the one that got the 491.
+	 *
+	 * @remarks
+	 * - The SDP is built anew, out of what the media is by then.
+	 * - The side that owns the Call-ID waits longer, so that the next pair of
+	 *   offers does not collide again. RFC 3261 section 14.1.
+	 */
+	#reoffer(
+		options: ReofferOptions,
+		response: IncomingResponse,
+		method: typeof Method.INVITE | typeof Method.UPDATE
+	): void {
+		const attempt = (options.attempt ?? 1) + 1;
+
+		if (attempt > REOFFER_ATTEMPTS) {
+			logger.warn('the peer keeps offering at the same time as we do');
+
+			options.onFailed?.({ response, answered: false });
+
+			return;
+		}
+
+		// We own the Call-ID if the call is ours.
+		const reofferTimeout =
+			this.#direction === 'outgoing'
+				? REOFFER_OWNER_WAIT_MIN_MS +
+					Math.random() *
+						(REOFFER_OWNER_WAIT_MAX_MS - REOFFER_OWNER_WAIT_MIN_MS)
+				: Math.random() * REOFFER_NON_OWNER_WAIT_MAX_MS;
+
+		logger.debug(
+			`491 received, offering again in ${Math.round(reofferTimeout)} ms`
+		);
+
+		setTimeout(() => {
+			if (this.#isTerminated() || !this.#dialog) {
+				return;
+			}
+
+			if (method === Method.INVITE) {
+				void this.#sendReinvite({ ...options, attempt });
+			} else {
+				void this.#sendUpdate({ ...options, attempt });
+			}
+		}, reofferTimeout);
+	}
+
+	/**
+	 * Put the media back as it was after a re-offer the peer refused.
+	 *
+	 * @param restore - What the media was doing before the re-offer, if the
+	 *   re-offer changed it.
+	 *
+	 * @remarks
+	 * - RFC 3261 section 14.1: a re-offer that is refused leaves the call as
+	 *   it was, so the offer the peer never answered is dropped.
+	 */
+	#undoReoffer(restore?: () => Promise<void> | undefined): void {
+		void this.#mediaAwaitQueue
+			.push(async () => {
+				await this.#mediaHandler?.rollback();
+				await restore?.();
+			})
+			.catch(error => {
+				logger.warn('the media handler failed to undo [error:%o]', error);
+			});
 	}
 
 	async #sendUpdate(options: ReofferOptions = {}): Promise<void> {
@@ -3535,7 +3694,11 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 				});
 
 				requestSender.on('@errorresponse', response => {
-					onFailed.call(this, response);
+					onFailed.call(this, { response, answered: false });
+				});
+
+				requestSender.on('@requestpending', response => {
+					this.#reoffer(options, response, Method.UPDATE);
 				});
 
 				// The three below do nothing, because the session ends.
@@ -3553,7 +3716,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 
 				requestSender.send();
 			} catch {
-				onFailed.call(this);
+				onFailed.call(this, { answered: false });
 			}
 		}
 
@@ -3572,7 +3735,11 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 			});
 
 			requestSender.on('@errorresponse', response => {
-				onFailed.call(this, response);
+				onFailed.call(this, { response, answered: false });
+			});
+
+			requestSender.on('@requestpending', response => {
+				this.#reoffer(options, response, Method.UPDATE);
 			});
 
 			// The three below do nothing, because the session ends.
@@ -3607,7 +3774,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 			// Must have SDP answer.
 			if (sdpOffer) {
 				if (!response.body) {
-					onFailed.call(this);
+					onFailed.call(this, { response, answered: true });
 
 					return;
 				} else if (
@@ -3615,7 +3782,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 					response.getHeader('Content-Type')!.toLowerCase() !==
 						'application/sdp'
 				) {
-					onFailed.call(this);
+					onFailed.call(this, { response, answered: true });
 
 					return;
 				}
@@ -3638,7 +3805,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 						options.onSucceeded?.(response);
 					})
 					.catch(() => {
-						onFailed.call(this);
+						onFailed.call(this, { response, answered: true });
 					});
 			}
 			// No SDP answer.
@@ -3647,14 +3814,14 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 			}
 		}
 
-		function onFailed(this: RTCSession, response?: IncomingResponse): void {
+		function onFailed(this: RTCSession, failure: ReofferFailure): void {
 			// The session may have ended while the media was being asked for.
 			// Then the re-offer has no one left to fail.
 			if (this.#isTerminated()) {
 				return;
 			}
 
-			options.onFailed?.(response);
+			options.onFailed?.(failure);
 		}
 	}
 

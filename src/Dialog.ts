@@ -237,10 +237,6 @@ export class Dialog extends EnhancedEventEmitter<DialogEvents> {
 		return this.#ua;
 	}
 
-	get localSeqnum(): number | undefined {
-		return this.#localSeqnum;
-	}
-
 	set localSeqnum(num: number | undefined) {
 		this.#localSeqnum = num;
 	}
@@ -445,6 +441,8 @@ export class Dialog extends EnhancedEventEmitter<DialogEvents> {
 		) {
 			if (this.#uacPendingReply === true) {
 				request.reply(491);
+
+				return false;
 			} else if (this.#uasPendingReply === true) {
 				const retryAfter = ((Math.random() * 10) | 0) + 1;
 

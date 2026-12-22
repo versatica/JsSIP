@@ -43,7 +43,8 @@ const REPORTED =
 const SETTLE_MIN = 700;
 
 // How long a step is given to reach what it should. A step that gets there
-// sooner costs only what it needs, and one that never does fails here.
+// sooner costs only what it needs, and one that never does fails here. A
+// step that waits for something slower says so, with `patience`.
 const SETTLE_MAX = 5000;
 
 // How often the page is read while waiting for it.
@@ -115,7 +116,8 @@ const ALICE_AUDIO = `
  * `directions` is the readout of the side, one entry per transceiver, as
  * `kind direction/currentDirection`. `sending` and `receiving` are `idle`
  * for no media or `flowing` for some. `log` is what the side added to its
- * box, only the lines matched by REPORTED.
+ * box, only the lines matched by REPORTED. A step may ask for more
+ * `patience` than the default, in milliseconds.
  */
 const SCENARIOS = [
 	{
@@ -663,6 +665,53 @@ const SCENARIOS = [
 			},
 		],
 	},
+
+	// Both sides hold in the same turn, so each answers the re-offer of the
+	// other with a 491 Request Pending. RFC 3261 section 14.1: each waits and
+	// offers again, and the call carries on.
+	{
+		title: 'both sides hold at once',
+		video: false,
+		steps: [
+			{
+				click: 'glare',
+				// The side that owns the Call-ID waits up to four seconds
+				// before offering again, so this step is given longer.
+				patience: 12000,
+				// Where the two of them end up. In which order they get there
+				// is not fixed: it depends on whether both offers crossed or
+				// only one of them did, so the logs are left out here.
+				alice: {
+					directions: 'audio sendonly/inactive',
+					sending: 'idle',
+					receiving: 'idle',
+				},
+				bob: {
+					directions: 'audio sendonly/inactive',
+					sending: 'idle',
+					receiving: 'idle',
+				},
+				// Each side is on hold and the call carries on. Whether a side
+				// also knows that the other holds depends on the race: an
+				// offer refused with a 491 never reaches it, and an answer
+				// alone never reports a hold.
+				inspect: {
+					what: 'both sides are on hold, and the call carries on',
+					expression: `
+						const state = name => ({
+							held: window.sessions[name].isOnHold().local,
+							ended: window.sessions[name].isEnded(),
+						});
+
+						return JSON.stringify({ alice: state('alice'), bob: state('bob') });
+					`,
+					expected:
+						'{"alice":{"held":true,"ended":false},' +
+						'"bob":{"held":true,"ended":false}}',
+				},
+			},
+		],
+	},
 ];
 
 const server = await serve();
@@ -707,6 +756,16 @@ function stable(value) {
 
 const alike = (one, other) =>
 	JSON.stringify(stable(one)) === JSON.stringify(stable(other));
+
+/**
+ * The fields of the state a step names. What it leaves out is not checked,
+ * which is how a step says that something is not of its business: the glare
+ * one cares where the two sides end up, not in which order they got there.
+ */
+const named = (got, expected) =>
+	expected && typeof expected === 'object' && got && typeof got === 'object'
+		? Object.fromEntries(Object.keys(expected).map(key => [key, got[key]]))
+		: got;
 
 /**
  * One transceiver. When the negotiated direction is the same as the one we
@@ -794,12 +853,10 @@ function describe(state) {
 function compare(what, got, expected) {
 	const parts =
 		got && expected && typeof got === 'object' && typeof expected === 'object'
-			? [...new Set([...Object.keys(expected), ...Object.keys(got)])].filter(
-					key => !alike(got[key], expected[key])
-				)
+			? Object.keys(expected).filter(key => !alike(got[key], expected[key]))
 			: [];
 
-	const same = parts.length === 0 && alike(got, expected);
+	const same = parts.length === 0 && alike(named(got, expected), expected);
 	// Measured without the colour codes. They take no space on screen.
 	const width = `    ${PASS} ${what.padEnd(5)}`.length;
 	const label = `    ${
@@ -901,8 +958,8 @@ async function snapshot(seen) {
  * @param seen - How many lines of each side have been reported already.
  * @param expected - The state each side should reach.
  */
-async function reached(seen, expected) {
-	const until = Date.now() + SETTLE_MAX;
+async function reached(seen, expected, patience = SETTLE_MAX) {
+	const until = Date.now() + patience;
 
 	// Until a whole sample has been counted, the readouts still say what the
 	// page saw before the step.
@@ -912,7 +969,11 @@ async function reached(seen, expected) {
 
 	while (
 		Date.now() < until &&
-		!SIDES.every(name => !expected[name] || alike(state[name], expected[name]))
+		!SIDES.every(
+			name =>
+				!expected[name] ||
+				alike(named(state[name], expected[name]), expected[name])
+		)
 	) {
 		await delay(POLL);
 
@@ -1012,7 +1073,7 @@ try {
 
 			await click(step.click);
 
-			const state = await reached(seen, step);
+			const state = await reached(seen, step, step.patience);
 
 			for (const name of SIDES) {
 				compare(name, state[name], step[name]);

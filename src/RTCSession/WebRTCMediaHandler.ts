@@ -225,6 +225,17 @@ export class WebRTCMediaHandler
 		}
 	}
 
+	async rollback(): Promise<void> {
+		// Only an offer of ours that is still unanswered can be dropped. If the
+		// peer offered in the meantime, the connection took that offer and let
+		// ours go on its own.
+		if (this.#connection.signalingState !== 'have-local-offer') {
+			return;
+		}
+
+		await this.#connection.setLocalDescription({ type: 'rollback' });
+	}
+
 	async hold(): Promise<void> {
 		this.#held = true;
 

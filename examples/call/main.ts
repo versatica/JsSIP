@@ -1,4 +1,5 @@
-import { type RTCSession, UA } from '../../src/index';
+import { UA } from '../../src/index';
+import type { RTCSession } from '../../src/RTCSession';
 import { WebRTCMediaHandler } from '../../src/RTCSession/WebRTCMediaHandler';
 import { loopbackPair } from './loopback';
 
@@ -143,6 +144,12 @@ function updateButtons(): void {
 	enable('start', mediaStream === undefined);
 	enable('aliceCall', mediaStream !== undefined && !sessions.alice);
 	enable('bobAnswer', ringing);
+	enable(
+		'glare',
+		[sessions.alice, sessions.bob].every(
+			session => session?.isEstablished() && !session.isOnHold().local
+		)
+	);
 
 	for (const name of ['alice', 'bob'] as const) {
 		const session = sessions[name];
@@ -327,6 +334,16 @@ on('aliceCall', () => {
 		'alice',
 		alice.call({ target: BOB, mediaHandler: useMediaHandler('alice') })
 	);
+	updateButtons();
+});
+
+// Both sides hold in the same turn, so each one answers the re-offer of the
+// other with a 491. RFC 3261 section 14.1: each waits and offers again.
+on('glare', () => {
+	const options = { useUpdate: checked('useUpdate') };
+
+	sessions.alice?.hold(options);
+	sessions.bob?.hold(options);
 	updateButtons();
 });
 
