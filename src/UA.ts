@@ -1198,11 +1198,80 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 	}
 
 	/**
-	 * Take over a request the transport received.
-	 *
-	 * @internal
+	 * Route a message the transport received, once it has been parsed and
+	 * found sane.
 	 */
-	receiveRequest(request: IncomingRequest): void {
+	#receiveMessage(data: TransportDataEvent): void {
+		const transport = data.transport;
+
+		const message = parseMessage(data.message, this);
+
+		if (!message) {
+			return;
+		}
+
+		// A stopping UA drops the requests it receives, but not an ACK: it
+		// answers an INVITE of ours, and a session that hung up before it
+		// arrived is holding a BYE back until it does. RFC 3261 section 15.
+		if (
+			this.#status === Status.USER_CLOSED &&
+			message instanceof IncomingRequest &&
+			message.method !== Method.ACK
+		) {
+			return;
+		}
+
+		// Do some sanity check.
+		if (
+			!sanityCheck(message, transport, {
+				callIdPrefix: this.#callIdPrefix,
+				transactions: this.#transactions,
+			})
+		) {
+			return;
+		}
+
+		if (message instanceof IncomingRequest) {
+			message.transport = transport;
+			this.#receiveRequest(message);
+		} else if (message instanceof IncomingResponse) {
+			// Unike stated in 18.1.2, if a response does not match
+			// any transaction, it is discarded here and no passed to the core
+			// in order to be discarded there.
+
+			switch (message.method) {
+				case Method.INVITE: {
+					const transaction = this.#transactions.ict.get(message.viaBranch!);
+
+					if (transaction) {
+						transaction.receiveResponse(message);
+					}
+
+					break;
+				}
+
+				case Method.ACK: {
+					// Just in case ;-).
+					break;
+				}
+
+				default: {
+					const transaction = this.#transactions.nict.get(message.viaBranch!);
+
+					if (transaction) {
+						transaction.receiveResponse(message);
+					}
+
+					break;
+				}
+			}
+		}
+	}
+
+	/**
+	 * Take over a request the transport received.
+	 */
+	#receiveRequest(request: IncomingRequest): void {
 		const method = request.method;
 
 		// Check that request URI points to us.
@@ -1441,6 +1510,78 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 		});
 
 		this.#mayClose();
+	}
+
+	#handleTransport(): void {
+		this.#transport.on('@connecting', data => {
+			this.emit('connecting', data);
+		});
+
+		this.#transport.on('@connect', data => {
+			if (this.#status === Status.USER_CLOSED) {
+				return;
+			}
+
+			this.#status = Status.READY;
+
+			this.emit('connected', data);
+
+			if (this.#autoRegister) {
+				this.#registrator.register();
+			}
+		});
+
+		this.#transport.on('@disconnect', data => {
+			// Every transaction that was using the transport is told.
+			for (const type of ['nict', 'ict', 'nist', 'ist'] as const) {
+				const table: ReadonlyMap<string, Transactions.Transaction> =
+					this.#transactions[type];
+
+				for (const transaction of table.values()) {
+					transaction.onTransportError();
+				}
+			}
+
+			this.emit('disconnected', data);
+
+			this.#registrator.onTransportClosed();
+
+			if (this.#status !== Status.USER_CLOSED) {
+				this.#status = Status.NOT_READY;
+			}
+		});
+
+		this.#transport.on('@data', data => {
+			this.#receiveMessage(data);
+		});
+	}
+
+	#handleRegistrator(): void {
+		this.#registrator.on('@registered', data => {
+			this.emit('registered', data);
+		});
+
+		this.#registrator.on('@registrationrefreshed', data => {
+			this.emit('registrationRefreshed', data);
+		});
+
+		this.#registrator.on('@unregistered', data => {
+			this.emit('unregistered', data);
+		});
+
+		this.#registrator.on('@registrationfailed', data => {
+			this.emit('registrationFailed', data);
+		});
+
+		this.#registrator.on('@registrationexpiring', () => {
+			// With nobody listening the registration is renewed here. With a
+			// listener, whoever listens is the one to call register().
+			if (this.listeners('registrationExpiring').length === 0) {
+				this.#registrator.register();
+			} else {
+				this.emit('registrationExpiring');
+			}
+		});
 	}
 
 	#handleRTCSession(session: RTCSession): void {
@@ -1722,149 +1863,6 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 
 			throw new ConfigurationError('sockets', sockets);
 		}
-	}
-
-	#handleTransport(): void {
-		this.#transport.on('@connecting', data => {
-			this.emit('connecting', data);
-		});
-
-		this.#transport.on('@connect', data => {
-			if (this.#status === Status.USER_CLOSED) {
-				return;
-			}
-
-			this.#status = Status.READY;
-
-			this.emit('connected', data);
-
-			if (this.#autoRegister) {
-				this.#registrator.register();
-			}
-		});
-
-		this.#transport.on('@disconnect', data => {
-			// Every transaction that was using the transport is told.
-			for (const type of ['nict', 'ict', 'nist', 'ist'] as const) {
-				const table: ReadonlyMap<string, Transactions.Transaction> =
-					this.#transactions[type];
-
-				for (const transaction of table.values()) {
-					transaction.onTransportError();
-				}
-			}
-
-			this.emit('disconnected', data);
-
-			this.#registrator.onTransportClosed();
-
-			if (this.#status !== Status.USER_CLOSED) {
-				this.#status = Status.NOT_READY;
-			}
-		});
-
-		this.#transport.on('@data', data => {
-			this.#receiveMessage(data);
-		});
-	}
-
-	/**
-	 * Route a message the transport received, once it has been parsed and
-	 * found sane.
-	 */
-	#receiveMessage(data: TransportDataEvent): void {
-		const transport = data.transport;
-
-		const message = parseMessage(data.message, this);
-
-		if (!message) {
-			return;
-		}
-
-		// A stopping UA drops the requests it receives, but not an ACK: it
-		// answers an INVITE of ours, and a session that hung up before it
-		// arrived is holding a BYE back until it does. RFC 3261 section 15.
-		if (
-			this.#status === Status.USER_CLOSED &&
-			message instanceof IncomingRequest &&
-			message.method !== Method.ACK
-		) {
-			return;
-		}
-
-		// Do some sanity check.
-		if (
-			!sanityCheck(message, transport, {
-				callIdPrefix: this.#callIdPrefix,
-				transactions: this.#transactions,
-			})
-		) {
-			return;
-		}
-
-		if (message instanceof IncomingRequest) {
-			message.transport = transport;
-			this.receiveRequest(message);
-		} else if (message instanceof IncomingResponse) {
-			// Unike stated in 18.1.2, if a response does not match
-			// any transaction, it is discarded here and no passed to the core
-			// in order to be discarded there.
-
-			switch (message.method) {
-				case Method.INVITE: {
-					const transaction = this.#transactions.ict.get(message.viaBranch!);
-
-					if (transaction) {
-						transaction.receiveResponse(message);
-					}
-
-					break;
-				}
-
-				case Method.ACK: {
-					// Just in case ;-).
-					break;
-				}
-
-				default: {
-					const transaction = this.#transactions.nict.get(message.viaBranch!);
-
-					if (transaction) {
-						transaction.receiveResponse(message);
-					}
-
-					break;
-				}
-			}
-		}
-	}
-
-	#handleRegistrator(): void {
-		this.#registrator.on('@registered', data => {
-			this.emit('registered', data);
-		});
-
-		this.#registrator.on('@registrationrefreshed', data => {
-			this.emit('registrationRefreshed', data);
-		});
-
-		this.#registrator.on('@unregistered', data => {
-			this.emit('unregistered', data);
-		});
-
-		this.#registrator.on('@registrationfailed', data => {
-			this.emit('registrationFailed', data);
-		});
-
-		this.#registrator.on('@registrationexpiring', () => {
-			// With nobody listening the registration is renewed here. With a
-			// listener, whoever listens is the one to call register().
-			if (this.listeners('registrationExpiring').length === 0) {
-				this.#registrator.register();
-			} else {
-				this.emit('registrationExpiring');
-			}
-		});
 	}
 }
 
