@@ -582,14 +582,16 @@ export type UAEvents = {
 	 *   nothing declines it and answers 405.
 	 */
 	newSubscribe: [event: SipEventEvent];
+	// Private events. Nothing in the library listens for the two below: they
+	// are present just for testing.
 	/**
 	 * @internal
 	 */
-	newTransaction: [event: { transaction: Transactions.Transaction }];
+	'@newtransaction': [event: { transaction: Transactions.Transaction }];
 	/**
 	 * @internal
 	 */
-	transactionDestroyed: [event: { transaction: Transactions.Transaction }];
+	'@transactiondestroyed': [event: { transaction: Transactions.Transaction }];
 };
 
 /**
@@ -1505,7 +1507,7 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 			this.#destroyTransaction(transaction);
 		});
 
-		this.emit('newTransaction', {
+		this.emit('@newtransaction', {
 			transaction,
 		});
 	}
@@ -1518,7 +1520,7 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 
 		table.delete(transaction.id);
 
-		this.emit('transactionDestroyed', {
+		this.emit('@transactiondestroyed', {
 			transaction,
 		});
 
@@ -1652,7 +1654,7 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 	#handleNotifier(notifier: Notifier): void {
 		this.#notifiers.add(notifier);
 
-		notifier.once('terminated', () => {
+		notifier.once('@closed', () => {
 			this.#notifiers.delete(notifier);
 		});
 	}

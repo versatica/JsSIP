@@ -116,6 +116,11 @@ export type NotifierEvents = {
 	 * The final NOTIFY went out, so the notifier is of no further use.
 	 */
 	terminated: [terminationCode: TerminationCode];
+	// Private events.
+	/**
+	 * @internal
+	 */
+	'@closed': [];
 };
 
 /**
@@ -576,6 +581,7 @@ export class Notifier extends EnhancedEventEmitter<NotifierEvents> {
 		logger.debug(`emit "terminated" code=${terminationCode}`);
 
 		this.emit('terminated', terminationCode);
+		this.emit('@closed');
 	}
 
 	#setExpires(request: IncomingRequest): void {

@@ -497,19 +497,19 @@ describe('the transaction table', () => {
 		await startUA(ua);
 
 		// What the UA reports of the transaction it is holding. The table
-		// itself is private, and `transactionDestroyed` is emitted by the very
+		// itself is private, and `@transactiondestroyed` is emitted by the very
 		// code that gives the transaction up.
 		const held: string[] = [];
 
-		ua.on('newTransaction', ({ transaction }) =>
+		ua.on('@newtransaction', ({ transaction }) =>
 			held.push(`took ${transaction.type}`)
 		);
-		ua.on('transactionDestroyed', ({ transaction }) =>
+		ua.on('@transactiondestroyed', ({ transaction }) =>
 			held.push(`gave up ${transaction.type}`)
 		);
 
 		const closed: Promise<void> = new Promise(resolve => {
-			ua.on('transactionDestroyed', () => resolve());
+			ua.on('@transactiondestroyed', () => resolve());
 		});
 
 		ua.sendMessage({ target: 'sip:bob@example.com', body: 'Hello there' });
