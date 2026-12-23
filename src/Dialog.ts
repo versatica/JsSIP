@@ -229,23 +229,12 @@ export class Dialog extends EnhancedEventEmitter<DialogEvents> {
 		return this.#id;
 	}
 
-	/**
-	 * `Dialog/RequestSender` reads it.
-	 */
-	get ua(): UACore {
-		return this.#ua;
-	}
-
 	set localSeqnum(num: number | undefined) {
 		this.#localSeqnum = num;
 	}
 
 	get uacPendingReply(): boolean {
 		return this.#uacPendingReply;
-	}
-
-	set uacPendingReply(pending: boolean) {
-		this.#uacPendingReply = pending;
 	}
 
 	get uasPendingReply(): boolean {
@@ -287,7 +276,7 @@ export class Dialog extends EnhancedEventEmitter<DialogEvents> {
 		const extraHeaders = cloneArray(options.extraHeaders);
 		const body = options.body || undefined;
 		const request = this.#createRequest(method, extraHeaders, body);
-		const requestSender = new DialogRequestSender(this, request);
+		const requestSender = new DialogRequestSender(this.#ua, request);
 
 		// Increase the local CSeq on authentication.
 		//
@@ -302,6 +291,39 @@ export class Dialog extends EnhancedEventEmitter<DialogEvents> {
 			if (request.method === Method.INVITE) {
 				this.#outgoingAckSeqnum = this.#localSeqnum;
 			}
+		});
+
+		// RFC 3261 section 14.2: we may not offer again until this one is
+		// answered. The other half of the rule, for what the peer offers, is
+		// in `receiveRequest()`.
+		//
+		// NOTE: The `'state' in` check only rules out `AckClientTransaction`,
+		// the one transaction with no state, and the method check rules it
+		// out already.
+		requestSender.on('@sent', transaction => {
+			if (
+				(method !== Method.INVITE &&
+					!(method === Method.UPDATE && body !== undefined)) ||
+				!('state' in transaction) ||
+				transaction.state === 'terminated'
+			) {
+				return;
+			}
+
+			this.#uacPendingReply = true;
+
+			const stateChanged = (): void => {
+				if (
+					transaction.state === 'accepted' ||
+					transaction.state === 'completed' ||
+					transaction.state === 'terminated'
+				) {
+					transaction.removeListener('@statechanged', stateChanged);
+					this.#uacPendingReply = false;
+				}
+			};
+
+			transaction.on('@statechanged', stateChanged);
 		});
 
 		return requestSender;

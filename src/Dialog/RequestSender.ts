@@ -1,8 +1,9 @@
 import { Method } from '../constants.js';
-import type { Dialog, DialogRequestOptions } from '../Dialog.js';
+import type { DialogRequestOptions } from '../Dialog.js';
 import { EnhancedEventEmitter } from '../enhancedEvents.js';
 import { RequestSender } from '../RequestSender.js';
 import type { IncomingResponse, OutgoingRequest } from '../SIPMessage.js';
+import type { ClientTransaction } from '../Transactions.js';
 import type { UACore } from '../UACore.js';
 
 /**
@@ -24,6 +25,11 @@ export type CreateRequestSender = (
  */
 export type DialogRequestSenderEvents = {
 	// Private events.
+	/**
+	 * The request is on its way, over the transaction reported. The dialog
+	 * listens, to keep its `uacPendingReply`.
+	 */
+	'@sent': [transaction: ClientTransaction];
 	'@requestpending': [response: IncomingResponse];
 	'@requesttimeout': [];
 	'@transporterror': [];
@@ -34,15 +40,13 @@ export type DialogRequestSenderEvents = {
 };
 
 export class DialogRequestSender extends EnhancedEventEmitter<DialogRequestSenderEvents> {
-	readonly #dialog: Dialog;
 	readonly #ua: UACore;
 	readonly #request: OutgoingRequest;
 
-	constructor(dialog: Dialog, request: OutgoingRequest) {
+	constructor(ua: UACore, request: OutgoingRequest) {
 		super();
 
-		this.#dialog = dialog;
-		this.#ua = dialog.ua;
+		this.#ua = ua;
 		this.#request = request;
 	}
 
@@ -71,35 +75,8 @@ export class DialogRequestSender extends EnhancedEventEmitter<DialogRequestSende
 
 		requestSender.send();
 
-		const clientTransaction = requestSender.clientTransaction;
-
-		// RFC3261 14.2 Modifying an Existing Session -UAC BEHAVIOR-.
-		//
-		// NOTE: `send()` always creates the client transaction. The `'state'
-		// in` check only rules out `AckClientTransaction`, the one transaction
-		// with no state, and the method check above already rules it out.
-		if (
-			(this.#request.method === Method.INVITE ||
-				(this.#request.method === Method.UPDATE && this.#request.body)) &&
-			clientTransaction &&
-			'state' in clientTransaction &&
-			clientTransaction.state !== 'terminated'
-		) {
-			this.#dialog.uacPendingReply = true;
-
-			const stateChanged = (): void => {
-				if (
-					clientTransaction.state === 'accepted' ||
-					clientTransaction.state === 'completed' ||
-					clientTransaction.state === 'terminated'
-				) {
-					clientTransaction.removeListener('@statechanged', stateChanged);
-					this.#dialog.uacPendingReply = false;
-				}
-			};
-
-			clientTransaction.on('@statechanged', stateChanged);
-		}
+		// NOTE: `send()` always creates the client transaction.
+		this.emit('@sent', requestSender.clientTransaction!);
 	}
 
 	#receiveResponse(response: IncomingResponse): void {
