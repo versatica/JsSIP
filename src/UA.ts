@@ -1152,6 +1152,10 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 
 				this.#addTransaction(transaction);
 
+				// Only an INVITE can be cancelled, and `cancel()` goes through
+				// the transaction it was sent over.
+				request.transaction = transaction;
+
 				return transaction;
 			}
 
@@ -1297,16 +1301,28 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 			return;
 		}
 
-		// Create the server transaction. Its constructor puts it on the
-		// request.
+		// Create the server transaction and give it to the request, so that
+		// `reply()` answers through it.
 		if (method === Method.INVITE) {
-			this.#addTransaction(
-				new Transactions.InviteServerTransaction(this, request)
+			const transaction = new Transactions.InviteServerTransaction(
+				this,
+				request
 			);
+
+			this.#addTransaction(transaction);
+			request.serverTransaction = transaction;
+
+			// RFC 3261 section 17.2.1: an INVITE is answered 100 as soon as
+			// its transaction exists.
+			request.reply(100);
 		} else if (method !== Method.ACK && method !== Method.CANCEL) {
-			this.#addTransaction(
-				new Transactions.NonInviteServerTransaction(this, request)
+			const transaction = new Transactions.NonInviteServerTransaction(
+				this,
+				request
 			);
+
+			this.#addTransaction(transaction);
+			request.serverTransaction = transaction;
 		}
 
 		// RFC3261 12.2.2

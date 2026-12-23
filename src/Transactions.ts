@@ -231,7 +231,6 @@ export class InviteClientTransaction extends EnhancedEventEmitter<ClientTransact
 		this.context = context;
 		this.transport = context.transport;
 		this.request = request;
-		request.transaction = this;
 
 		let via = `SIP/2.0/${this.transport.viaTransport}`;
 
@@ -465,7 +464,6 @@ export class NonInviteServerTransaction extends EnhancedEventEmitter<ServerTrans
 		this.transport = context.transport;
 		this.request = request;
 		this.lastResponse = '';
-		request.serverTransaction = this;
 
 		this.state = Status.TRYING;
 	}
@@ -589,13 +587,10 @@ export class InviteServerTransaction extends EnhancedEventEmitter<ServerTransact
 		this.transport = context.transport;
 		this.request = request;
 		this.lastResponse = '';
-		request.serverTransaction = this;
 
 		this.state = Status.PROCEEDING;
 
 		this.resendProvisionalTimer = undefined;
-
-		request.reply(100);
 	}
 
 	stateChanged(state: Status): void {
