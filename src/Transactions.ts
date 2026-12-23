@@ -19,15 +19,14 @@ const loggerist = new Logger('InviteServerTransaction');
 /**
  * Transaction states.
  */
-export enum Status {
-	TRYING = 'trying',
-	PROCEEDING = 'proceeding',
-	CALLING = 'calling',
-	ACCEPTED = 'accepted',
-	COMPLETED = 'completed',
-	TERMINATED = 'terminated',
-	CONFIRMED = 'confirmed',
-}
+export type Status =
+	| 'trying'
+	| 'proceeding'
+	| 'calling'
+	| 'accepted'
+	| 'completed'
+	| 'terminated'
+	| 'confirmed';
 
 /**
  * Transaction types, each also being the key of the corresponding registry in
@@ -131,13 +130,13 @@ export class NonInviteClientTransaction extends EnhancedEventEmitter<ClientTrans
 		this.state = state;
 		this.emit('@statechanged');
 
-		if (state === Status.TERMINATED) {
+		if (state === 'terminated') {
 			this.emit('@closed');
 		}
 	}
 
 	send(): void {
-		this.stateChanged(Status.TRYING);
+		this.stateChanged('trying');
 		this.F = setTimeout(() => {
 			this.timer_F();
 		}, timers.TIMER_F);
@@ -153,18 +152,18 @@ export class NonInviteClientTransaction extends EnhancedEventEmitter<ClientTrans
 		);
 		clearTimeout(this.F);
 		clearTimeout(this.K);
-		this.stateChanged(Status.TERMINATED);
+		this.stateChanged('terminated');
 		this.emit('@transporterror');
 	}
 
 	timer_F(): void {
 		loggernict.debug(`Timer F expired for transaction ${this.id}`);
-		this.stateChanged(Status.TERMINATED);
+		this.stateChanged('terminated');
 		this.emit('@requesttimeout');
 	}
 
 	timer_K(): void {
-		this.stateChanged(Status.TERMINATED);
+		this.stateChanged('terminated');
 	}
 
 	receiveResponse(response: IncomingResponse): void {
@@ -172,9 +171,9 @@ export class NonInviteClientTransaction extends EnhancedEventEmitter<ClientTrans
 
 		if (statusCode < 200) {
 			switch (this.state) {
-				case Status.TRYING:
-				case Status.PROCEEDING: {
-					this.stateChanged(Status.PROCEEDING);
+				case 'trying':
+				case 'proceeding': {
+					this.stateChanged('proceeding');
 					this.emit('@receiveresponse', response);
 
 					break;
@@ -182,9 +181,9 @@ export class NonInviteClientTransaction extends EnhancedEventEmitter<ClientTrans
 			}
 		} else {
 			switch (this.state) {
-				case Status.TRYING:
-				case Status.PROCEEDING: {
-					this.stateChanged(Status.COMPLETED);
+				case 'trying':
+				case 'proceeding': {
+					this.stateChanged('completed');
 					clearTimeout(this.F);
 
 					if (statusCode === 408) {
@@ -200,7 +199,7 @@ export class NonInviteClientTransaction extends EnhancedEventEmitter<ClientTrans
 					break;
 				}
 
-				case Status.COMPLETED: {
+				case 'completed': {
 					break;
 				}
 			}
@@ -243,13 +242,13 @@ export class InviteClientTransaction extends EnhancedEventEmitter<ClientTransact
 		this.state = state;
 		this.emit('@statechanged');
 
-		if (state === Status.TERMINATED) {
+		if (state === 'terminated') {
 			this.emit('@closed');
 		}
 	}
 
 	send(): void {
-		this.stateChanged(Status.CALLING);
+		this.stateChanged('calling');
 		this.B = setTimeout(() => {
 			this.timer_B();
 		}, timers.TIMER_B);
@@ -264,23 +263,23 @@ export class InviteClientTransaction extends EnhancedEventEmitter<ClientTransact
 		clearTimeout(this.D);
 		clearTimeout(this.M);
 
-		if (this.state !== Status.ACCEPTED) {
+		if (this.state !== 'accepted') {
 			loggerict.debug(
 				`transport error occurred, deleting transaction ${this.id}`
 			);
 			this.emit('@transporterror');
 		}
 
-		this.stateChanged(Status.TERMINATED);
+		this.stateChanged('terminated');
 	}
 
 	// RFC 6026 7.2.
 	timer_M(): void {
 		loggerict.debug(`Timer M expired for transaction ${this.id}`);
 
-		if (this.state === Status.ACCEPTED) {
+		if (this.state === 'accepted') {
 			clearTimeout(this.B);
-			this.stateChanged(Status.TERMINATED);
+			this.stateChanged('terminated');
 		}
 	}
 
@@ -288,8 +287,8 @@ export class InviteClientTransaction extends EnhancedEventEmitter<ClientTransact
 	timer_B(): void {
 		loggerict.debug(`Timer B expired for transaction ${this.id}`);
 
-		if (this.state === Status.CALLING) {
-			this.stateChanged(Status.TERMINATED);
+		if (this.state === 'calling') {
+			this.stateChanged('terminated');
 			this.emit('@requesttimeout');
 		}
 	}
@@ -297,7 +296,7 @@ export class InviteClientTransaction extends EnhancedEventEmitter<ClientTransact
 	timer_D(): void {
 		loggerict.debug(`Timer D expired for transaction ${this.id}`);
 		clearTimeout(this.B);
-		this.stateChanged(Status.TERMINATED);
+		this.stateChanged('terminated');
 	}
 
 	sendACK(response: IncomingResponse): void {
@@ -327,7 +326,7 @@ export class InviteClientTransaction extends EnhancedEventEmitter<ClientTransact
 
 	cancel(reason?: string): void {
 		// Send only if a provisional response (>100) has been received.
-		if (this.state !== Status.PROCEEDING) {
+		if (this.state !== 'proceeding') {
 			return;
 		}
 
@@ -358,14 +357,14 @@ export class InviteClientTransaction extends EnhancedEventEmitter<ClientTransact
 
 		if (statusCode >= 100 && statusCode <= 199) {
 			switch (this.state) {
-				case Status.CALLING: {
-					this.stateChanged(Status.PROCEEDING);
+				case 'calling': {
+					this.stateChanged('proceeding');
 					this.emit('@receiveresponse', response);
 
 					break;
 				}
 
-				case Status.PROCEEDING: {
+				case 'proceeding': {
 					this.emit('@receiveresponse', response);
 
 					break;
@@ -373,9 +372,9 @@ export class InviteClientTransaction extends EnhancedEventEmitter<ClientTransact
 			}
 		} else if (statusCode >= 200 && statusCode <= 299) {
 			switch (this.state) {
-				case Status.CALLING:
-				case Status.PROCEEDING: {
-					this.stateChanged(Status.ACCEPTED);
+				case 'calling':
+				case 'proceeding': {
+					this.stateChanged('accepted');
 					this.M = setTimeout(() => {
 						this.timer_M();
 					}, timers.TIMER_M);
@@ -384,7 +383,7 @@ export class InviteClientTransaction extends EnhancedEventEmitter<ClientTransact
 					break;
 				}
 
-				case Status.ACCEPTED: {
+				case 'accepted': {
 					this.emit('@receiveresponse', response);
 
 					break;
@@ -392,16 +391,16 @@ export class InviteClientTransaction extends EnhancedEventEmitter<ClientTransact
 			}
 		} else if (statusCode >= 300 && statusCode <= 699) {
 			switch (this.state) {
-				case Status.CALLING:
-				case Status.PROCEEDING: {
-					this.stateChanged(Status.COMPLETED);
+				case 'calling':
+				case 'proceeding': {
+					this.stateChanged('completed');
 					this.sendACK(response);
 					this.emit('@receiveresponse', response);
 
 					break;
 				}
 
-				case Status.COMPLETED: {
+				case 'completed': {
 					this.sendACK(response);
 
 					break;
@@ -465,21 +464,21 @@ export class NonInviteServerTransaction extends EnhancedEventEmitter<ServerTrans
 		this.request = request;
 		this.lastResponse = '';
 
-		this.state = Status.TRYING;
+		this.state = 'trying';
 	}
 
 	stateChanged(state: Status): void {
 		this.state = state;
 		this.emit('@statechanged');
 
-		if (state === Status.TERMINATED) {
+		if (state === 'terminated') {
 			this.emit('@closed');
 		}
 	}
 
 	timer_J(): void {
 		loggernist.debug(`Timer J expired for transaction ${this.id}`);
-		this.stateChanged(Status.TERMINATED);
+		this.stateChanged('terminated');
 	}
 
 	onTransportError(): void {
@@ -491,7 +490,7 @@ export class NonInviteServerTransaction extends EnhancedEventEmitter<ServerTrans
 			);
 
 			clearTimeout(this.J);
-			this.stateChanged(Status.TERMINATED);
+			this.stateChanged('terminated');
 		}
 	}
 
@@ -505,8 +504,8 @@ export class NonInviteServerTransaction extends EnhancedEventEmitter<ServerTrans
 			// RFC 4320 4.1 'A SIP element MUST NOT send any provisional response
 			// with a Status-Code other than 100 to a non-INVITE request.'
 			switch (this.state) {
-				case Status.TRYING: {
-					this.stateChanged(Status.PROCEEDING);
+				case 'trying': {
+					this.stateChanged('proceeding');
 
 					if (!this.transport.send(response)) {
 						this.onTransportError();
@@ -515,7 +514,7 @@ export class NonInviteServerTransaction extends EnhancedEventEmitter<ServerTrans
 					break;
 				}
 
-				case Status.PROCEEDING: {
+				case 'proceeding': {
 					this.lastResponse = response;
 
 					if (!this.transport.send(response)) {
@@ -533,9 +532,9 @@ export class NonInviteServerTransaction extends EnhancedEventEmitter<ServerTrans
 			}
 		} else if (statusCode >= 200 && statusCode <= 699) {
 			switch (this.state) {
-				case Status.TRYING:
-				case Status.PROCEEDING: {
-					this.stateChanged(Status.COMPLETED);
+				case 'trying':
+				case 'proceeding': {
+					this.stateChanged('completed');
 					this.lastResponse = response;
 					this.J = setTimeout(() => {
 						this.timer_J();
@@ -554,7 +553,7 @@ export class NonInviteServerTransaction extends EnhancedEventEmitter<ServerTrans
 					break;
 				}
 
-				case Status.COMPLETED: {
+				case 'completed': {
 					break;
 				}
 			}
@@ -588,7 +587,7 @@ export class InviteServerTransaction extends EnhancedEventEmitter<ServerTransact
 		this.request = request;
 		this.lastResponse = '';
 
-		this.state = Status.PROCEEDING;
+		this.state = 'proceeding';
 
 		this.resendProvisionalTimer = undefined;
 	}
@@ -597,7 +596,7 @@ export class InviteServerTransaction extends EnhancedEventEmitter<ServerTransact
 		this.state = state;
 		this.emit('@statechanged');
 
-		if (state === Status.TERMINATED) {
+		if (state === 'terminated') {
 			this.emit('@closed');
 		}
 	}
@@ -605,23 +604,23 @@ export class InviteServerTransaction extends EnhancedEventEmitter<ServerTransact
 	timer_H(): void {
 		loggerist.debug(`Timer H expired for transaction ${this.id}`);
 
-		if (this.state === Status.COMPLETED) {
+		if (this.state === 'completed') {
 			loggerist.debug('ACK not received, dialog will be terminated');
 		}
 
-		this.stateChanged(Status.TERMINATED);
+		this.stateChanged('terminated');
 	}
 
 	timer_I(): void {
-		this.stateChanged(Status.TERMINATED);
+		this.stateChanged('terminated');
 	}
 
 	// RFC 6026 7.1.
 	timer_L(): void {
 		loggerist.debug(`Timer L expired for transaction ${this.id}`);
 
-		if (this.state === Status.ACCEPTED) {
-			this.stateChanged(Status.TERMINATED);
+		if (this.state === 'accepted') {
+			this.stateChanged('terminated');
 		}
 	}
 
@@ -642,7 +641,7 @@ export class InviteServerTransaction extends EnhancedEventEmitter<ServerTransact
 			clearTimeout(this.H);
 			clearTimeout(this.I);
 
-			this.stateChanged(Status.TERMINATED);
+			this.stateChanged('terminated');
 		}
 	}
 
@@ -661,7 +660,7 @@ export class InviteServerTransaction extends EnhancedEventEmitter<ServerTransact
 	): void {
 		if (statusCode >= 100 && statusCode <= 199) {
 			switch (this.state) {
-				case Status.PROCEEDING: {
+				case 'proceeding': {
 					if (!this.transport.send(response)) {
 						this.onTransportError();
 					}
@@ -673,11 +672,7 @@ export class InviteServerTransaction extends EnhancedEventEmitter<ServerTransact
 			}
 		}
 
-		if (
-			statusCode > 100 &&
-			statusCode <= 199 &&
-			this.state === Status.PROCEEDING
-		) {
+		if (statusCode > 100 && statusCode <= 199 && this.state === 'proceeding') {
 			// Trigger the resendProvisionalTimer only for the first non 100 provisional response.
 			if (!this.resendProvisionalTimer) {
 				this.resendProvisionalTimer = setInterval(() => {
@@ -686,16 +681,16 @@ export class InviteServerTransaction extends EnhancedEventEmitter<ServerTransact
 			}
 		} else if (statusCode >= 200 && statusCode <= 299) {
 			// NOTE: `noFallthroughCasesInSwitch` forbids falling from the
-			// `Status.PROCEEDING` case into the `Status.ACCEPTED` one, so the
+			// `'proceeding'` case into the `'accepted'` one, so the
 			// proceeding part is guarded by the state read before entering the
 			// switch.
-			const wasProceeding = this.state === Status.PROCEEDING;
+			const wasProceeding = this.state === 'proceeding';
 
 			switch (this.state) {
-				case Status.PROCEEDING:
-				case Status.ACCEPTED: {
+				case 'proceeding':
+				case 'accepted': {
 					if (wasProceeding) {
-						this.stateChanged(Status.ACCEPTED);
+						this.stateChanged('accepted');
 						this.lastResponse = response;
 						this.L = setTimeout(() => {
 							this.timer_L();
@@ -723,7 +718,7 @@ export class InviteServerTransaction extends EnhancedEventEmitter<ServerTransact
 			}
 		} else if (statusCode >= 300 && statusCode <= 699) {
 			switch (this.state) {
-				case Status.PROCEEDING: {
+				case 'proceeding': {
 					if (this.resendProvisionalTimer) {
 						clearInterval(this.resendProvisionalTimer);
 						this.resendProvisionalTimer = undefined;
@@ -736,7 +731,7 @@ export class InviteServerTransaction extends EnhancedEventEmitter<ServerTransact
 							onFailure();
 						}
 					} else {
-						this.stateChanged(Status.COMPLETED);
+						this.stateChanged('completed');
 						this.H = setTimeout(() => {
 							this.timer_H();
 						}, timers.TIMER_H);
@@ -791,9 +786,9 @@ export function isPending(transaction: Transaction): boolean {
 	switch (transaction.state) {
 		// A client transaction has no state until it is sent.
 		case undefined:
-		case Status.TRYING:
-		case Status.PROCEEDING:
-		case Status.CALLING: {
+		case 'trying':
+		case 'proceeding':
+		case 'calling': {
 			return true;
 		}
 
@@ -815,15 +810,15 @@ export function checkTransaction(
 
 			if (tr) {
 				switch (tr.state) {
-					case Status.PROCEEDING: {
+					case 'proceeding': {
 						tr.transport.send(tr.lastResponse);
 
 						break;
 					}
 
 					// RFC 6026 7.1 Invite retransmission.
-					// Received while in Status.ACCEPTED state. Absorb it.
-					case Status.ACCEPTED: {
+					// Received while in 'accepted' state. Absorb it.
+					case 'accepted': {
 						break;
 					}
 				}
@@ -839,10 +834,10 @@ export function checkTransaction(
 
 			// RFC 6026 7.1.
 			if (tr) {
-				if (tr.state === Status.ACCEPTED) {
+				if (tr.state === 'accepted') {
 					return false;
-				} else if (tr.state === Status.COMPLETED) {
-					tr.state = Status.CONFIRMED;
+				} else if (tr.state === 'completed') {
+					tr.state = 'confirmed';
 					tr.I = setTimeout(() => {
 						tr.timer_I();
 					}, timers.TIMER_I);
@@ -864,7 +859,7 @@ export function checkTransaction(
 			if (tr) {
 				request.replyStateless(200);
 
-				if (tr.state === Status.PROCEEDING) {
+				if (tr.state === 'proceeding') {
 					return false;
 				} else {
 					return true;
@@ -882,12 +877,12 @@ export function checkTransaction(
 
 			if (tr) {
 				switch (tr.state) {
-					case Status.TRYING: {
+					case 'trying': {
 						break;
 					}
 
-					case Status.PROCEEDING:
-					case Status.COMPLETED: {
+					case 'proceeding':
+					case 'completed': {
 						tr.transport.send(tr.lastResponse);
 
 						break;

@@ -6,7 +6,7 @@ import {
 	Dialog,
 	DialogId,
 	type DialogType,
-	Status as DialogStatus,
+	type Status as DialogStatus,
 } from './Dialog.js';
 import { EnhancedEventEmitter } from './enhancedEvents.js';
 import { ConfigurationError } from './errors.js';
@@ -59,25 +59,15 @@ const CLOSE_TIMEOUT_MS = 2000;
 
 /**
  * State of the UA. {@link UA.status} reports it.
+ *
+ * @remarks
+ * - `init`: configured and not started, or stopped and started again.
+ * - `ready`: the transport is connected.
+ * - `userClosed`: `stop()` was called. Incoming requests are dropped from
+ *   here on.
+ * - `notReady`: the configuration was refused, or the transport is down.
  */
-export enum Status {
-	/**
-	 * Configured and not started, or stopped and started again.
-	 */
-	INIT = 'init',
-	/**
-	 * The transport is connected.
-	 */
-	READY = 'ready',
-	/**
-	 * `stop()` was called. Incoming requests are dropped from here on.
-	 */
-	USER_CLOSED = 'user_closed',
-	/**
-	 * The configuration was refused, or the transport is down.
-	 */
-	NOT_READY = 'not_ready',
-}
+export type Status = 'init' | 'ready' | 'userClosed' | 'notReady';
 
 /**
  * Why a UA that is not ready got there.
@@ -656,7 +646,7 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 	// configured `register`, and `register()` and `unregister()` are what
 	// really change it. Unset until `start()` decides.
 	#autoRegister?: boolean;
-	#status: Status = Status.INIT;
+	#status: Status = 'init';
 	#closeTimer?: ReturnType<typeof setTimeout>;
 	#data: unknown = {};
 
@@ -686,7 +676,7 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 			this.#credentials = loaded.credentials;
 			this.#transport = this.#createTransport(loaded.sockets);
 		} catch (error) {
-			this.#status = Status.NOT_READY;
+			this.#status = 'notReady';
 
 			throw error;
 		}
@@ -895,9 +885,9 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 	start(): void {
 		logger.debug('start()');
 
-		if (this.#status === Status.INIT) {
+		if (this.#status === 'init') {
 			this.#transport.connect();
-		} else if (this.#status === Status.USER_CLOSED) {
+		} else if (this.#status === 'userClosed') {
 			logger.debug('restarting UA');
 
 			// Disconnect.
@@ -908,9 +898,9 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 			}
 
 			// Reconnect.
-			this.#status = Status.INIT;
+			this.#status = 'init';
 			this.#transport.connect();
-		} else if (this.#status === Status.READY) {
+		} else if (this.#status === 'ready') {
 			logger.debug('UA is in READY status, not restarted');
 		} else {
 			logger.warn(
@@ -1076,7 +1066,7 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 		// Remove dynamic settings.
 		this.#autoRegister = undefined;
 
-		if (this.#status === Status.USER_CLOSED) {
+		if (this.#status === 'userClosed') {
 			logger.debug('UA already closed');
 
 			return;
@@ -1121,7 +1111,7 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 		// or with its timeout. Closing it would only keep the answer from
 		// the application.
 
-		this.#status = Status.USER_CLOSED;
+		this.#status = 'userClosed';
 
 		// Give some time for the requests sent above to be answered.
 		// #mayClose() closes as soon as they are.
@@ -1216,7 +1206,7 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 		// answers an INVITE of ours, and a session that hung up before it
 		// arrived is holding a BYE back until it does. RFC 3261 section 15.
 		if (
-			this.#status === Status.USER_CLOSED &&
+			this.#status === 'userClosed' &&
 			message instanceof IncomingRequest &&
 			message.method !== Method.ACK
 		) {
@@ -1541,11 +1531,11 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 		});
 
 		this.#transport.on('@connect', data => {
-			if (this.#status === Status.USER_CLOSED) {
+			if (this.#status === 'userClosed') {
 				return;
 			}
 
-			this.#status = Status.READY;
+			this.#status = 'ready';
 
 			this.emit('connected', data);
 
@@ -1569,8 +1559,8 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 
 			this.#registrator.onTransportClosed();
 
-			if (this.#status !== Status.USER_CLOSED) {
-				this.#status = Status.NOT_READY;
+			if (this.#status !== 'userClosed') {
+				this.#status = 'notReady';
 			}
 		});
 

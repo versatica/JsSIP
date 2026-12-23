@@ -17,7 +17,6 @@ import {
 	OutgoingRequest,
 	type OutgoingRequestParams,
 } from './SIPMessage.js';
-import { Status as UAStatus } from './UA.js';
 import type { UACore } from './UACore.js';
 import { URI } from './URI.js';
 import * as utils from './utils.js';
@@ -79,33 +78,18 @@ export enum TerminationCode {
  * State of the subscription.
  *
  * @remarks
- * - `INIT` until `subscribe()` sends the initial SUBSCRIBE, then
- *   `WAITING_NOTIFY` until the first NOTIFY says whether it is `PENDING` or
- *   `ACTIVE`.
+ * - `init`: built, with nothing sent yet.
+ * - `waitingNotify`: the initial SUBSCRIBE went out and the first NOTIFY,
+ *   the one saying whether the subscription is pending or active, has not
+ *   arrived.
+ * - `pending`: the notifier took the subscription but is not reporting the
+ *   event yet.
+ * - `active`: the notifier is reporting the event.
+ * - `terminated`: the subscription is over and the subscriber is of no
+ *   further use.
  */
-export enum State {
-	/**
-	 * The notifier took the subscription but is not reporting the event yet.
-	 */
-	PENDING = 'pending',
-	/**
-	 * The notifier is reporting the event.
-	 */
-	ACTIVE = 'active',
-	/**
-	 * The subscription is over and the subscriber is of no further use.
-	 */
-	TERMINATED = 'terminated',
-	/**
-	 * Built, with nothing sent yet.
-	 */
-	INIT = 'init',
-	/**
-	 * The initial SUBSCRIBE went out and the first NOTIFY, the one saying
-	 * whether the subscription is pending or active, has not arrived.
-	 */
-	WAITING_NOTIFY = 'waiting_notify',
-}
+export type State =
+	'init' | 'waitingNotify' | 'pending' | 'active' | 'terminated';
 
 // RFC 6665 3.1.1, default expires value.
 const DEFAULT_EXPIRES_SEC = 900;
@@ -273,7 +257,7 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEvents> {
 	readonly #expires: number;
 	readonly #contentType?: string;
 	readonly #params: OutgoingRequestParams;
-	#state: State = State.INIT;
+	#state: State = 'init';
 	#dialog?: Dialog;
 	// Whether the 2xx response to the initial SUBSCRIBE was already processed.
 	#accepted = false;
@@ -474,7 +458,7 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEvents> {
 	matchEarlyNotify(callId?: string, toTag?: string): boolean {
 		return (
 			this.#dialog === undefined &&
-			this.#state === State.WAITING_NOTIFY &&
+			this.#state === 'waitingNotify' &&
 			callId === this.#params.callId &&
 			toTag === this.#params.fromTag
 		);
@@ -591,7 +575,7 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEvents> {
 
 		const prevState = this.#state;
 
-		if (prevState !== State.TERMINATED && newState !== State.TERMINATED) {
+		if (prevState !== 'terminated' && newState !== 'terminated') {
 			this.#state = newState;
 
 			if (subsState.expires !== undefined) {
@@ -613,16 +597,16 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEvents> {
 			}
 		}
 
-		if (prevState !== State.PENDING && newState === State.PENDING) {
+		if (prevState !== 'pending' && newState === 'pending') {
 			this.emit('pending');
-		} else if (prevState !== State.ACTIVE && newState === State.ACTIVE) {
+		} else if (prevState !== 'active' && newState === 'active') {
 			this.emit('active');
 		}
 
 		const body = request.body;
 
 		// Check if the notify is final.
-		const isFinal = newState === State.TERMINATED;
+		const isFinal = newState === 'terminated';
 
 		// Notify event fired only for notify with body.
 		if (body) {
@@ -656,7 +640,7 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEvents> {
 	subscribe(body?: string): void {
 		logger.debug('subscribe()');
 
-		if (this.#state === State.INIT) {
+		if (this.#state === 'init') {
 			this.#sendInitialSubscribe({ headers: this.#headers, body });
 		} else {
 			this.#sendSubsequentSubscribe({ headers: this.#headers, body });
@@ -680,7 +664,7 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEvents> {
 	terminate(body?: string): void {
 		logger.debug('terminate()');
 
-		if (this.#state === State.INIT) {
+		if (this.#state === 'init') {
 			throw new InvalidStateError('nothing has been subscribed to yet');
 		}
 
@@ -705,11 +689,11 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEvents> {
 
 	#terminateDialog(event: SubscriberTerminatedEvent): void {
 		// To prevent duplicate emit terminated event.
-		if (this.#state === State.TERMINATED) {
+		if (this.#state === 'terminated') {
 			return;
 		}
 
-		this.#state = State.TERMINATED;
+		this.#state = 'terminated';
 
 		// Clear timers.
 		clearTimeout(this.#expiresTimer);
@@ -736,7 +720,7 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEvents> {
 			headers.push(`Content-Type: ${this.#contentType}`);
 		}
 
-		this.#state = State.WAITING_NOTIFY;
+		this.#state = 'waitingNotify';
 
 		this.emit('@new');
 
@@ -778,7 +762,7 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEvents> {
 	}
 
 	#sendSubsequentSubscribe({ headers, body }: QueuedSubscribe): void {
-		if (this.#state === State.TERMINATED) {
+		if (this.#state === 'terminated') {
 			return;
 		}
 
@@ -828,7 +812,7 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEvents> {
 	}
 
 	#receiveSubscribeResponse(response: IncomingResponse): void {
-		if (this.#state === State.TERMINATED) {
+		if (this.#state === 'terminated') {
 			return;
 		}
 
@@ -878,7 +862,7 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEvents> {
 			// (RFC 6665 4.1.2.3).
 			if (this.#terminated) {
 				// A stopped UA drops every incoming request, the final NOTIFY too.
-				if (this.#ua.status === UAStatus.USER_CLOSED) {
+				if (this.#ua.status === 'userClosed') {
 					this.#terminateDialog({
 						terminationCode: TerminationCode.UA_STOPPED,
 						response,
@@ -970,18 +954,18 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEvents> {
 	#parseSubscriptionState(strState: string): State | undefined {
 		switch (strState) {
 			case 'pending': {
-				return State.PENDING;
+				return 'pending';
 			}
 
 			case 'active': {
-				return State.ACTIVE;
+				return 'active';
 			}
 
 			case 'terminated': {
-				return State.TERMINATED;
+				return 'terminated';
 			}
 
-			// NOTE: `State.INIT` and `State.WAITING_NOTIFY` are states of the
+			// NOTE: `'init'` and `'waitingNotify'` are states of the
 			// subscriber itself. RFC 6665 section 4.1.3 does not define them,
 			// so a notifier cannot put the subscription into one.
 			default: {

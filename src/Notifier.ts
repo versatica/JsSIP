@@ -63,22 +63,15 @@ export enum TerminationCode {
 /**
  * State of the subscription. The Subscription-State header field of every
  * NOTIFY reports it.
+ *
+ * @remarks
+ * - `pending`: the subscription was accepted but the event is not reported
+ *   yet, so it is waiting for whatever authorizes it.
+ * - `active`: the subscription is authorized and the event is reported.
+ * - `terminated`: the subscription is over and the notifier is of no
+ *   further use.
  */
-export enum State {
-	/**
-	 * The subscription was accepted but the event is not reported yet, so it
-	 * is waiting for whatever authorizes it.
-	 */
-	PENDING = 'pending',
-	/**
-	 * The subscription is authorized and the event is reported.
-	 */
-	ACTIVE = 'active',
-	/**
-	 * The subscription is over and the notifier is of no further use.
-	 */
-	TERMINATED = 'terminated',
-}
+export type State = 'pending' | 'active' | 'terminated';
 
 // RFC 6665 3.1.1, default expires value.
 const DEFAULT_EXPIRES_SEC = 900;
@@ -322,7 +315,7 @@ export class Notifier extends EnhancedEventEmitter<NotifierEvents> {
 		this.#defaultExpires = defaultExpires || DEFAULT_EXPIRES_SEC;
 
 		// Notifier state: pending, active, terminated.
-		this.#state = pending ? State.PENDING : State.ACTIVE;
+		this.#state = pending ? 'pending' : 'active';
 
 		this.#contentType = contentType;
 		this.#headers = utils.cloneArray(extraHeaders);
@@ -449,7 +442,7 @@ export class Notifier extends EnhancedEventEmitter<NotifierEvents> {
 	start(): void {
 		logger.debug('start()');
 
-		if (this.#state === State.TERMINATED) {
+		if (this.#state === 'terminated') {
 			throw new InvalidStateError('the subscription has ended');
 		}
 
@@ -467,12 +460,12 @@ export class Notifier extends EnhancedEventEmitter<NotifierEvents> {
 	setActiveState(): void {
 		logger.debug('setActiveState()');
 
-		if (this.#state === State.TERMINATED) {
+		if (this.#state === 'terminated') {
 			throw new InvalidStateError('the subscription has ended');
 		}
 
-		if (this.#state === State.PENDING) {
-			this.#state = State.ACTIVE;
+		if (this.#state === 'pending') {
+			this.#state = 'active';
 		}
 	}
 
@@ -493,7 +486,7 @@ export class Notifier extends EnhancedEventEmitter<NotifierEvents> {
 	notify(body?: string): void {
 		logger.debug('notify()');
 
-		if (!this.#started || this.#state === State.TERMINATED) {
+		if (!this.#started || this.#state === 'terminated') {
 			throw new InvalidStateError(
 				this.#started
 					? 'the subscription has ended'
@@ -539,7 +532,7 @@ export class Notifier extends EnhancedEventEmitter<NotifierEvents> {
 			throw new InvalidStateError('the notifier has not started yet');
 		}
 
-		if (this.#state === State.TERMINATED) {
+		if (this.#state === 'terminated') {
 			return;
 		}
 
@@ -567,11 +560,11 @@ export class Notifier extends EnhancedEventEmitter<NotifierEvents> {
 	}
 
 	#terminateDialog(terminationCode: TerminationCode): void {
-		if (this.#state === State.TERMINATED) {
+		if (this.#state === 'terminated') {
 			return;
 		}
 
-		this.#state = State.TERMINATED;
+		this.#state = 'terminated';
 
 		clearTimeout(this.#expiresTimer);
 
@@ -603,7 +596,7 @@ export class Notifier extends EnhancedEventEmitter<NotifierEvents> {
 		state,
 	}: SendNotifyOptions): void {
 		// Prevent send notify after final notify.
-		if (this.#state === State.TERMINATED) {
+		if (this.#state === 'terminated') {
 			logger.warn('final notify already sent');
 
 			return;
@@ -661,7 +654,7 @@ export class Notifier extends EnhancedEventEmitter<NotifierEvents> {
 
 		clearTimeout(this.#expiresTimer);
 		this.#expiresTimer = setTimeout(() => {
-			if (this.#state === State.TERMINATED) {
+			if (this.#state === 'terminated') {
 				return;
 			}
 
@@ -675,15 +668,15 @@ export class Notifier extends EnhancedEventEmitter<NotifierEvents> {
 
 	#parseState(): string {
 		switch (this.#state) {
-			case State.PENDING: {
+			case 'pending': {
 				return 'pending';
 			}
 
-			case State.ACTIVE: {
+			case 'active': {
 				return 'active';
 			}
 
-			case State.TERMINATED: {
+			case 'terminated': {
 				return 'terminated';
 			}
 

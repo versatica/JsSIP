@@ -18,7 +18,6 @@ import {
 	DialogId,
 	type DialogRequestOptions,
 	type DialogType,
-	Status as DialogStatus,
 } from './Dialog.js';
 import type {
 	CreateRequestSender,
@@ -67,7 +66,6 @@ import {
 	type OutgoingRequestParams,
 } from './SIPMessage.js';
 import * as timers from './timers.js';
-import { Status as TransactionStatus } from './Transactions.js';
 import type {
 	CallOptions,
 	OutgoingCallOptions,
@@ -82,18 +80,17 @@ const logger = new Logger('RTCSession');
 /**
  * @internal
  */
-export enum Status {
-	INIT = 'init',
-	INVITE_SENT = 'invite_sent',
-	PROVISIONAL_RESPONSE_RECEIVED = 'provisional_response_received',
-	INVITE_RECEIVED = 'invite_received',
-	WAITING_FOR_ANSWER = 'waiting_for_answer',
-	ANSWERED = 'answered',
-	WAITING_FOR_ACK = 'waiting_for_ack',
-	CANCELED = 'canceled',
-	TERMINATED = 'terminated',
-	CONFIRMED = 'confirmed',
-}
+export type Status =
+	| 'init'
+	| 'inviteSent'
+	| 'provisionalResponseReceived'
+	| 'inviteReceived'
+	| 'waitingForAnswer'
+	| 'answered'
+	| 'waitingForAck'
+	| 'canceled'
+	| 'terminated'
+	| 'confirmed';
 
 /**
  * Whether the call was placed or received.
@@ -720,7 +717,7 @@ export type RTCSessionEventHandlers = {
 export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 	readonly #ua: UACore;
 	#id?: string;
-	#status = Status.INIT;
+	#status: Status = 'init';
 	#dialog?: Dialog;
 	// Whether `terminate()` is holding the BYE back until the ACK of a 2xx
 	// arrives. That is the only time the dialog outlives the session.
@@ -898,11 +895,11 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 	 */
 	isInProgress(): boolean {
 		switch (this.#status) {
-			case Status.INIT:
-			case Status.INVITE_SENT:
-			case Status.PROVISIONAL_RESPONSE_RECEIVED:
-			case Status.INVITE_RECEIVED:
-			case Status.WAITING_FOR_ANSWER: {
+			case 'init':
+			case 'inviteSent':
+			case 'provisionalResponseReceived':
+			case 'inviteReceived':
+			case 'waitingForAnswer': {
 				return true;
 			}
 
@@ -917,9 +914,9 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 	 */
 	isEstablished(): boolean {
 		switch (this.#status) {
-			case Status.ANSWERED:
-			case Status.WAITING_FOR_ACK:
-			case Status.CONFIRMED: {
+			case 'answered':
+			case 'waitingForAck':
+			case 'confirmed': {
 				return true;
 			}
 
@@ -934,8 +931,8 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 	 */
 	isEnded(): boolean {
 		switch (this.#status) {
-			case Status.CANCELED:
-			case Status.TERMINATED: {
+			case 'canceled':
+			case 'terminated': {
 				return true;
 			}
 
@@ -978,7 +975,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 		}
 
 		// Check Session Status.
-		if (this.#status !== Status.INIT) {
+		if (this.#status !== 'init') {
 			throw new InvalidStateError('the call has been placed already');
 		}
 
@@ -1120,7 +1117,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 		}
 
 		// Session parameter initialization.
-		this.#status = Status.INVITE_RECEIVED;
+		this.#status = 'inviteReceived';
 		this.#fromTag = request.fromTag;
 		this.#id = `${request.callId}${request.fromTag}`;
 		this.#request = request;
@@ -1150,7 +1147,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 			this.#lateSdp = true;
 		}
 
-		this.#status = Status.WAITING_FOR_ANSWER;
+		this.#status = 'waitingForAnswer';
 
 		// Set userNoAnswerTimer.
 		this.#timers.userNoAnswerTimer = setTimeout(() => {
@@ -1162,7 +1159,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 		// RFC3261 13.3.1
 		if (expires) {
 			this.#timers.expiresTimer = setTimeout(() => {
-				if (this.#status === Status.WAITING_FOR_ANSWER) {
+				if (this.#status === 'waitingForAnswer') {
 					request.reply(487);
 					this.#failed({ originator: 'system', cause: Cause.EXPIRES });
 				}
@@ -1183,7 +1180,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 		this.#newRTCSession('remote', request);
 
 		// The user may have rejected the call in the 'newRTCSession' event.
-		if ((this.#status as Status) === Status.TERMINATED) {
+		if ((this.#status as Status) === 'terminated') {
 			return;
 		}
 
@@ -1208,7 +1205,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 		}
 
 		// Check Session status.
-		if (this.#status !== Status.WAITING_FOR_ANSWER) {
+		if (this.#status !== 'waitingForAnswer') {
 			throw new InvalidStateError('the call is not waiting to be answered');
 		}
 
@@ -1231,7 +1228,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 			}
 		}
 
-		this.#status = Status.ANSWERED;
+		this.#status = 'answered';
 
 		// Only the request can be at fault here. The To tag is ours, and the
 		// early dialog was created out of the same request.
@@ -1263,7 +1260,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 		logger.debug('terminate()');
 
 		// Check Session Status.
-		if (this.#status === Status.TERMINATED) {
+		if (this.#status === 'terminated') {
 			throw new InvalidStateError('the call has ended already');
 		}
 
@@ -1277,9 +1274,9 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 
 		switch (this.#status) {
 			// - UAC -
-			case Status.INIT:
-			case Status.INVITE_SENT:
-			case Status.PROVISIONAL_RESPONSE_RECEIVED: {
+			case 'init':
+			case 'inviteSent':
+			case 'provisionalResponseReceived': {
 				logger.debug('canceling session');
 
 				if (statusCode && (statusCode < 200 || statusCode >= 700)) {
@@ -1290,17 +1287,14 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 				}
 
 				// Check Session Status.
-				if (
-					this.#status === Status.INIT ||
-					this.#status === Status.INVITE_SENT
-				) {
+				if (this.#status === 'init' || this.#status === 'inviteSent') {
 					this.#isCanceled = true;
 					this.#cancelReason = cancelReason ?? '';
-				} else if (this.#status === Status.PROVISIONAL_RESPONSE_RECEIVED) {
+				} else if (this.#status === 'provisionalResponseReceived') {
 					this.#outgoing.cancel(cancelReason);
 				}
 
-				this.#status = Status.CANCELED;
+				this.#status = 'canceled';
 
 				this.#failed({ originator: 'local', cause: Cause.CANCELED });
 
@@ -1308,8 +1302,8 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 			}
 
 			// - UAS -
-			case Status.WAITING_FOR_ANSWER:
-			case Status.ANSWERED: {
+			case 'waitingForAnswer':
+			case 'answered': {
 				logger.debug('rejecting session');
 
 				statusCode = statusCode || 480;
@@ -1324,8 +1318,8 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 				break;
 			}
 
-			case Status.WAITING_FOR_ACK:
-			case Status.CONFIRMED: {
+			case 'waitingForAck':
+			case 'confirmed': {
 				logger.debug('terminating session');
 
 				reasonPhrase = options.reasonPhrase || REASON_PHRASE[statusCode!] || '';
@@ -1344,10 +1338,9 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 				// until it has received an ACK for its 2xx response or until the server
 				// transaction times out."
 				if (
-					this.#status === Status.WAITING_FOR_ACK &&
+					this.#status === 'waitingForAck' &&
 					this.#direction === 'incoming' &&
-					this.#incoming.serverTransaction!.state !==
-						TransactionStatus.TERMINATED
+					this.#incoming.serverTransaction!.state !== 'terminated'
 				) {
 					// The teardown below leaves the dialog alive: the ACK comes in
 					// through it, and the BYE goes out within it.
@@ -1383,10 +1376,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 
 					// .., or when the INVITE transaction times out
 					this.#incoming.serverTransaction!.on('@statechanged', () => {
-						if (
-							this.#incoming.serverTransaction!.state ===
-							TransactionStatus.TERMINATED
-						) {
+						if (this.#incoming.serverTransaction!.state === 'terminated') {
 							sendBye();
 						}
 					});
@@ -1428,9 +1418,9 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 
 		// Check Session Status.
 		if (
-			this.#status !== Status.CONFIRMED &&
-			this.#status !== Status.WAITING_FOR_ACK &&
-			this.#status !== Status.PROVISIONAL_RESPONSE_RECEIVED
+			this.#status !== 'confirmed' &&
+			this.#status !== 'waitingForAck' &&
+			this.#status !== 'provisionalResponseReceived'
 		) {
 			throw new InvalidStateError('the call is not up');
 		}
@@ -1518,9 +1508,9 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 			// many requests spread over as much time.
 			if (
 				!this.#tones ||
-				(this.#status !== Status.CONFIRMED &&
-					this.#status !== Status.WAITING_FOR_ACK &&
-					this.#status !== Status.PROVISIONAL_RESPONSE_RECEIVED)
+				(this.#status !== 'confirmed' &&
+					this.#status !== 'waitingForAck' &&
+					this.#status !== 'provisionalResponseReceived')
 			) {
 				// Stop sending DTMF.
 				this.#tones = undefined;
@@ -1566,9 +1556,9 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 
 		// Check Session Status.
 		if (
-			this.#status !== Status.CONFIRMED &&
-			this.#status !== Status.WAITING_FOR_ACK &&
-			this.#status !== Status.PROVISIONAL_RESPONSE_RECEIVED
+			this.#status !== 'confirmed' &&
+			this.#status !== 'waitingForAck' &&
+			this.#status !== 'provisionalResponseReceived'
 		) {
 			throw new InvalidStateError('the call is not up');
 		}
@@ -1636,10 +1626,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 	async hold(options: HoldOptions = {}): Promise<void> {
 		logger.debug('hold()');
 
-		if (
-			this.#status !== Status.WAITING_FOR_ACK &&
-			this.#status !== Status.CONFIRMED
-		) {
+		if (this.#status !== 'waitingForAck' && this.#status !== 'confirmed') {
 			throw new InvalidStateError('the call is not up');
 		}
 
@@ -1695,10 +1682,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 	async unhold(options: HoldOptions = {}): Promise<void> {
 		logger.debug('unhold()');
 
-		if (
-			this.#status !== Status.WAITING_FOR_ACK &&
-			this.#status !== Status.CONFIRMED
-		) {
+		if (this.#status !== 'waitingForAck' && this.#status !== 'confirmed') {
 			throw new InvalidStateError('the call is not up');
 		}
 
@@ -1753,10 +1737,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 	async renegotiate(options: RenegotiateOptions = {}): Promise<void> {
 		logger.debug('renegotiate()');
 
-		if (
-			this.#status !== Status.WAITING_FOR_ACK &&
-			this.#status !== Status.CONFIRMED
-		) {
+		if (this.#status !== 'waitingForAck' && this.#status !== 'confirmed') {
 			throw new InvalidStateError('the call is not up');
 		}
 
@@ -1807,10 +1788,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 		const { target } = options;
 		const originalTarget = target;
 
-		if (
-			this.#status !== Status.WAITING_FOR_ACK &&
-			this.#status !== Status.CONFIRMED
-		) {
+		if (this.#status !== 'waitingForAck' && this.#status !== 'confirmed') {
 			return false;
 		}
 
@@ -1902,11 +1880,8 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 
 			// Terminate the whole session in case the user didn't accept (or yet send the answer)
 			// nor reject the request opening the session.
-			if (
-				this.#status === Status.WAITING_FOR_ANSWER ||
-				this.#status === Status.ANSWERED
-			) {
-				this.#status = Status.CANCELED;
+			if (this.#status === 'waitingForAnswer' || this.#status === 'answered') {
+				this.#status = 'canceled';
 				this.#incoming.reply(487);
 				this.#failed({
 					originator: 'remote',
@@ -1918,12 +1893,12 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 			// Requests arriving here are in-dialog requests.
 			switch (request.method) {
 				case Method.ACK: {
-					if (this.#status !== Status.WAITING_FOR_ACK) {
+					if (this.#status !== 'waitingForAck') {
 						return;
 					}
 
 					// Update signaling status.
-					this.#status = Status.CONFIRMED;
+					this.#status = 'confirmed';
 
 					clearTimeout(this.#timers.ackTimer);
 					clearTimeout(this.#timers.invite2xxTimer);
@@ -1966,8 +1941,8 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 
 				case Method.BYE: {
 					if (
-						this.#status === Status.CONFIRMED ||
-						this.#status === Status.WAITING_FOR_ACK
+						this.#status === 'confirmed' ||
+						this.#status === 'waitingForAck'
 					) {
 						request.reply(200);
 						this.#ended({
@@ -1976,8 +1951,8 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 							message: request,
 						});
 					} else if (
-						this.#status === Status.INVITE_RECEIVED ||
-						this.#status === Status.WAITING_FOR_ANSWER
+						this.#status === 'inviteReceived' ||
+						this.#status === 'waitingForAnswer'
 					) {
 						request.reply(200);
 						this.#incoming.reply(487, 'BYE Received');
@@ -1994,7 +1969,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 				}
 
 				case Method.INVITE: {
-					if (this.#status === Status.CONFIRMED) {
+					if (this.#status === 'confirmed') {
 						this.#receiveReinvite(request);
 					} else {
 						request.reply(403, 'Wrong Status');
@@ -2005,11 +1980,11 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 
 				case Method.INFO: {
 					if (
-						this.#status === Status.PROVISIONAL_RESPONSE_RECEIVED ||
-						this.#status === Status.WAITING_FOR_ANSWER ||
-						this.#status === Status.ANSWERED ||
-						this.#status === Status.WAITING_FOR_ACK ||
-						this.#status === Status.CONFIRMED
+						this.#status === 'provisionalResponseReceived' ||
+						this.#status === 'waitingForAnswer' ||
+						this.#status === 'answered' ||
+						this.#status === 'waitingForAck' ||
+						this.#status === 'confirmed'
 					) {
 						const contentType = request.hasHeader('Content-Type')
 							? request.getHeader('Content-Type')!.toLowerCase()
@@ -2030,7 +2005,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 				}
 
 				case Method.UPDATE: {
-					if (this.#status === Status.CONFIRMED) {
+					if (this.#status === 'confirmed') {
 						this.#receiveUpdate(request);
 					} else {
 						request.reply(403, 'Wrong Status');
@@ -2040,7 +2015,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 				}
 
 				case Method.REFER: {
-					if (this.#status === Status.CONFIRMED) {
+					if (this.#status === 'confirmed') {
 						this.#receiveRefer(request);
 					} else {
 						request.reply(403, 'Wrong Status');
@@ -2050,7 +2025,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 				}
 
 				case Method.NOTIFY: {
-					if (this.#status === Status.CONFIRMED) {
+					if (this.#status === 'confirmed') {
 						this.#receiveNotify(request);
 					} else {
 						request.reply(403, 'Wrong Status');
@@ -2072,7 +2047,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 	onTransportError(): void {
 		logger.warn('onTransportError()');
 
-		if (this.#status !== Status.TERMINATED) {
+		if (this.#status !== 'terminated') {
 			this.terminate({
 				statusCode: 500,
 				reasonPhrase: Cause.CONNECTION_ERROR,
@@ -2087,7 +2062,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 	onRequestTimeout(): void {
 		logger.warn('onRequestTimeout()');
 
-		if (this.#status !== Status.TERMINATED) {
+		if (this.#status !== 'terminated') {
 			this.terminate({
 				statusCode: 408,
 				reasonPhrase: Cause.REQUEST_TIMEOUT,
@@ -2102,7 +2077,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 	onDialogError(): void {
 		logger.warn('onDialogError()');
 
-		if (this.#status !== Status.TERMINATED) {
+		if (this.#status !== 'terminated') {
 			this.terminate({
 				statusCode: 500,
 				reasonPhrase: Cause.DIALOG_ERROR,
@@ -2270,11 +2245,11 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 	#close(): void {
 		logger.debug('close()');
 
-		if (this.#status === Status.TERMINATED) {
+		if (this.#status === 'terminated') {
 			return;
 		}
 
-		this.#status = Status.TERMINATED;
+		this.#status = 'terminated';
 
 		// Nothing more is asked of the media. A task still waiting gets an
 		// `AwaitQueueStoppedError`. Whoever pushed the task logs it.
@@ -2341,7 +2316,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 		let timeout = timers.T1;
 
 		function invite2xxRetransmission(this: RTCSession): void {
-			if (this.#status !== Status.WAITING_FOR_ACK) {
+			if (this.#status !== 'waitingForAck') {
 				return;
 			}
 
@@ -2374,7 +2349,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 	 */
 	#setACKTimer(): void {
 		this.#timers.ackTimer = setTimeout(() => {
-			if (this.#status === Status.WAITING_FOR_ACK) {
+			if (this.#status === 'waitingForAck') {
 				logger.debug('no ACK received, terminating the session');
 
 				clearTimeout(this.#timers.invite2xxTimer);
@@ -2464,7 +2439,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 				extraHeaders,
 				sdp,
 				() => {
-					this.#status = Status.WAITING_FOR_ACK;
+					this.#status = 'waitingForAck';
 
 					this.#setInvite2xxTimer(request, sdp);
 					this.#setACKTimer();
@@ -2549,11 +2524,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 				return true;
 			} else {
 				try {
-					earlyDialog = this.#ua.createDialog(
-						message,
-						type,
-						DialogStatus.EARLY
-					);
+					earlyDialog = this.#ua.createDialog(message, type, 'early');
 				} catch {
 					return false;
 				}
@@ -2634,7 +2605,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 			const reasonPhrase = options.reasonPhrase || '';
 			const extraHeaders = utils.cloneArray(options.extraHeaders);
 
-			if (this.#status !== Status.CONFIRMED) {
+			if (this.#status !== 'confirmed') {
 				return false;
 			}
 
@@ -2686,7 +2657,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 		this.#processInDialogSdpOffer(request)
 			// Send answer.
 			.then(sdp => {
-				if (this.#status === Status.TERMINATED) {
+				if (this.#status === 'terminated') {
 					return;
 				}
 
@@ -2702,7 +2673,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 			this.#handleSessionTimersInIncomingRequest(request, extraHeaders);
 
 			request.reply(200, undefined, extraHeaders, sdp, () => {
-				this.#status = Status.WAITING_FOR_ACK;
+				this.#status = 'waitingForAck';
 				this.#setInvite2xxTimer(request, sdp);
 				this.#setACKTimer();
 			});
@@ -2738,7 +2709,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 			const reasonPhrase = options.reasonPhrase || '';
 			const extraHeaders = utils.cloneArray(options.extraHeaders);
 
-			if (this.#status !== Status.CONFIRMED) {
+			if (this.#status !== 'confirmed') {
 				return false;
 			}
 
@@ -2773,7 +2744,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 		this.#processInDialogSdpOffer(request)
 			// Send answer.
 			.then(sdp => {
-				if (this.#status === Status.TERMINATED) {
+				if (this.#status === 'terminated') {
 					return;
 				}
 
@@ -2800,7 +2771,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 	// A task that waits has to look again. The session may have ended while
 	// it was waiting.
 	#isTerminated(): boolean {
-		return this.#status === Status.TERMINATED;
+		return this.#status === 'terminated';
 	}
 
 	#processInDialogSdpOffer(request: IncomingRequest): Promise<string> {
@@ -2905,10 +2876,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 			initCallback =
 				typeof initCallback === 'function' ? initCallback : undefined;
 
-			if (
-				this.#status !== Status.WAITING_FOR_ACK &&
-				this.#status !== Status.CONFIRMED
-			) {
+			if (this.#status !== 'waitingForAck' && this.#status !== 'confirmed') {
 				return false;
 			}
 
@@ -3029,7 +2997,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 			return;
 		}
 
-		if (this.#status !== Status.CONFIRMED) {
+		if (this.#status !== 'confirmed') {
 			request.reply(403, 'Wrong Status');
 
 			return;
@@ -3039,10 +3007,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 			this: RTCSession,
 			initCallback?: InitCallback
 		): false | void {
-			if (
-				this.#status !== Status.WAITING_FOR_ACK &&
-				this.#status !== Status.CONFIRMED
-			) {
+			if (this.#status !== 'waitingForAck' && this.#status !== 'confirmed') {
 				return false;
 			}
 
@@ -3132,7 +3097,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 		}
 
 		this.#request!.body = sdp;
-		this.#status = Status.INVITE_SENT;
+		this.#status = 'inviteSent';
 
 		// Emit 'sending' so the app can mangle the body before the request is
 		// sent.
@@ -3201,15 +3166,15 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 		}
 
 		if (
-			this.#status !== Status.INVITE_SENT &&
-			this.#status !== Status.PROVISIONAL_RESPONSE_RECEIVED
+			this.#status !== 'inviteSent' &&
+			this.#status !== 'provisionalResponseReceived'
 		) {
 			return;
 		}
 
 		switch (true) {
 			case /^100$/.test(String(response.statusCode)): {
-				this.#status = Status.PROVISIONAL_RESPONSE_RECEIVED;
+				this.#status = 'provisionalResponseReceived';
 
 				break;
 			}
@@ -3235,7 +3200,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 					}
 				}
 
-				this.#status = Status.PROVISIONAL_RESPONSE_RECEIVED;
+				this.#status = 'provisionalResponseReceived';
 
 				if (!response.body) {
 					this.#progress('remote', response);
@@ -3256,7 +3221,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 			}
 
 			case /^2[0-9]{2}$/.test(String(response.statusCode)): {
-				this.#status = Status.CONFIRMED;
+				this.#status = 'confirmed';
 
 				if (!response.body) {
 					this.#acceptAndTerminate(response, 400, Cause.MISSING_SDP);
@@ -3392,7 +3357,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 			};
 
 			const answerReceived = (response: IncomingResponse): void => {
-				if (this.#status === Status.TERMINATED) {
+				if (this.#status === 'terminated') {
 					reject(new InvalidStateError('the call ended'));
 
 					return;
@@ -3630,7 +3595,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 			};
 
 			const answerReceived = (response: IncomingResponse): void => {
-				if (this.#status === Status.TERMINATED) {
+				if (this.#status === 'terminated') {
 					reject(new InvalidStateError('the call ended'));
 
 					return;
@@ -3775,7 +3740,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 		}
 
 		// Update session status.
-		this.#status = Status.TERMINATED;
+		this.#status = 'terminated';
 	}
 
 	/**
@@ -3902,7 +3867,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 		// I'm the refresher.
 		if (this.#sessionTimers.refresher) {
 			this.#sessionTimers.timer = setTimeout(() => {
-				if (this.#status === Status.TERMINATED) {
+				if (this.#status === 'terminated') {
 					return;
 				}
 
@@ -3923,7 +3888,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 		// I'm not the refresher.
 		else {
 			this.#sessionTimers.timer = setTimeout(() => {
-				if (this.#status === Status.TERMINATED) {
+				if (this.#status === 'terminated') {
 					return;
 				}
 

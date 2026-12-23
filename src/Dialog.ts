@@ -8,7 +8,6 @@ import {
 	IncomingResponse,
 	OutgoingRequest,
 } from './SIPMessage.js';
-import { Status as TransactionStatus } from './Transactions.js';
 import type { UACore } from './UACore.js';
 import { URI } from './URI.js';
 import { cloneArray } from './utils.js';
@@ -18,11 +17,7 @@ const logger = new Logger('Dialog');
 /**
  * Dialog states.
  */
-export enum Status {
-	EARLY = 'early',
-	CONFIRMED = 'confirmed',
-	TERMINATED = 'terminated',
-}
+export type Status = 'early' | 'confirmed' | 'terminated';
 
 /**
  * Why a dialog could not be created. Reported by the `DialogError` carrying
@@ -116,7 +111,7 @@ export class Dialog extends EnhancedEventEmitter<DialogEvents> {
 		ua: UACore,
 		message: IncomingMessage,
 		type: DialogType,
-		state: Status = Status.CONFIRMED
+		state: Status = 'confirmed'
 	): Dialog {
 		if (!message.hasHeader('contact')) {
 			const error = new DialogError(DialogErrorReason.NO_CONTACT);
@@ -191,7 +186,7 @@ export class Dialog extends EnhancedEventEmitter<DialogEvents> {
 		this.#id = id;
 
 		if (message instanceof IncomingResponse) {
-			state = message.statusCode < 200 ? Status.EARLY : Status.CONFIRMED;
+			state = message.statusCode < 200 ? 'early' : 'confirmed';
 		}
 
 		// NOTE: The non-null assertions below throw if a mandatory header field
@@ -222,7 +217,7 @@ export class Dialog extends EnhancedEventEmitter<DialogEvents> {
 		}
 
 		logger.debug(
-			`new ${type} dialog created with status ${this.#state === Status.EARLY ? 'EARLY' : 'CONFIRMED'}`
+			`new ${type} dialog created with status ${this.#state === 'early' ? 'EARLY' : 'CONFIRMED'}`
 		);
 	}
 
@@ -254,11 +249,11 @@ export class Dialog extends EnhancedEventEmitter<DialogEvents> {
 	}
 
 	isTerminated(): boolean {
-		return this.#state === Status.TERMINATED;
+		return this.#state === 'terminated';
 	}
 
 	update(message: IncomingMessage, type: DialogType): void {
-		this.#state = Status.CONFIRMED;
+		this.#state = 'confirmed';
 
 		logger.debug(`dialog ${this.#id.toString()}  changed to CONFIRMED state`);
 
@@ -271,7 +266,7 @@ export class Dialog extends EnhancedEventEmitter<DialogEvents> {
 	terminate(): void {
 		logger.debug(`dialog ${this.#id.toString()} deleted`);
 
-		this.#state = Status.TERMINATED;
+		this.#state = 'terminated';
 		this.emit('@closed');
 	}
 
@@ -454,9 +449,9 @@ export class Dialog extends EnhancedEventEmitter<DialogEvents> {
 
 				const stateChanged = (): void => {
 					if (
-						serverTransaction.state === TransactionStatus.ACCEPTED ||
-						serverTransaction.state === TransactionStatus.COMPLETED ||
-						serverTransaction.state === TransactionStatus.TERMINATED
+						serverTransaction.state === 'accepted' ||
+						serverTransaction.state === 'completed' ||
+						serverTransaction.state === 'terminated'
 					) {
 						serverTransaction.removeListener('@statechanged', stateChanged);
 						this.#uasPendingReply = false;
@@ -469,7 +464,7 @@ export class Dialog extends EnhancedEventEmitter<DialogEvents> {
 			// RFC3261 12.2.2 Replace the dialog`s remote target URI if the request is accepted.
 			if (request.hasHeader('contact')) {
 				serverTransaction.on('@statechanged', () => {
-					if (serverTransaction.state === TransactionStatus.ACCEPTED) {
+					if (serverTransaction.state === 'accepted') {
 						this.#remoteTarget = request.parseHeader('contact')!.uri;
 					}
 				});
@@ -478,7 +473,7 @@ export class Dialog extends EnhancedEventEmitter<DialogEvents> {
 			// RFC6665 3.2 Replace the dialog`s remote target URI if the request is accepted.
 			if (request.hasHeader('contact')) {
 				serverTransaction.on('@statechanged', () => {
-					if (serverTransaction.state === TransactionStatus.COMPLETED) {
+					if (serverTransaction.state === 'completed') {
 						this.#remoteTarget = request.parseHeader('contact')!.uri;
 					}
 				});

@@ -7,7 +7,6 @@ import { EnhancedEventEmitter } from './enhancedEvents.js';
 import { Logger } from './Logger.js';
 import type { IncomingResponse, OutgoingRequest } from './SIPMessage.js';
 import type { ClientTransaction } from './Transactions.js';
-import { Status as UAStatus } from './UA.js';
 import type { UACore } from './UACore.js';
 
 const logger = new Logger('RequestSender');
@@ -53,7 +52,7 @@ export class RequestSender extends EnhancedEventEmitter<RequestSenderEvents> {
 		// NOTE: Only on the first attempt, since a challenge re-enters here.
 		if (
 			!this.clientTransaction &&
-			this.#ua.status === UAStatus.USER_CLOSED &&
+			this.#ua.status === 'userClosed' &&
 			this.#method !== Method.BYE &&
 			this.#method !== Method.ACK
 		) {
