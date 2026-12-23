@@ -1041,7 +1041,7 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 	 *
 	 * @throws
 	 * - `TypeError` if the content type is missing, or if the SUBSCRIBE does
-	 *   not pass {@link Notifier.checkSubscribe}.
+	 *   not pass {@link Notifier.assertSubscribe}.
 	 */
 	notify(options: NotifierOptions): Notifier {
 		logger.debug('notify()');
@@ -1425,11 +1425,21 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 				}
 
 				case Method.SUBSCRIBE: {
-					Notifier.initIncoming(request, () => {
-						this.emit('newSubscribe', {
-							event: request.event,
-							request,
-						});
+					try {
+						Notifier.assertSubscribe(request);
+					} catch (error) {
+						logger.warn(`invalid SUBSCRIBE: ${(error as Error).message}`);
+
+						// RFC 6665 section 8.2.1: a SUBSCRIBE no notifier can be
+						// built on is malformed.
+						request.reply(400);
+
+						break;
+					}
+
+					this.emit('newSubscribe', {
+						event: request.event,
+						request,
 					});
 
 					break;

@@ -225,44 +225,15 @@ type SendNotifyOptions = {
  */
 export class Notifier extends EnhancedEventEmitter<NotifierEvents> {
 	/**
-	 * Answer a SUBSCRIBE the UA cannot dispatch to an existing dialog. The
-	 * callback is invoked if a notifier could serve it.
-	 *
-	 * @remarks
-	 * - Called by the `UA`. The application must not call it.
-	 * - A SUBSCRIBE that does not pass {@link Notifier.checkSubscribe} is
-	 *   answered 400 and the callback is not invoked.
-	 *
-	 * @internal
-	 */
-	static initIncoming(request: IncomingRequest, callback: () => void): void {
-		try {
-			Notifier.checkSubscribe(request);
-		} catch (error) {
-			logger.warn(
-				'Notifier.initIncoming: invalid request. Error: ',
-				(error as Error).message
-			);
-
-			// RFC 6665 section 8.2.1: a SUBSCRIBE the notifier cannot read is
-			// malformed.
-			request.reply(400);
-
-			return;
-		}
-
-		callback();
-	}
-
-	/**
-	 * Check that the given request is a SUBSCRIBE a notifier can be built on.
+	 * Throw unless the given request is a SUBSCRIBE a notifier can be built
+	 * on.
 	 *
 	 * @throws
 	 * - `TypeError` if the request is missing, is not a SUBSCRIBE, carries no
 	 *   Contact or Event header field, or its Expires header field is not a
 	 *   non negative number.
 	 */
-	static checkSubscribe(subscribe: IncomingRequest): void {
+	static assertSubscribe(subscribe: IncomingRequest): void {
 		if (!subscribe) {
 			throw new TypeError('Not enough arguments. Missing subscribe request');
 		}
@@ -317,7 +288,7 @@ export class Notifier extends EnhancedEventEmitter<NotifierEvents> {
 	 *
 	 * @throws
 	 * - `TypeError` if `contentType` is not given, or if the SUBSCRIBE does
-	 *   not pass {@link Notifier.checkSubscribe}.
+	 *   not pass {@link Notifier.assertSubscribe}.
 	 *
 	 * @remarks
 	 * - What `ua.notify()` calls. The application must not call it.
@@ -342,7 +313,7 @@ export class Notifier extends EnhancedEventEmitter<NotifierEvents> {
 			throw new TypeError('Not enough arguments. Missing contentType');
 		}
 
-		Notifier.checkSubscribe(subscribe);
+		Notifier.assertSubscribe(subscribe);
 
 		const eventName = subscribe.getHeader('event');
 

@@ -845,7 +845,7 @@ describe('a SIP UA answering a SUBSCRIBE it cannot serve', () => {
 		).resolves.toBe('SIP/2.0 400 Bad Request');
 	});
 
-	// The SUBSCRIBE passes `checkSubscribe()` and still forms no dialog, so
+	// The SUBSCRIBE passes `assertSubscribe()` and still forms no dialog, so
 	// the notifier is left with nothing to send in.
 	test('a SUBSCRIBE that forms no dialog leaves the notifier terminated', async () => {
 		const socket = new PlainSocket();

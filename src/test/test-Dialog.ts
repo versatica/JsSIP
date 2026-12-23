@@ -141,7 +141,7 @@ async function subscribeStatus(fields: string[]): Promise<number | undefined> {
 }
 
 describe('notifier receiving a SUBSCRIBE that cannot establish a dialog', () => {
-	// The 400 comes from `Notifier.checkSubscribe()`, which rejects a
+	// The 400 comes from `Notifier.assertSubscribe()`, which rejects a
 	// SUBSCRIBE with no Contact before the UA even emits 'newSubscribe', so
 	// `Dialog.Create()` never sees it. Asserted so that the earlier gate is
 	// not removed unnoticed.
