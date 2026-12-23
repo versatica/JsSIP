@@ -449,7 +449,7 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEvents> {
 	 *
 	 * @remarks
 	 * - Called by the `UA`. The application must not call it.
-	 * - [RFC 6665 Section 4.1.2.4](https://datatracker.ietf.org/doc/html/rfc6665#section-4.1.2.4):
+	 * - [RFC 6665 section 4.1.2.4](https://datatracker.ietf.org/doc/html/rfc6665#section-4.1.2.4):
 	 *   the first NOTIFY may arrive before the 2xx response to the initial
 	 *   SUBSCRIBE. Then it is the NOTIFY that creates the dialog.
 	 *

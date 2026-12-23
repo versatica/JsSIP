@@ -1155,8 +1155,8 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 			this.#failed({ originator: 'local', cause: Cause.NO_ANSWER });
 		}, this.#ua.configuration.noAnswerTimeout * 1000);
 
-		// Set expiresTimer
-		// RFC3261 13.3.1
+		// RFC 3261 section 13.3.1: an Expires header field on the INVITE says
+		// how long the caller waits for an answer.
 		if (expires) {
 			this.#timers.expiresTimer = setTimeout(() => {
 				if (this.#status === 'waitingForAnswer') {
@@ -1332,11 +1332,9 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 					);
 				}
 
-				// RFC 3261 section 15 (Terminating a session):
-				//
-				// "...the callee's UA MUST NOT send a BYE on a confirmed dialog
-				// until it has received an ACK for its 2xx response or until the server
-				// transaction times out."
+				// RFC 3261 section 15: the callee may not send a BYE on a
+				// confirmed dialog until the ACK to its 2xx has arrived, or
+				// until the server transaction times out.
 				if (
 					this.#status === 'waitingForAck' &&
 					this.#direction === 'incoming' &&
@@ -1872,11 +1870,10 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 		logger.debug('receiveRequest()');
 
 		if (request.method === Method.CANCEL) {
-			// RFC3261 15 States that a UAS may have accepted an invitation while a CANCEL
-			// was in progress and that the UAC MAY continue with the session established by
-			// any 2xx response, or MAY terminate with BYE. JsSIP does continue with the
-			// established session. So the CANCEL is processed only if the session is not yet
-			// established.
+			// RFC 3261 section 15: a UAS may have accepted the call while the
+			// CANCEL was on its way, and the UAC may then carry on with the
+			// session or end it with a BYE. We carry on, so the CANCEL counts
+			// only while the call is not established.
 
 			// Terminate the whole session in case the user didn't accept (or yet send the answer)
 			// nor reject the request opening the session.
@@ -2308,9 +2305,11 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 	}
 
 	/**
-	 * RFC3261 13.3.1.4
-	 * Response retransmissions cannot be accomplished by transaction layer
-	 *  since it is destroyed when receiving the first 2xx answer
+	 * Retransmit the 2xx until the ACK arrives. The transaction cannot do
+	 * it: it is destroyed as soon as the first 2xx is sent.
+	 *
+	 * @see
+	 * - [RFC 3261 section 13.3.1.4](https://datatracker.ietf.org/doc/html/rfc3261#section-13.3.1.4)
 	 */
 	#setInvite2xxTimer(request: IncomingRequest, body?: string): void {
 		let timeout = timers.T1;
@@ -2343,9 +2342,10 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 	}
 
 	/**
-	 * RFC3261 14.2
-	 * If a UAS generates a 2xx response and never receives an ACK,
-	 *  it SHOULD generate a BYE to terminate the dialog.
+	 * End the call if the ACK to our 2xx never arrives.
+	 *
+	 * @see
+	 * - [RFC 3261 section 14.2](https://datatracker.ietf.org/doc/html/rfc3261#section-14.2)
 	 */
 	#setACKTimer(): void {
 		this.#timers.ackTimer = setTimeout(() => {

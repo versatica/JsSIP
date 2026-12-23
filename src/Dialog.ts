@@ -65,7 +65,7 @@ export type DialogType = 'UAS' | 'UAC';
 
 /**
  * Dialog id, as
- * [RFC 3261 Section 12.1](https://datatracker.ietf.org/doc/html/rfc3261#section-12.1)
+ * [RFC 3261 section 12.1](https://datatracker.ietf.org/doc/html/rfc3261#section-12.1)
  * defines it.
  *
  * @remarks
@@ -455,7 +455,8 @@ export class Dialog extends EnhancedEventEmitter<DialogEvents> {
 		// server transaction. The `UA` creates it before routing the request.
 		const serverTransaction = request.serverTransaction!;
 
-		// RFC3261 14.2 Modifying an Existing Session -UAS BEHAVIOR-.
+		// RFC 3261 section 14.2: an offer that arrives while one of ours or
+		// one of theirs is pending is turned down.
 		if (
 			request.method === Method.INVITE ||
 			(request.method === Method.UPDATE && request.body)
@@ -487,7 +488,8 @@ export class Dialog extends EnhancedEventEmitter<DialogEvents> {
 				serverTransaction.on('@statechanged', stateChanged);
 			}
 
-			// RFC3261 12.2.2 Replace the dialog`s remote target URI if the request is accepted.
+			// RFC 3261 section 12.2.2: the remote target of the dialog is
+			// replaced if the request is accepted.
 			if (request.hasHeader('contact')) {
 				serverTransaction.on('@statechanged', () => {
 					if (serverTransaction.state === 'accepted') {
@@ -496,7 +498,8 @@ export class Dialog extends EnhancedEventEmitter<DialogEvents> {
 				});
 			}
 		} else if (request.method === Method.NOTIFY) {
-			// RFC6665 3.2 Replace the dialog`s remote target URI if the request is accepted.
+			// RFC 6665 section 3.2: the remote target of the dialog is
+			// replaced if the request is accepted.
 			if (request.hasHeader('contact')) {
 				serverTransaction.on('@statechanged', () => {
 					if (serverTransaction.state === 'completed') {

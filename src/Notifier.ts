@@ -381,7 +381,7 @@ export class Notifier extends EnhancedEventEmitter<NotifierEvents> {
 	 *   SUBSCRIBE. The application must not call it.
 	 * - Anything other than a SUBSCRIBE is answered 405.
 	 * - Covers the fetch subscribe of
-	 *   [RFC 6665 Section 4.4.3](https://datatracker.ietf.org/doc/html/rfc6665#section-4.4.3),
+	 *   [RFC 6665 section 4.4.3](https://datatracker.ietf.org/doc/html/rfc6665#section-4.4.3),
 	 *   an initial SUBSCRIBE with `Expires: 0`.
 	 *
 	 * @internal

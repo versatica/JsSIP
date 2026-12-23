@@ -775,7 +775,7 @@ export class InviteServerTransaction extends EnhancedEventEmitter<ServerTransact
  * - A transaction that already has its final response stays alive only to
  *   absorb retransmissions of it. An INVITE client transaction holds
  *   'accepted' for Timer M, 32 seconds
- *   ([RFC 6026, Section 7.2](https://datatracker.ietf.org/doc/html/rfc6026#section-7.2)),
+ *   ([RFC 6026 section 7.2](https://datatracker.ietf.org/doc/html/rfc6026#section-7.2)),
  *   long after the exchange it carried is over.
  * - An INVITE server transaction reaches 'accepted' with its ACK still to
  *   come, and holds it for Timer L whether or not the ACK then arrives, so

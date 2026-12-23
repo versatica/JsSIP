@@ -80,7 +80,8 @@ export class DialogRequestSender extends EnhancedEventEmitter<DialogRequestSende
 	}
 
 	#receiveResponse(response: IncomingResponse): void {
-		// RFC3261 12.2.1.2 408 or 481 is received for a request within a dialog.
+		// RFC 3261 section 12.2.1.2: a 408 or a 481 to a request within a
+		// dialog ends it.
 		if (response.statusCode === 408 || response.statusCode === 481) {
 			this.emit('@dialogerror', response);
 		}

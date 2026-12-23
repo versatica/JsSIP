@@ -1314,10 +1314,9 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 			request.serverTransaction = transaction;
 		}
 
-		// RFC3261 12.2.2
-		// Requests that do not change in any way the state of a dialog may be
-		// received within a dialog (for example, an OPTIONS request).
-		// They are processed as if they had been received outside the dialog.
+		// RFC 3261 section 12.2.2: a request that changes nothing of the
+		// dialog, an OPTIONS for one, may arrive within it. It is handled as
+		// if it had arrived outside.
 		if (method === Method.OPTIONS) {
 			if (this.listeners('newOptions').length === 0) {
 				request.reply(200);

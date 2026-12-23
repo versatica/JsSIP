@@ -156,7 +156,7 @@ export class Registrator extends EnhancedEventEmitter<RegistratorEvents> {
 		this.#registrar = ua.configuration.registrarServer;
 		this.#expires = ua.configuration.registerExpires;
 
-		// Call-ID and CSeq values RFC3261 10.2.
+		// Call-ID and CSeq values RFC 3261 section 10.2.
 		this.#callId = utils.createRandomToken(22);
 		this.#cseq = 0;
 
@@ -420,7 +420,7 @@ export class Registrator extends EnhancedEventEmitter<RegistratorEvents> {
 				}
 			} else {
 				switch (response.statusCode) {
-					// Interval too brief RFC3261 10.2.8.
+					// Interval too brief RFC 3261 section 10.2.8.
 					case 423: {
 						if (response.hasHeader('min-expires')) {
 							// Increase our registration interval to the suggested

@@ -68,8 +68,8 @@ export const parseMessage = (
 		headerStart = headerEnd + 2;
 	}
 
-	// RFC3261 18.3. If there are additional bytes in the transport packet
-	// beyond the end of the body, they MUST be discarded.
+	// RFC 3261 section 18.3: bytes beyond the end of the body, in the same
+	// transport packet, are discarded.
 	let body;
 
 	if (builder.hasHeader('content-length')) {
