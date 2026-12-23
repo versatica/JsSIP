@@ -61,7 +61,7 @@ describe('Dialog.Create()', () => {
 		const create = (): Dialog => Dialog.Create(ua, message, 'UAS');
 
 		expect(create).toThrow(DialogError);
-		expect(create).toThrow(DialogErrorReason.NO_CONTACT);
+		expect(create).toThrow(DialogErrorReason.MISSING_CONTACT);
 	});
 
 	test('rejects a message that cannot identify a dialog', () => {
@@ -70,7 +70,20 @@ describe('Dialog.Create()', () => {
 		const create = (): Dialog => Dialog.Create(ua, message, 'UAS');
 
 		expect(create).toThrow(DialogError);
-		expect(create).toThrow(DialogErrorReason.NO_ID);
+		expect(create).toThrow(DialogErrorReason.MISSING_REMOTE_TAG);
+	});
+
+	test('rejects a message with no tag of our own', () => {
+		// A UAS dialog takes its local tag from the To header field.
+		const message = subscribe([
+			`From: ${REMOTE};tag=remotetag`,
+			`To: <${AOR}>`,
+			CONTACT,
+		]);
+		const create = (): Dialog => Dialog.Create(ua, message, 'UAS');
+
+		expect(create).toThrow(DialogError);
+		expect(create).toThrow(DialogErrorReason.MISSING_LOCAL_TAG);
 	});
 
 	test('builds the dialog id out of the Call-ID and both tags', () => {

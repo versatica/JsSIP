@@ -24,15 +24,17 @@ export type Status = 'early' | 'confirmed' | 'terminated';
  * it, both as its `reason` and as its `message`.
  */
 export enum DialogErrorReason {
-	NO_CONTACT = 'missing Contact header field',
-	NO_ID = 'missing Call-ID or tags',
+	MISSING_CONTACT = 'missing Contact header field',
+	MISSING_CALL_ID = 'missing Call-ID',
+	MISSING_LOCAL_TAG = 'missing local tag',
+	MISSING_REMOTE_TAG = 'missing remote tag',
 }
 
 /**
  * Thrown by `Dialog.Create()` when the message cannot establish a dialog.
  */
 export class DialogError extends Error {
-	override name = 'DIALOG_ERROR';
+	override name = 'DialogError';
 	readonly reason: DialogErrorReason;
 
 	constructor(reason: DialogErrorReason) {
@@ -40,6 +42,16 @@ export class DialogError extends Error {
 
 		this.reason = reason;
 	}
+}
+
+/**
+ * The error a dialog that cannot be created is turned down with, logged as
+ * it is built so that the log and the error say the same thing.
+ */
+function dialogError(reason: DialogErrorReason, type: DialogType): DialogError {
+	logger.warn('Create() | cannot create %s dialog [reason:%s]', type, reason);
+
+	return new DialogError(reason);
 }
 
 /**
@@ -114,15 +126,7 @@ export class Dialog extends EnhancedEventEmitter<DialogEvents> {
 		state: Status = 'confirmed'
 	): Dialog {
 		if (!message.hasHeader('contact')) {
-			const error = new DialogError(DialogErrorReason.NO_CONTACT);
-
-			logger.warn(
-				'Create() | cannot create %s dialog [reason:%s]',
-				type,
-				error.reason
-			);
-
-			throw error;
+			throw dialogError(DialogErrorReason.MISSING_CONTACT, type);
 		}
 
 		// RFC 3261 12.1.1 and 12.1.2.
@@ -130,16 +134,16 @@ export class Dialog extends EnhancedEventEmitter<DialogEvents> {
 		const localTag = type === 'UAS' ? message.toTag : message.fromTag;
 		const remoteTag = type === 'UAS' ? message.fromTag : message.toTag;
 
-		if (!callId || !localTag || !remoteTag) {
-			const error = new DialogError(DialogErrorReason.NO_ID);
+		if (!callId) {
+			throw dialogError(DialogErrorReason.MISSING_CALL_ID, type);
+		}
 
-			logger.warn(
-				'Create() | cannot create %s dialog [reason:%s]',
-				type,
-				error.reason
-			);
+		if (!localTag) {
+			throw dialogError(DialogErrorReason.MISSING_LOCAL_TAG, type);
+		}
 
-			throw error;
+		if (!remoteTag) {
+			throw dialogError(DialogErrorReason.MISSING_REMOTE_TAG, type);
 		}
 
 		return new Dialog(
