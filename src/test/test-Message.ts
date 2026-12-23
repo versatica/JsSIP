@@ -92,6 +92,32 @@ describe('outgoing MESSAGE', () => {
 		expect(sent.cause).toBe(Cause.BUSY);
 	});
 
+	// RFC 3261 section 21: a SIP response carries a code between 100 and 699.
+	// Anything else is no response at all, so the transaction drops it and the
+	// request is left waiting for a real one.
+	test('a status code outside 100 to 699 is ignored', async () => {
+		const socket = new AnsweringSocket(750);
+		const ua = new UA({ sockets: socket, uri: AOR, register: false });
+
+		await startUA(ua);
+
+		const reported: string[] = [];
+		const message = ua.sendMessage({ target: TARGET, body: TEXT });
+
+		message.on('succeeded', () => reported.push('succeeded'));
+		message.on('failed', () => reported.push('failed'));
+
+		await delay(50);
+
+		// Read before stopping: the request is still waiting for a response,
+		// and giving up on it at close time is a failure of its own.
+		const ignored = [...reported];
+
+		await stopUA(ua);
+
+		expect(ignored).toEqual([]);
+	});
+
 	test('accept() and reject() are refused on an outgoing message', async () => {
 		const socket = new AnsweringSocket(200);
 		const ua = new UA({ sockets: socket, uri: AOR, register: false });

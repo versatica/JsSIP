@@ -3156,9 +3156,9 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 
 		// Proceed to cancellation if the user requested.
 		if (this.#isCanceled) {
-			if (response.statusCode >= 100 && response.statusCode < 200) {
+			if (response.statusCode < 200) {
 				this.#outgoing.cancel(this.#cancelReason);
-			} else if (response.statusCode >= 200 && response.statusCode < 299) {
+			} else if (response.statusCode < 300) {
 				this.#acceptAndTerminate(response);
 			}
 
@@ -3172,127 +3172,113 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 			return;
 		}
 
-		switch (true) {
-			case /^100$/.test(String(response.statusCode)): {
-				this.#status = 'provisionalResponseReceived';
+		if (response.statusCode === 100) {
+			this.#status = 'provisionalResponseReceived';
+		} else if (response.statusCode < 200) {
+			// Do nothing with 1xx responses without To tag.
+			if (!response.toTag) {
+				logger.debug('1xx response received without to tag');
 
-				break;
+				return;
 			}
 
-			case /^1[0-9]{2}$/.test(String(response.statusCode)): {
-				// Do nothing with 1xx responses without To tag.
-				if (!response.toTag) {
-					logger.debug('1xx response received without to tag');
-
-					break;
-				}
-
-				// Create Early Dialog if 1XX comes with contact.
-				if (response.hasHeader('contact')) {
-					if (!this.#createDialog(response, 'UAC', true)) {
-						this.#failed({
-							originator: 'remote',
-							cause: Cause.INTERNAL_ERROR,
-							message: response,
-						});
-
-						break;
-					}
-				}
-
-				this.#status = 'provisionalResponseReceived';
-
-				if (!response.body) {
-					this.#progress('remote', response);
-
-					break;
-				}
-
-				this.#answered = true;
-
-				void this.#mediaAwaitQueue
-					.push(() =>
-						this.#mediaHandler!.setRemoteDescription('answer', response.body)
-					)
-					.then(() => this.#progress('remote', response))
-					.catch(() => {});
-
-				break;
-			}
-
-			case /^2[0-9]{2}$/.test(String(response.statusCode)): {
-				this.#status = 'confirmed';
-
-				if (!response.body) {
-					this.#acceptAndTerminate(response, 400, Cause.MISSING_SDP);
-					this.#failed({
-						originator: 'remote',
-						cause: Cause.BAD_MEDIA_DESCRIPTION,
-						message: response,
-					});
-
-					break;
-				}
-
-				if (!this.#createDialog(response, 'UAC')) {
+			// Create Early Dialog if 1XX comes with contact.
+			if (response.hasHeader('contact')) {
+				if (!this.#createDialog(response, 'UAC', true)) {
 					this.#failed({
 						originator: 'remote',
 						cause: Cause.INTERNAL_ERROR,
 						message: response,
 					});
 
-					break;
+					return;
 				}
+			}
 
-				// RFC 3261 section 13.2.1: the first session description that
-				// arrives is the answer, and any later one is ignored. A 183
-				// carries the same answer as the 200, so taking it twice would
-				// disturb a negotiation that is already settled.
-				if (this.#answered) {
+			this.#status = 'provisionalResponseReceived';
+
+			if (!response.body) {
+				this.#progress('remote', response);
+
+				return;
+			}
+
+			this.#answered = true;
+
+			void this.#mediaAwaitQueue
+				.push(() =>
+					this.#mediaHandler!.setRemoteDescription('answer', response.body)
+				)
+				.then(() => this.#progress('remote', response))
+				.catch(() => {});
+		} else if (response.statusCode < 300) {
+			this.#status = 'confirmed';
+
+			if (!response.body) {
+				this.#acceptAndTerminate(response, 400, Cause.MISSING_SDP);
+				this.#failed({
+					originator: 'remote',
+					cause: Cause.BAD_MEDIA_DESCRIPTION,
+					message: response,
+				});
+
+				return;
+			}
+
+			if (!this.#createDialog(response, 'UAC')) {
+				this.#failed({
+					originator: 'remote',
+					cause: Cause.INTERNAL_ERROR,
+					message: response,
+				});
+
+				return;
+			}
+
+			// RFC 3261 section 13.2.1: the first session description that
+			// arrives is the answer, and any later one is ignored. A 183
+			// carries the same answer as the 200, so taking it twice would
+			// disturb a negotiation that is already settled.
+			if (this.#answered) {
+				this.#handleSessionTimersInIncomingResponse(response);
+
+				this.#accepted('remote', response);
+				this.sendRequest(Method.ACK);
+				this.#confirmed('local');
+
+				return;
+			}
+
+			this.#answered = true;
+
+			void this.#mediaAwaitQueue
+				.push(() =>
+					this.#mediaHandler!.setRemoteDescription('answer', response.body)
+				)
+				.then(() => {
+					// Handle Session timers.
 					this.#handleSessionTimersInIncomingResponse(response);
 
 					this.#accepted('remote', response);
 					this.sendRequest(Method.ACK);
 					this.#confirmed('local');
+				})
+				.catch(() => {
+					if (this.#isTerminated()) {
+						return;
+					}
 
-					break;
-				}
-
-				this.#answered = true;
-
-				void this.#mediaAwaitQueue
-					.push(() =>
-						this.#mediaHandler!.setRemoteDescription('answer', response.body)
-					)
-					.then(() => {
-						// Handle Session timers.
-						this.#handleSessionTimersInIncomingResponse(response);
-
-						this.#accepted('remote', response);
-						this.sendRequest(Method.ACK);
-						this.#confirmed('local');
-					})
-					.catch(() => {
-						if (this.#isTerminated()) {
-							return;
-						}
-
-						this.#acceptAndTerminate(response, 488, 'Not Acceptable Here');
-						this.#failed({
-							originator: 'remote',
-							cause: Cause.BAD_MEDIA_DESCRIPTION,
-							message: response,
-						});
+					this.#acceptAndTerminate(response, 488, 'Not Acceptable Here');
+					this.#failed({
+						originator: 'remote',
+						cause: Cause.BAD_MEDIA_DESCRIPTION,
+						message: response,
 					});
+				});
+		} else {
+			const cause = utils.sipErrorCause(response.statusCode);
 
-				break;
-			}
-
-			default: {
-				const cause = utils.sipErrorCause(response.statusCode);
-
-				this.#failed({ originator: 'remote', cause, message: response });
-			}
+			this.#failed({ originator: 'remote', cause, message: response });
 		}
 	}
 

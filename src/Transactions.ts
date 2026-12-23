@@ -169,7 +169,9 @@ export class NonInviteClientTransaction extends EnhancedEventEmitter<ClientTrans
 	receiveResponse(response: IncomingResponse): void {
 		const statusCode = response.statusCode;
 
-		if (statusCode < 200) {
+		// NOTE: A status code outside 100 to 699 is no SIP response at all,
+		// so it is ignored here, as in the other transactions.
+		if (statusCode >= 100 && statusCode <= 199) {
 			switch (this.state) {
 				case 'trying':
 				case 'proceeding': {
@@ -179,7 +181,7 @@ export class NonInviteClientTransaction extends EnhancedEventEmitter<ClientTrans
 					break;
 				}
 			}
-		} else {
+		} else if (statusCode >= 200 && statusCode <= 699) {
 			switch (this.state) {
 				case 'trying':
 				case 'proceeding': {

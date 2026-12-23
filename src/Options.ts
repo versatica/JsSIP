@@ -425,25 +425,14 @@ export class Options extends EnhancedEventEmitter<OptionsEvents> {
 			return;
 		}
 
-		switch (true) {
-			case /^1[0-9]{2}$/.test(String(response.statusCode)): {
-				// Ignore provisional responses.
-				break;
-			}
+		if (response.statusCode < 200) {
+			// Ignore provisional responses.
+		} else if (response.statusCode < 300) {
+			this.#succeeded({ originator: 'remote', response });
+		} else {
+			const cause = utils.sipErrorCause(response.statusCode);
 
-			case /^2[0-9]{2}$/.test(String(response.statusCode)): {
-				this.#succeeded({ originator: 'remote', response });
-
-				break;
-			}
-
-			default: {
-				const cause = utils.sipErrorCause(response.statusCode);
-
-				this.#failed({ originator: 'remote', cause, response });
-
-				break;
-			}
+			this.#failed({ originator: 'remote', cause, response });
 		}
 	}
 

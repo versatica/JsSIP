@@ -304,148 +304,144 @@ export class Registrator extends EnhancedEventEmitter<RegistratorEvents> {
 				this.#registrationTimer = undefined;
 			}
 
-			switch (true) {
-				case /^1[0-9]{2}$/.test(String(response.statusCode)): {
-					// Ignore provisional responses.
-					break;
-				}
+			if (response.statusCode < 200) {
+				// Ignore provisional responses.
+			} else if (response.statusCode < 300) {
+				this.#registering = false;
 
-				case /^2[0-9]{2}$/.test(String(response.statusCode)): {
-					this.#registering = false;
-
-					if (!response.hasHeader('Contact')) {
-						logger.debug(
-							'no Contact header in response to REGISTER, response ignored'
-						);
-
-						break;
-					}
-
-					const contacts = (response.headers['Contact'] ?? [])
-						.map((_header, idx) => response.parseHeader('contact', idx))
-						.filter(contact => contact !== undefined);
-
-					// Get the Contact pointing to us and update the expires value accordingly.
-					// Try to find a matching Contact using sip.instance and reg-id.
-					let contact = contacts.find(
-						element =>
-							this.#sipInstance === element.getParam('+sip.instance') &&
-							this.#regId === parseInt(element.getParam('reg-id')!)
+				if (!response.hasHeader('Contact')) {
+					logger.debug(
+						'no Contact header in response to REGISTER, response ignored'
 					);
 
-					// If no match was found using the sip.instance try comparing the URIs.
-					if (!contact) {
-						contact = contacts.find(
-							element => element.uri.user === this.#ua.contact.uri.user
-						);
-					}
+					return;
+				}
 
-					if (!contact) {
-						logger.debug('no Contact header pointing to us, response ignored');
+				const contacts = (response.headers['Contact'] ?? [])
+					.map((_header, idx) => response.parseHeader('contact', idx))
+					.filter(contact => contact !== undefined);
+
+				// Get the Contact pointing to us and update the expires value accordingly.
+				// Try to find a matching Contact using sip.instance and reg-id.
+				let contact = contacts.find(
+					element =>
+						this.#sipInstance === element.getParam('+sip.instance') &&
+						this.#regId === parseInt(element.getParam('reg-id')!)
+				);
+
+				// If no match was found using the sip.instance try comparing the URIs.
+				if (!contact) {
+					contact = contacts.find(
+						element => element.uri.user === this.#ua.contact.uri.user
+					);
+				}
+
+				if (!contact) {
+					logger.debug('no Contact header pointing to us, response ignored');
+
+					return;
+				}
+
+				let expires: string | number | undefined =
+					contact.getParam('expires') ?? undefined;
+
+				if (!expires && response.hasHeader('expires')) {
+					expires = response.getHeader('expires');
+				}
+
+				if (!expires) {
+					expires = this.#expires;
+				}
+
+				expires = Number(expires);
+
+				// The binding lifetime the registrar granted, as given. The
+				// value below is clamped for the refresh timer only, so it
+				// may outlive the binding and must not be reported.
+				const grantedExpires = expires;
+
+				if (expires < MIN_REGISTER_EXPIRES_SEC) {
+					expires = MIN_REGISTER_EXPIRES_SEC;
+				}
+
+				const timeout =
+					expires > 64
+						? (expires * 1000) / 2 +
+							Math.floor((expires / 2 - 32) * 1000 * Math.random())
+						: expires * 1000 - 5000;
+
+				// Re-Register or emit an event before the expiration interval has elapsed.
+				// For that, decrease the expires value. ie: 3 seconds.
+				this.#registrationTimer = setTimeout(() => {
+					this.#registrationTimer = undefined;
+
+					this.emit('@registrationexpiring');
+				}, timeout);
+
+				// Save gruu values.
+				if (contact.hasParam('temp-gruu')) {
+					this.#ua.contact.tempGruu = contact
+						.getParam('temp-gruu')!
+						.replace(/"/g, '');
+				}
+
+				if (contact.hasParam('pub-gruu')) {
+					this.#ua.contact.pubGruu = contact
+						.getParam('pub-gruu')!
+						.replace(/"/g, '');
+				}
+
+				if (!this.#registered) {
+					this.#registered = true;
+					this.emit('@registered', {
+						response,
+						expires: grantedExpires,
+					});
+				} else {
+					// The binding was renewed, not created.
+					this.emit('@registrationrefreshed', {
+						response,
+						expires: grantedExpires,
+					});
+				}
+			} else {
+				switch (response.statusCode) {
+					// Interval too brief RFC3261 10.2.8.
+					case 423: {
+						if (response.hasHeader('min-expires')) {
+							// Increase our registration interval to the suggested
+							// minimum.
+							this.#expires = Number(response.getHeader('min-expires'));
+
+							if (this.#expires < MIN_REGISTER_EXPIRES_SEC) {
+								this.#expires = MIN_REGISTER_EXPIRES_SEC;
+							}
+
+							// Assure register re-try with new expire.
+							this.#registering = false;
+
+							// Attempt the registration again immediately.
+							this.register();
+						} else {
+							// This response MUST contain a Min-Expires header field.
+							logger.debug(
+								'423 response received for REGISTER without Min-Expires'
+							);
+
+							this.#registrationFailure({
+								response,
+								cause: Cause.SIP_FAILURE_CODE,
+							});
+						}
 
 						break;
 					}
 
-					let expires: string | number | undefined =
-						contact.getParam('expires') ?? undefined;
+					default: {
+						const cause = utils.sipErrorCause(response.statusCode);
 
-					if (!expires && response.hasHeader('expires')) {
-						expires = response.getHeader('expires');
+						this.#registrationFailure({ response, cause });
 					}
-
-					if (!expires) {
-						expires = this.#expires;
-					}
-
-					expires = Number(expires);
-
-					// The binding lifetime the registrar granted, as given. The
-					// value below is clamped for the refresh timer only, so it
-					// may outlive the binding and must not be reported.
-					const grantedExpires = expires;
-
-					if (expires < MIN_REGISTER_EXPIRES_SEC) {
-						expires = MIN_REGISTER_EXPIRES_SEC;
-					}
-
-					const timeout =
-						expires > 64
-							? (expires * 1000) / 2 +
-								Math.floor((expires / 2 - 32) * 1000 * Math.random())
-							: expires * 1000 - 5000;
-
-					// Re-Register or emit an event before the expiration interval has elapsed.
-					// For that, decrease the expires value. ie: 3 seconds.
-					this.#registrationTimer = setTimeout(() => {
-						this.#registrationTimer = undefined;
-
-						this.emit('@registrationexpiring');
-					}, timeout);
-
-					// Save gruu values.
-					if (contact.hasParam('temp-gruu')) {
-						this.#ua.contact.tempGruu = contact
-							.getParam('temp-gruu')!
-							.replace(/"/g, '');
-					}
-
-					if (contact.hasParam('pub-gruu')) {
-						this.#ua.contact.pubGruu = contact
-							.getParam('pub-gruu')!
-							.replace(/"/g, '');
-					}
-
-					if (!this.#registered) {
-						this.#registered = true;
-						this.emit('@registered', {
-							response,
-							expires: grantedExpires,
-						});
-					} else {
-						// The binding was renewed, not created.
-						this.emit('@registrationrefreshed', {
-							response,
-							expires: grantedExpires,
-						});
-					}
-
-					break;
-				}
-
-				// Interval too brief RFC3261 10.2.8.
-				case /^423$/.test(String(response.statusCode)): {
-					if (response.hasHeader('min-expires')) {
-						// Increase our registration interval to the suggested minimum.
-						this.#expires = Number(response.getHeader('min-expires'));
-
-						if (this.#expires < MIN_REGISTER_EXPIRES_SEC) {
-							this.#expires = MIN_REGISTER_EXPIRES_SEC;
-						}
-
-						// Assure register re-try with new expire.
-						this.#registering = false;
-
-						// Attempt the registration again immediately.
-						this.register();
-					} else {
-						// This response MUST contain a Min-Expires header field.
-						logger.debug(
-							'423 response received for REGISTER without Min-Expires'
-						);
-
-						this.#registrationFailure({
-							response,
-							cause: Cause.SIP_FAILURE_CODE,
-						});
-					}
-
-					break;
-				}
-
-				default: {
-					const cause = utils.sipErrorCause(response.statusCode);
-
-					this.#registrationFailure({ response, cause });
 				}
 			}
 		});
@@ -520,23 +516,14 @@ export class Registrator extends EnhancedEventEmitter<RegistratorEvents> {
 		});
 
 		requestSender.on('@receiveresponse', response => {
-			switch (true) {
-				case /^1[0-9]{2}$/.test(String(response.statusCode)): {
-					// Ignore provisional responses.
-					break;
-				}
+			if (response.statusCode < 200) {
+				// Ignore provisional responses.
+			} else if (response.statusCode < 300) {
+				this.#unregistered({ response });
+			} else {
+				const cause = utils.sipErrorCause(response.statusCode);
 
-				case /^2[0-9]{2}$/.test(String(response.statusCode)): {
-					this.#unregistered({ response });
-
-					break;
-				}
-
-				default: {
-					const cause = utils.sipErrorCause(response.statusCode);
-
-					this.#unregistered({ response, cause });
-				}
+				this.#unregistered({ response, cause });
 			}
 		});
 
