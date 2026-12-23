@@ -92,17 +92,22 @@ class PeerSocket extends TestSocket {
 		switch (method(request)) {
 			case 'INVITE': {
 				// A re-INVITE travels within the dialog: no ringing, just an answer.
-				const statuses = tag(header(request, 'To'))
-					? [this.reofferStatus()]
-					: this.toInvite;
+				const reoffer = Boolean(tag(header(request, 'To')));
+				const statuses = reoffer ? [this.reofferStatus()] : this.toInvite;
 
-				this.receive(...statuses.map(code => this.answer(request, code)));
+				this.receive(
+					...statuses.map(code =>
+						this.answer(request, code, !reoffer || this.answersReoffers)
+					)
+				);
 
 				break;
 			}
 
 			case 'UPDATE': {
-				this.receive(this.answer(request, this.reofferStatus()));
+				this.receive(
+					this.answer(request, this.reofferStatus(), this.answersReoffers)
+				);
 
 				break;
 			}
@@ -310,6 +315,9 @@ class PeerSocket extends TestSocket {
 	// Status codes to answer the re-offers with, one per re-offer. A re-offer
 	// the list does not reach is answered 200.
 	readonly toReoffers: number[] = [];
+	// Whether a 2xx to a re-offer carries the SDP that answers it. A peer
+	// that takes the offer and sends none leaves it unanswered.
+	answersReoffers = true;
 
 	private reofferStatus(): number {
 		return this.toReoffers.shift() ?? 200;
@@ -328,10 +336,11 @@ class PeerSocket extends TestSocket {
 	// Whether a 183 carries SDP too. That is how early media arrives.
 	earlyMedia = false;
 
-	private answer(request: string, code: number): string {
+	private answer(request: string, code: number, withSdp = true): string {
 		// A 2xx answers the offer, whether the INVITE or an UPDATE carried it.
 		// A 183 answers it too where the peer sends early media.
 		const answersTheOffer =
+			withSdp &&
 			((code >= 200 && code < 300) || (code === 183 && this.earlyMedia)) &&
 			(isInvite(request) || body(request).startsWith('v='));
 
@@ -767,6 +776,29 @@ describe('RTCSession', () => {
 		});
 		expect(byes).toBe(0);
 		expect(onHold).toEqual({ local: false, remote: false });
+	});
+
+	// RFC 3261 section 14.1: the peer took the offer and sent an answer we
+	// cannot use, so the call cannot go on. A refusal leaves it alone, this
+	// one ends it.
+	test('a hold accepted with no SDP in the answer ends the call', async () => {
+		const socket = new PeerSocket();
+		const [ua, session] = await placeCall(socket);
+
+		socket.answersReoffers = false;
+
+		const refusal = await session.hold({}).catch((error: unknown) => error);
+
+		await delay(50);
+
+		const ended = session.isEnded();
+		const byes = socket.requests('BYE').length;
+
+		await stopUA(ua);
+
+		expect(refusal).toMatchObject({ name: 'RenegotiationError' });
+		expect(ended).toBe(true);
+		expect(byes).toBe(1);
 	});
 
 	// RFC 3261 section 14.1: a 491 means the peer is offering at the same

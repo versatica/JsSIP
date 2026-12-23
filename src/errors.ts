@@ -2,8 +2,6 @@
  * @module errors
  */
 
-import type { IncomingResponse } from './SIPMessage.js';
-
 /**
  * A configuration parameter is missing or cannot be used.
  *
@@ -63,43 +61,6 @@ export class InvalidStateError extends Error {
 }
 
 /**
- * The peer did not accept a renegotiation of the call.
- *
- * @remarks
- * - Thrown by {@link RTCSession!RTCSession.hold}, {@link
- *   RTCSession!RTCSession.unhold} and {@link
- *   RTCSession!RTCSession.renegotiate}. The call carries on as it was,
- *   unless the peer answered the offer and the answer could not be applied.
- *   Then the call ends, RFC 3261 section 14.1.
- */
-export class RenegotiationError extends Error {
-	/**
-	 * The response that refused the offer. Not given if none arrived, so on
-	 * a request timeout and on a transport error.
-	 */
-	readonly response?: IncomingResponse;
-	/**
-	 * Whether the peer accepted the offer. It did if the answer it sent
-	 * could not be applied, and then the call ends.
-	 */
-	readonly answered: boolean;
-
-	constructor(response?: IncomingResponse, answered = false) {
-		super(
-			response
-				? `The peer answered ${response.statusCode} ${response.reasonPhrase}`
-				: 'The offer got no answer'
-		);
-
-		this.name = 'RenegotiationError';
-		this.response = response;
-		this.answered = answered;
-
-		captureStackTrace(this, RenegotiationError);
-	}
-}
-
-/**
  * What was asked for is not supported.
  */
 export class UnsupportedError extends Error {
@@ -115,8 +76,10 @@ export class UnsupportedError extends Error {
 /**
  * Leave the constructor out of the stack, so that it starts at the line that
  * threw. Only V8 has `Error.captureStackTrace()`.
+ *
+ * @internal
  */
-function captureStackTrace(
+export function captureStackTrace(
 	error: Error,
 	constructor: new (...args: never) => Error
 ): void {

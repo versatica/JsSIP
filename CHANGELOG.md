@@ -25,7 +25,7 @@ The media of a call is carried by a `MediaHandler` the application builds and gi
 - RTCSession: The `peerconnection`, `icecandidate`, `getusermediafailed` and `peerconnection:*failed` events are removed. `WebRTCMediaHandler` reports them.
 - RTCSession: The `sdp` event is removed. `WebRTCMediaHandler` reports `sdp:created` for a description of ours, before the peer connection takes it, and `sdp:received` for the one of the peer, before it is applied. What a listener leaves in `event.sdp` is what the connection is given, so an SDP the browser turns down now fails instead of going out.
 - RTCSession: `renegotiate()` no longer takes `restartIce`. Use `WebRTCMediaHandler.restartIce()`.
-- RTCSession: `hold()`, `unhold()` and `renegotiate()` return a promise instead of `true` or `false`. It resolves once the peer has answered the offer, and rejects with `InvalidStateError` if nothing was sent, or with the new `RenegotiationError` if the peer refused it. Its `response` is what refused the offer.
+- RTCSession: `hold()`, `unhold()` and `renegotiate()` return a promise instead of `true` or `false`. It resolves once the peer has answered the offer, and rejects with `errors.InvalidStateError` if nothing was sent, or with the new `RTCSession.RenegotiationError` if the peer refused it. Its `response` is what refused the offer.
 - RTCSession: The `accept` of the `refer` event takes the options first: `accept(options, initCallback)`.
 - RTCSession: The `MediaStreamTypes` type is renamed `MediaKinds`.
 - RTCSession: `isReadyToReOffer()` is `false` from the moment a re-offer is asked for, not from the moment its SDP starts being built.

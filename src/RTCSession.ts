@@ -26,8 +26,8 @@ import type {
 } from './Dialog/RequestSender.js';
 import { EnhancedEventEmitter } from './enhancedEvents.js';
 import {
+	captureStackTrace,
 	InvalidStateError,
-	RenegotiationError,
 	UnsupportedError,
 } from './errors.js';
 import { Logger } from './Logger.js';
@@ -276,6 +276,36 @@ export type RenegotiateOptions = ExtraHeaders & {
  * Options accepted by `hold()` and `unhold()`.
  */
 export type HoldOptions = RenegotiateOptions;
+
+/**
+ * The peer did not accept a renegotiation of the call.
+ *
+ * @remarks
+ * - Thrown by {@link RTCSession.hold}, {@link RTCSession.unhold} and {@link
+ *   RTCSession.renegotiate}. The call carries on as it was, unless the peer
+ *   answered the offer and the answer could not be applied. Then the call
+ *   ends, RFC 3261 section 14.1.
+ */
+export class RenegotiationError extends Error {
+	/**
+	 * The response that refused the offer. Not given if none arrived, so on
+	 * a request timeout and on a transport error.
+	 */
+	readonly response?: IncomingResponse;
+
+	constructor(response?: IncomingResponse) {
+		super(
+			response
+				? `The peer answered ${response.statusCode} ${response.reasonPhrase}`
+				: 'The offer got no answer'
+		);
+
+		this.name = 'RenegotiationError';
+		this.response = response;
+
+		captureStackTrace(this, RenegotiationError);
+	}
+}
 
 export type { MediaDirection, MediaDirections, MediaKind, MediaKinds };
 
@@ -1595,7 +1625,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 	 * @throws
 	 * - {@link errors!InvalidStateError} if the call is in no state to be
 	 *   renegotiated, or is already on hold. Nothing is sent.
-	 * - {@link errors!RenegotiationError} if the peer refused the hold. The
+	 * - {@link RenegotiationError} if the peer refused the hold. The
 	 *   call carries on, off hold, and `unhold` is emitted.
 	 *
 	 * @remarks
@@ -1634,20 +1664,12 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 		try {
 			await this.#sendReoffer(options);
 		} catch (error) {
-			// A call that ended meanwhile has nothing left to put back.
-			if (error instanceof RenegotiationError) {
-				if (error.answered) {
-					this.terminate({
-						cause: Cause.MEDIA_ERROR,
-						statusCode: 500,
-						reasonPhrase: 'Hold Failed',
-					});
-				} else {
-					// The peer refused the hold, so the call is not on hold.
-					this.#localHold = false;
-					this.#undoReoffer(() => this.#mediaHandler?.resume());
-					this.#onunhold('local');
-				}
+			// The peer refused the hold, so the call is not on hold. A call
+			// that ended on the re-offer has nothing left to put back.
+			if (error instanceof RenegotiationError && !this.#isTerminated()) {
+				this.#localHold = false;
+				this.#undoReoffer(() => this.#mediaHandler?.resume());
+				this.#onunhold('local');
 			}
 
 			throw error;
@@ -1662,7 +1684,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 	 * @throws
 	 * - {@link errors!InvalidStateError} if the call is in no state to be
 	 *   renegotiated, or is not on hold. Nothing is sent.
-	 * - {@link errors!RenegotiationError} if the peer refused to take the
+	 * - {@link RenegotiationError} if the peer refused to take the
 	 *   call back. It carries on, on hold, and `hold` is emitted.
 	 *
 	 * @remarks
@@ -1699,21 +1721,12 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 		try {
 			await this.#sendReoffer(options);
 		} catch (error) {
-			// A call that ended meanwhile has nothing left to put back.
-			if (error instanceof RenegotiationError) {
-				if (error.answered) {
-					this.terminate({
-						cause: Cause.MEDIA_ERROR,
-						statusCode: 500,
-						reasonPhrase: 'Unhold Failed',
-					});
-				} else {
-					// The peer refused to take the call back, so it stays on
-					// hold.
-					this.#localHold = true;
-					this.#undoReoffer(() => this.#mediaHandler?.hold());
-					this.#onhold('local');
-				}
+			// The peer refused to take the call back, so it stays on hold. A
+			// call that ended on the re-offer has nothing left to put back.
+			if (error instanceof RenegotiationError && !this.#isTerminated()) {
+				this.#localHold = true;
+				this.#undoReoffer(() => this.#mediaHandler?.hold());
+				this.#onhold('local');
 			}
 
 			throw error;
@@ -1729,7 +1742,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 	 * @throws
 	 * - {@link errors!InvalidStateError} if the call is in no state to be
 	 *   renegotiated. Nothing is sent.
-	 * - {@link errors!RenegotiationError} if the peer refused the new media.
+	 * - {@link RenegotiationError} if the peer refused the new media.
 	 *   The call carries on with the media it had.
 	 *
 	 * @remarks
@@ -1754,19 +1767,10 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 		try {
 			await this.#sendReoffer(options);
 		} catch (error) {
-			// A call that ended meanwhile has nothing left to put back.
-			if (error instanceof RenegotiationError) {
-				if (error.answered) {
-					this.terminate({
-						cause: Cause.MEDIA_ERROR,
-						statusCode: 500,
-						reasonPhrase: 'Media Renegotiation Failed',
-					});
-				} else {
-					// The peer refused the new media, so the call keeps what it
-					// had.
-					this.#undoReoffer();
-				}
+			// The peer refused the new media, so the call keeps what it had.
+			// A call that ended on the re-offer has nothing left to put back.
+			if (error instanceof RenegotiationError && !this.#isTerminated()) {
+				this.#undoReoffer();
 			}
 
 			throw error;
@@ -3334,7 +3338,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 	 *   and the answer has been applied.
 	 *
 	 * @throws
-	 * - {@link errors!RenegotiationError} if the peer refused the offer, or
+	 * - {@link RenegotiationError} if the peer refused the offer, or
 	 *   answered with something that could not be applied.
 	 * - {@link errors!InvalidStateError} if the call ended while the offer
 	 *   was on its way.
@@ -3357,7 +3361,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 				);
 			}
 
-			const refused = (response?: IncomingResponse, answered = false): void => {
+			const refused = (response?: IncomingResponse): void => {
 				// The call may have ended while the offer was being built or
 				// answered. Then the re-offer has no one left to fail.
 				if (this.#isTerminated()) {
@@ -3366,7 +3370,25 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 					return;
 				}
 
-				reject(new RenegotiationError(response, answered));
+				reject(new RenegotiationError(response));
+			};
+
+			// The peer took the offer and we cannot use the answer it sent,
+			// so the call cannot go on. RFC 3261 section 14.1.
+			const unusableAnswer = (response: IncomingResponse): void => {
+				if (this.#isTerminated()) {
+					reject(new InvalidStateError(this.#status));
+
+					return;
+				}
+
+				this.terminate({
+					cause: Cause.MEDIA_ERROR,
+					statusCode: 500,
+					reasonPhrase: 'Media Renegotiation Failed',
+				});
+
+				reject(new RenegotiationError(response));
 			};
 
 			const answerReceived = (response: IncomingResponse): void => {
@@ -3388,7 +3410,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 
 				// Must have SDP answer.
 				if (!response.body) {
-					refused(response, true);
+					unusableAnswer(response);
 
 					return;
 				} else if (
@@ -3396,7 +3418,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 					response.getHeader('Content-Type')!.toLowerCase() !==
 						'application/sdp'
 				) {
-					refused(response, true);
+					unusableAnswer(response);
 
 					return;
 				}
@@ -3414,7 +3436,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 						resolve();
 					})
 					.catch(() => {
-						refused(response, true);
+						unusableAnswer(response);
 					});
 			};
 
@@ -3554,7 +3576,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 	 *   the answer, if the UPDATE carried an offer, has been applied.
 	 *
 	 * @throws
-	 * - {@link errors!RenegotiationError} if the peer refused the UPDATE, or
+	 * - {@link RenegotiationError} if the peer refused the UPDATE, or
 	 *   answered an offer with something that could not be applied.
 	 * - {@link errors!InvalidStateError} if the call ended while the UPDATE
 	 *   was on its way.
@@ -3577,7 +3599,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 				);
 			}
 
-			const refused = (response?: IncomingResponse, answered = false): void => {
+			const refused = (response?: IncomingResponse): void => {
 				// The call may have ended while the offer was being built or
 				// answered. Then the re-offer has no one left to fail.
 				if (this.#isTerminated()) {
@@ -3586,7 +3608,25 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 					return;
 				}
 
-				reject(new RenegotiationError(response, answered));
+				reject(new RenegotiationError(response));
+			};
+
+			// The peer took the offer and we cannot use the answer it sent,
+			// so the call cannot go on. RFC 3261 section 14.1.
+			const unusableAnswer = (response: IncomingResponse): void => {
+				if (this.#isTerminated()) {
+					reject(new InvalidStateError(this.#status));
+
+					return;
+				}
+
+				this.terminate({
+					cause: Cause.MEDIA_ERROR,
+					statusCode: 500,
+					reasonPhrase: 'Media Renegotiation Failed',
+				});
+
+				reject(new RenegotiationError(response));
 			};
 
 			const answerReceived = (response: IncomingResponse): void => {
@@ -3613,7 +3653,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 
 				// Must have SDP answer.
 				if (!response.body) {
-					refused(response, true);
+					unusableAnswer(response);
 
 					return;
 				} else if (
@@ -3621,7 +3661,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 					response.getHeader('Content-Type')!.toLowerCase() !==
 						'application/sdp'
 				) {
-					refused(response, true);
+					unusableAnswer(response);
 
 					return;
 				}
@@ -3639,7 +3679,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 						resolve();
 					})
 					.catch(() => {
-						refused(response, true);
+						unusableAnswer(response);
 					});
 			};
 
