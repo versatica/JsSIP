@@ -1206,8 +1206,6 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 	 * found sane.
 	 */
 	#receiveMessage(data: TransportDataEvent): void {
-		const transport = data.transport;
-
 		const message = parseMessage(data.message, this);
 
 		if (!message) {
@@ -1227,7 +1225,7 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 
 		// Do some sanity check.
 		if (
-			!sanityCheck(message, transport, {
+			!sanityCheck(message, {
 				callIdPrefix: this.#callIdPrefix,
 				transactions: this.#transactions,
 			})
@@ -1236,7 +1234,6 @@ export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 		}
 
 		if (message instanceof IncomingRequest) {
-			message.transport = transport;
 			this.#receiveRequest(message);
 		} else if (message instanceof IncomingResponse) {
 			// Unike stated in 18.1.2, if a response does not match

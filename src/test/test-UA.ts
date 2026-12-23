@@ -5,7 +5,12 @@ import { UA, type UAContactOptions } from '../UA.js';
 import { WebSocketHandler } from '../WebSocketHandler.js';
 import * as consts from './include/consts.js';
 import RegistrarSocket from './include/RegistrarSocket.js';
-import { buildRequest, buildResponse, status } from './include/sipMessage.js';
+import {
+	buildRequest,
+	buildResponse,
+	header,
+	status,
+} from './include/sipMessage.js';
 import TestSocket from './include/TestSocket.js';
 import { startUA, stopUA, untilRegistered } from './include/ua.js';
 
@@ -184,6 +189,62 @@ describe('UA Request-URI check', () => {
 
 // A socket that only records what the UA writes.
 class PlainSocket extends TestSocket {}
+
+/**
+ * Feeds the UA one request and returns the response it is answered with.
+ */
+async function answerTo(request: string): Promise<string | undefined> {
+	const socket = new PlainSocket();
+	const ua = new UA({ sockets: socket, uri: AOR, register: false });
+
+	await startUA(ua);
+
+	socket.receive(request);
+
+	await delay(50);
+	await stopUA(ua);
+
+	return socket.responses()[0];
+}
+
+// These answers are sent straight over the transport, before the request
+// reaches a transaction of its own.
+describe('a request that fails the sanity check', () => {
+	// RFC 3261 8.2.2.1.
+	test('answers 416 to a To URI whose scheme we do not support', async () => {
+		const answer = await answerTo(
+			buildRequest('OPTIONS', AOR, {
+				from: '<sip:bob@example.com>;tag=remotetag',
+				to: '<sips:alice@example.com>',
+				callId: 'sips-to',
+				cseq: 1,
+			})
+		);
+
+		expect(status(answer!)).toBe(416);
+		// Built by `replyStateless()`, as every answer sent without a
+		// transaction is.
+		expect(header(answer!, 'Content-Length')).toBe('0');
+	});
+
+	// RFC 3261 18.3: a body shorter than the Content-Length says means the
+	// message was cut short on the way.
+	test('answers 400 to a body shorter than its Content-Length', async () => {
+		const request = buildRequest('OPTIONS', AOR, {
+			from: '<sip:bob@example.com>;tag=remotetag',
+			to: `<${AOR}>`,
+			callId: 'short-body',
+			cseq: 1,
+			contentType: 'text/plain',
+			body: 'hi',
+		}).replace('Content-Length: 2', 'Content-Length: 200');
+
+		const answer = await answerTo(request);
+
+		expect(status(answer!)).toBe(400);
+		expect(header(answer!, 'Content-Length')).toBe('0');
+	});
+});
 
 describe('configuration parameters', () => {
 	const build = (): UA => new UA({ sockets: new PlainSocket(), uri: AOR });

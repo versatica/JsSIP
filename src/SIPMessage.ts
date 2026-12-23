@@ -22,7 +22,6 @@ import * as grammar from './grammar.js';
 import { Logger } from './Logger.js';
 import { NameAddrHeader } from './NameAddrHeader.js';
 import type { Status as TransactionStatus } from './Transactions.js';
-import type { Transport } from './Transport.js';
 import type { UAContext } from './UACore.js';
 import { URI } from './URI.js';
 import {
@@ -1095,13 +1094,6 @@ export class IncomingRequest extends IncomingMessage {
 	 */
 	ruri: URI;
 	/**
-	 * Transport the request arrived through, `undefined` until the UA routes
-	 * it.
-	 *
-	 * @internal
-	 */
-	transport?: Transport;
-	/**
 	 * Server transaction the request belongs to, `undefined` until the UA
 	 * creates it.
 	 *
@@ -1352,7 +1344,7 @@ export class IncomingRequest extends IncomingMessage {
 
 		response += `Content-Length: ${0}\r\n\r\n`;
 
-		this.transport!.send(response);
+		this.context.transport.send(response);
 	}
 }
 

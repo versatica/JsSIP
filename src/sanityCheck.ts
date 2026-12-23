@@ -1,4 +1,4 @@
-import { Method, REASON_PHRASE } from './constants.js';
+import { Method } from './constants.js';
 import { Logger } from './Logger.js';
 import {
 	type IncomingMessage,
@@ -6,7 +6,6 @@ import {
 	IncomingResponse,
 } from './SIPMessage.js';
 import type { TransactionRegistry } from './Transactions.js';
-import type { Transport } from './Transport.js';
 import * as utils from './utils.js';
 
 /**
@@ -32,7 +31,6 @@ const logger = new Logger('sanityCheck');
  */
 type Check<M extends IncomingMessage> = (
 	message: M,
-	transport: Transport,
 	context: SanityCheckContext
 ) => boolean;
 
@@ -55,24 +53,23 @@ const responses: Check<IncomingResponse>[] = [
 
 export const sanityCheck = (
 	message: IncomingRequest | IncomingResponse,
-	transport: Transport,
 	context: SanityCheckContext
 ): boolean => {
 	for (const check of all) {
-		if (!check(message, transport, context)) {
+		if (!check(message, context)) {
 			return false;
 		}
 	}
 
 	if (message instanceof IncomingRequest) {
 		for (const check of requests) {
-			if (!check(message, transport, context)) {
+			if (!check(message, context)) {
 				return false;
 			}
 		}
 	} else if (message instanceof IncomingResponse) {
 		for (const check of responses) {
-			if (!check(message, transport, context)) {
+			if (!check(message, context)) {
 				return false;
 			}
 		}
@@ -100,12 +97,9 @@ export const sanityCheck = (
 //  - Minimum headers in a SIP message
 
 // Sanity Check functions for requests.
-function rfc3261_8_2_2_1(
-	message: IncomingRequest,
-	transport: Transport
-): boolean {
+function rfc3261_8_2_2_1(message: IncomingRequest): boolean {
 	if (message.to.uri.scheme !== 'sip') {
-		reply(message, transport, 416);
+		message.replyStateless(416);
 
 		return false;
 	}
@@ -115,12 +109,11 @@ function rfc3261_8_2_2_1(
 
 function rfc3261_16_3_4(
 	message: IncomingRequest,
-	transport: Transport,
 	context: SanityCheckContext
 ): boolean {
 	if (!message.toTag) {
 		if (message.callId?.substring(0, 5) === context.callIdPrefix) {
-			reply(message, transport, 482);
+			message.replyStateless(482);
 
 			return false;
 		}
@@ -129,15 +122,12 @@ function rfc3261_16_3_4(
 	return true;
 }
 
-function rfc3261_18_3_request(
-	message: IncomingRequest,
-	transport: Transport
-): boolean {
+function rfc3261_18_3_request(message: IncomingRequest): boolean {
 	const len = utils.strUtf8Length(message.body);
 	const contentLength = Number(message.getHeader('content-length'));
 
 	if (len < contentLength) {
-		reply(message, transport, 400);
+		message.replyStateless(400);
 
 		return false;
 	}
@@ -147,7 +137,6 @@ function rfc3261_18_3_request(
 
 function rfc3261_8_2_2_2(
 	message: IncomingRequest,
-	transport: Transport,
 	context: SanityCheckContext
 ): boolean {
 	const fromTag = message.fromTag;
@@ -178,7 +167,7 @@ function rfc3261_8_2_2_2(
 					tr.request.callId === callId &&
 					tr.request.cseq === cseq
 				) {
-					reply(message, transport, 482);
+					message.replyStateless(482);
 
 					return false;
 				}
@@ -203,7 +192,7 @@ function rfc3261_8_2_2_2(
 				tr.request.callId === callId &&
 				tr.request.cseq === cseq
 			) {
-				reply(message, transport, 482);
+				message.replyStateless(482);
 
 				return false;
 			}
@@ -256,30 +245,4 @@ function minimumHeaders(message: IncomingMessage): boolean {
 	}
 
 	return true;
-}
-
-// Reply.
-function reply(
-	message: IncomingRequest,
-	transport: Transport,
-	statusCode: number
-): void {
-	const vias = message.getHeaders('via');
-
-	let response = `SIP/2.0 ${statusCode} ${REASON_PHRASE[statusCode]}\r\n`;
-
-	for (const via of vias) {
-		response += `Via: ${via}\r\n`;
-	}
-
-	const to = message.getHeader('To');
-	const toTag = message.toTag ? '' : `;tag=${utils.newTag()}`;
-
-	response += `To: ${to}${toTag}\r\n`;
-	response += `From: ${message.getHeader('From')}\r\n`;
-	response += `Call-ID: ${message.callId}\r\n`;
-	response += `CSeq: ${message.cseq} ${message.method}\r\n`;
-	response += '\r\n';
-
-	transport.send(response);
 }
