@@ -324,15 +324,15 @@ export class Registrator extends EnhancedEventEmitter<RegistratorEvents> {
 				// Get the Contact pointing to us and update the expires value accordingly.
 				// Try to find a matching Contact using sip.instance and reg-id.
 				let contact = contacts.find(
-					element =>
-						this.#sipInstance === element.getParam('+sip.instance') &&
-						this.#regId === parseInt(element.getParam('reg-id')!)
+					item =>
+						this.#sipInstance === item.getParam('+sip.instance') &&
+						this.#regId === parseInt(item.getParam('reg-id')!)
 				);
 
 				// If no match was found using the sip.instance try comparing the URIs.
 				if (!contact) {
 					contact = contacts.find(
-						element => element.uri.user === this.#ua.contact.uri.user
+						item => item.uri.user === this.#ua.contact.uri.user
 					);
 				}
 
