@@ -87,24 +87,24 @@ export enum State {
 	/**
 	 * The notifier took the subscription but is not reporting the event yet.
 	 */
-	PENDING = 0,
+	PENDING = 'pending',
 	/**
 	 * The notifier is reporting the event.
 	 */
-	ACTIVE = 1,
+	ACTIVE = 'active',
 	/**
 	 * The subscription is over and the subscriber is of no further use.
 	 */
-	TERMINATED = 2,
+	TERMINATED = 'terminated',
 	/**
 	 * Built, with nothing sent yet.
 	 */
-	INIT = 3,
+	INIT = 'init',
 	/**
 	 * The initial SUBSCRIBE went out and the first NOTIFY, the one saying
 	 * whether the subscription is pending or active, has not arrived.
 	 */
-	WAITING_NOTIFY = 4,
+	WAITING_NOTIFY = 'waiting_notify',
 }
 
 // RFC 6665 3.1.1, default expires value.
@@ -681,7 +681,7 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEvents> {
 		logger.debug('terminate()');
 
 		if (this.#state === State.INIT) {
-			throw new InvalidStateError(this.#state);
+			throw new InvalidStateError('nothing has been subscribed to yet');
 		}
 
 		// Prevent duplication un-subscribe sending.

@@ -41,6 +41,8 @@ The media of a call is carried by a `MediaHandler` the application builds and gi
 - The namespaces of the entry point are named in lowercase, the way mediasoup-client and rtp.js name theirs: `JsSIP.C` is `JsSIP.common`, `JsSIP.Exceptions` is `JsSIP.errors` and `JsSIP.Grammar` is `JsSIP.grammar`. The modules follow: `jssip/Constants` is `jssip/common` and `jssip/Exceptions` is `jssip/errors`.
 - Errors: `NotSupportedError` is `UnsupportedError`, as in mediasoup-client. `NotReadyError` is gone, since nothing ever threw it.
 - Errors: an error no longer carries a numeric `code`, and its `name` is the name of its class: `'ConfigurationError'`, not `'CONFIGURATION_ERROR'`.
+- Errors: `InvalidStateError` says why in its message and no longer carries a `status`, as in mediasoup-client: `'the call is already on hold'` rather than `'Invalid status: 9'`.
+- The state of an object is reported as text. `UA.Status`, `Subscriber.State` and `Notifier.State` carry their own name in lowercase, such as `'ready'` or `'terminated'`, where each was a number before.
 - `JsSIP.utils` is gone. It held internal helpers only.
 - `JsSIP.common` carries the three names the API reports with: `Cause`, `Originator` and `Direction`. `JsSIP.C` used to be the whole `Constants` module, so names of our own like `MAX_FORWARDS` and `REASON_PHRASE` were reachable through it. They are ours alone now.
 - RTCSession: The `causes` getter is removed. Use `JsSIP.common.Cause`.

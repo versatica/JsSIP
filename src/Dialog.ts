@@ -19,9 +19,9 @@ const logger = new Logger('Dialog');
  * Dialog states.
  */
 export enum Status {
-	EARLY = 1,
-	CONFIRMED = 2,
-	TERMINATED = 3,
+	EARLY = 'early',
+	CONFIRMED = 'confirmed',
+	TERMINATED = 'terminated',
 }
 
 /**

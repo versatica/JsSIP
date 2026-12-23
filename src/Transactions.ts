@@ -20,13 +20,13 @@ const loggerist = new Logger('InviteServerTransaction');
  * Transaction states.
  */
 export enum Status {
-	TRYING = 1,
-	PROCEEDING = 2,
-	CALLING = 3,
-	ACCEPTED = 4,
-	COMPLETED = 5,
-	TERMINATED = 6,
-	CONFIRMED = 7,
+	TRYING = 'trying',
+	PROCEEDING = 'proceeding',
+	CALLING = 'calling',
+	ACCEPTED = 'accepted',
+	COMPLETED = 'completed',
+	TERMINATED = 'terminated',
+	CONFIRMED = 'confirmed',
 }
 
 /**

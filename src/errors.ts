@@ -43,18 +43,26 @@ export class ConfigurationError extends Error {
 
 /**
  * The object is in no state to do what was asked of it.
+ *
+ * @example
+ * ```ts
+ * try {
+ *   await session.hold();
+ * } catch (error) {
+ *   if (error instanceof JsSIP.errors.InvalidStateError) {
+ *     console.error(error.message); // 'the call is already on hold'
+ *   }
+ * }
+ * ```
  */
 export class InvalidStateError extends Error {
 	/**
-	 * The state the object was in.
+	 * @param message - Why what was asked for cannot be done now.
 	 */
-	readonly status: number;
-
-	constructor(status: number) {
-		super(`Invalid status: ${status}`);
+	constructor(message: string) {
+		super(message);
 
 		this.name = 'InvalidStateError';
-		this.status = status;
 
 		captureStackTrace(this, InvalidStateError);
 	}

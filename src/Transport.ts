@@ -16,17 +16,17 @@ const logger = new Logger('Transport');
  * Transport states.
  */
 enum Status {
-	CONNECTED = 0,
-	CONNECTING = 1,
-	DISCONNECTED = 2,
+	CONNECTED = 'connected',
+	CONNECTING = 'connecting',
+	DISCONNECTED = 'disconnected',
 }
 
 /**
  * State of each socket of the collection.
  */
 enum SocketStatus {
-	READY = 0,
-	ERROR = 1,
+	READY = 'ready',
+	ERROR = 'error',
 }
 
 /**

@@ -64,19 +64,19 @@ export enum Status {
 	/**
 	 * Configured and not started, or stopped and started again.
 	 */
-	INIT = 0,
+	INIT = 'init',
 	/**
 	 * The transport is connected.
 	 */
-	READY = 1,
+	READY = 'ready',
 	/**
 	 * `stop()` was called. Incoming requests are dropped from here on.
 	 */
-	USER_CLOSED = 2,
+	USER_CLOSED = 'user_closed',
 	/**
 	 * The configuration was refused, or the transport is down.
 	 */
-	NOT_READY = 3,
+	NOT_READY = 'not_ready',
 }
 
 /**

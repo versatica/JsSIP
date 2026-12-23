@@ -69,15 +69,15 @@ export enum State {
 	 * The subscription was accepted but the event is not reported yet, so it
 	 * is waiting for whatever authorizes it.
 	 */
-	PENDING = 0,
+	PENDING = 'pending',
 	/**
 	 * The subscription is authorized and the event is reported.
 	 */
-	ACTIVE = 1,
+	ACTIVE = 'active',
 	/**
 	 * The subscription is over and the notifier is of no further use.
 	 */
-	TERMINATED = 2,
+	TERMINATED = 'terminated',
 }
 
 // RFC 6665 3.1.1, default expires value.
@@ -450,7 +450,7 @@ export class Notifier extends EnhancedEventEmitter<NotifierEvents> {
 		logger.debug('start()');
 
 		if (this.#state === State.TERMINATED) {
-			throw new InvalidStateError(this.#state);
+			throw new InvalidStateError('the subscription has ended');
 		}
 
 		this.#started = true;
@@ -468,7 +468,7 @@ export class Notifier extends EnhancedEventEmitter<NotifierEvents> {
 		logger.debug('setActiveState()');
 
 		if (this.#state === State.TERMINATED) {
-			throw new InvalidStateError(this.#state);
+			throw new InvalidStateError('the subscription has ended');
 		}
 
 		if (this.#state === State.PENDING) {
@@ -494,7 +494,11 @@ export class Notifier extends EnhancedEventEmitter<NotifierEvents> {
 		logger.debug('notify()');
 
 		if (!this.#started || this.#state === State.TERMINATED) {
-			throw new InvalidStateError(this.#state);
+			throw new InvalidStateError(
+				this.#started
+					? 'the subscription has ended'
+					: 'the notifier has not started yet'
+			);
 		}
 
 		const expires = Math.floor(
@@ -532,7 +536,7 @@ export class Notifier extends EnhancedEventEmitter<NotifierEvents> {
 		logger.debug('terminate()');
 
 		if (!this.#started) {
-			throw new InvalidStateError(this.#state);
+			throw new InvalidStateError('the notifier has not started yet');
 		}
 
 		if (this.#state === State.TERMINATED) {

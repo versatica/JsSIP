@@ -83,16 +83,16 @@ const logger = new Logger('RTCSession');
  * @internal
  */
 export enum Status {
-	INIT = 0,
-	INVITE_SENT = 1,
-	PROVISIONAL_RESPONSE_RECEIVED = 2,
-	INVITE_RECEIVED = 3,
-	WAITING_FOR_ANSWER = 4,
-	ANSWERED = 5,
-	WAITING_FOR_ACK = 6,
-	CANCELED = 7,
-	TERMINATED = 8,
-	CONFIRMED = 9,
+	INIT = 'init',
+	INVITE_SENT = 'invite_sent',
+	PROVISIONAL_RESPONSE_RECEIVED = 'provisional_response_received',
+	INVITE_RECEIVED = 'invite_received',
+	WAITING_FOR_ANSWER = 'waiting_for_answer',
+	ANSWERED = 'answered',
+	WAITING_FOR_ACK = 'waiting_for_ack',
+	CANCELED = 'canceled',
+	TERMINATED = 'terminated',
+	CONFIRMED = 'confirmed',
 }
 
 /**
@@ -979,7 +979,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 
 		// Check Session Status.
 		if (this.#status !== Status.INIT) {
-			throw new InvalidStateError(this.#status);
+			throw new InvalidStateError('the call has been placed already');
 		}
 
 		const originalTarget = target;
@@ -1209,7 +1209,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 
 		// Check Session status.
 		if (this.#status !== Status.WAITING_FOR_ANSWER) {
-			throw new InvalidStateError(this.#status);
+			throw new InvalidStateError('the call is not waiting to be answered');
 		}
 
 		const request = this.#incoming;
@@ -1264,7 +1264,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 
 		// Check Session Status.
 		if (this.#status === Status.TERMINATED) {
-			throw new InvalidStateError(this.#status);
+			throw new InvalidStateError('the call has ended already');
 		}
 
 		const cause = options.cause || Cause.TERMINATED;
@@ -1432,7 +1432,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 			this.#status !== Status.WAITING_FOR_ACK &&
 			this.#status !== Status.PROVISIONAL_RESPONSE_RECEIVED
 		) {
-			throw new InvalidStateError(this.#status);
+			throw new InvalidStateError('the call is not up');
 		}
 
 		// Check Transport type.
@@ -1570,7 +1570,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 			this.#status !== Status.WAITING_FOR_ACK &&
 			this.#status !== Status.PROVISIONAL_RESPONSE_RECEIVED
 		) {
-			throw new InvalidStateError(this.#status);
+			throw new InvalidStateError('the call is not up');
 		}
 
 		this.#createInfo().send(options);
@@ -1640,15 +1640,15 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 			this.#status !== Status.WAITING_FOR_ACK &&
 			this.#status !== Status.CONFIRMED
 		) {
-			throw new InvalidStateError(this.#status);
+			throw new InvalidStateError('the call is not up');
 		}
 
 		if (this.#localHold === true) {
-			throw new InvalidStateError(this.#status);
+			throw new InvalidStateError('the call is on hold already');
 		}
 
 		if (!this.isReadyToReOffer()) {
-			throw new InvalidStateError(this.#status);
+			throw new InvalidStateError('a re-offer is on its way already');
 		}
 
 		this.#localHold = true;
@@ -1699,15 +1699,15 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 			this.#status !== Status.WAITING_FOR_ACK &&
 			this.#status !== Status.CONFIRMED
 		) {
-			throw new InvalidStateError(this.#status);
+			throw new InvalidStateError('the call is not up');
 		}
 
 		if (this.#localHold === false) {
-			throw new InvalidStateError(this.#status);
+			throw new InvalidStateError('the call is not on hold');
 		}
 
 		if (!this.isReadyToReOffer()) {
-			throw new InvalidStateError(this.#status);
+			throw new InvalidStateError('a re-offer is on its way already');
 		}
 
 		this.#localHold = false;
@@ -1757,11 +1757,11 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 			this.#status !== Status.WAITING_FOR_ACK &&
 			this.#status !== Status.CONFIRMED
 		) {
-			throw new InvalidStateError(this.#status);
+			throw new InvalidStateError('the call is not up');
 		}
 
 		if (!this.isReadyToReOffer()) {
-			throw new InvalidStateError(this.#status);
+			throw new InvalidStateError('a re-offer is on its way already');
 		}
 
 		try {
@@ -3365,7 +3365,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 				// The call may have ended while the offer was being built or
 				// answered. Then the re-offer has no one left to fail.
 				if (this.#isTerminated()) {
-					reject(new InvalidStateError(this.#status));
+					reject(new InvalidStateError('the call ended'));
 
 					return;
 				}
@@ -3377,7 +3377,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 			// so the call cannot go on. RFC 3261 section 14.1.
 			const unusableAnswer = (response: IncomingResponse): void => {
 				if (this.#isTerminated()) {
-					reject(new InvalidStateError(this.#status));
+					reject(new InvalidStateError('the call ended'));
 
 					return;
 				}
@@ -3393,7 +3393,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 
 			const answerReceived = (response: IncomingResponse): void => {
 				if (this.#status === Status.TERMINATED) {
-					reject(new InvalidStateError(this.#status));
+					reject(new InvalidStateError('the call ended'));
 
 					return;
 				}
@@ -3449,7 +3449,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 					});
 
 					if (!requestSender) {
-						reject(new InvalidStateError(this.#status));
+						reject(new InvalidStateError('the call ended'));
 
 						return;
 					}
@@ -3533,7 +3533,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 		return new Promise((resolve, reject) => {
 			setTimeout(() => {
 				if (this.#isTerminated() || !this.#dialog) {
-					reject(new InvalidStateError(this.#status));
+					reject(new InvalidStateError('the call ended'));
 
 					return;
 				}
@@ -3603,7 +3603,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 				// The call may have ended while the offer was being built or
 				// answered. Then the re-offer has no one left to fail.
 				if (this.#isTerminated()) {
-					reject(new InvalidStateError(this.#status));
+					reject(new InvalidStateError('the call ended'));
 
 					return;
 				}
@@ -3615,7 +3615,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 			// so the call cannot go on. RFC 3261 section 14.1.
 			const unusableAnswer = (response: IncomingResponse): void => {
 				if (this.#isTerminated()) {
-					reject(new InvalidStateError(this.#status));
+					reject(new InvalidStateError('the call ended'));
 
 					return;
 				}
@@ -3631,7 +3631,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 
 			const answerReceived = (response: IncomingResponse): void => {
 				if (this.#status === Status.TERMINATED) {
-					reject(new InvalidStateError(this.#status));
+					reject(new InvalidStateError('the call ended'));
 
 					return;
 				}
@@ -3693,7 +3693,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 				});
 
 				if (!requestSender) {
-					reject(new InvalidStateError(this.#status));
+					reject(new InvalidStateError('the call ended'));
 
 					return;
 				}
