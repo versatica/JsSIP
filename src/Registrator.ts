@@ -19,6 +19,17 @@ const logger = new Logger('Registrator');
 const MIN_REGISTER_EXPIRES_SEC = 10;
 
 /**
+ * How long a REGISTER may take to be answered: Timer F, `64 * T1`. The
+ * refresh leaves at least this much before the binding runs out.
+ */
+const REFRESH_MARGIN_SEC = 32;
+
+/**
+ * What a binding too short for the margin above is refreshed with.
+ */
+const SHORT_REFRESH_MARGIN_MS = 5000;
+
+/**
  * Contact header field parameters the application adds to the REGISTER and
  * un-REGISTER requests.
  */
@@ -364,14 +375,17 @@ export class Registrator extends EnhancedEventEmitter<RegistratorEvents> {
 					expires = MIN_REGISTER_EXPIRES_SEC;
 				}
 
+				// Refresh at a random point between half the binding and the
+				// margin above. Random, so that clients do not all refresh at
+				// once after the registrar comes back.
 				const timeout =
-					expires > 64
+					expires > 2 * REFRESH_MARGIN_SEC
 						? (expires * 1000) / 2 +
-							Math.floor((expires / 2 - 32) * 1000 * Math.random())
-						: expires * 1000 - 5000;
+							Math.floor(
+								(expires / 2 - REFRESH_MARGIN_SEC) * 1000 * Math.random()
+							)
+						: expires * 1000 - SHORT_REFRESH_MARGIN_MS;
 
-				// Re-Register or emit an event before the expiration interval has elapsed.
-				// For that, decrease the expires value. ie: 3 seconds.
 				this.#registrationTimer = setTimeout(() => {
 					this.#registrationTimer = undefined;
 
