@@ -532,19 +532,6 @@ async function receiveCall(socket: CallerSocket): Promise<{
 }
 
 /**
- * Runs hold(), unhold() or renegotiate() and waits for the re-INVITE they
- * send to be answered. That is when they call their 'done' callback. They
- * return false instead if the session is in no state to re-offer.
- */
-function reoffer(start: (done: () => void) => boolean): Promise<void> {
-	return new Promise((resolve, reject) => {
-		if (!start(resolve)) {
-			reject(new Error('the session refused to re-offer'));
-		}
-	});
-}
-
-/**
  * State of the connection of the media handler: the direction of each
  * transceiver, and whether the sender still has a track.
  */
@@ -684,14 +671,14 @@ describe('RTCSession', () => {
 		session.on('hold', () => events.push('hold'));
 		session.on('unhold', () => events.push('unhold'));
 
-		await reoffer(done => session.hold({}, done));
+		await session.hold({});
 
 		const onHold = session.isOnHold();
 		// State of the connection while the call is held. The offer above was
 		// built from it.
 		const held = transceivers(mediaHandler);
 
-		await reoffer(done => session.unhold({}, done));
+		await session.unhold({});
 
 		const resumed = transceivers(mediaHandler);
 
@@ -728,11 +715,7 @@ describe('RTCSession', () => {
 		session.on('hold', () => events.push('hold'));
 		session.on('unhold', () => events.push('unhold'));
 
-		const refused: Promise<number | undefined> = new Promise(resolve => {
-			session.hold({}, undefined, response => resolve(response?.statusCode));
-		});
-
-		const refusedWith = await refused;
+		const refusal = await session.hold({}).catch((error: unknown) => error);
 
 		await delay(50);
 
@@ -746,7 +729,10 @@ describe('RTCSession', () => {
 
 		await hangUp(ua, session);
 
-		expect(refusedWith).toBe(488);
+		expect(refusal).toMatchObject({
+			name: 'RenegotiationError',
+			response: { statusCode: 488 },
+		});
 		expect(ended).toBe(false);
 		expect(byes).toBe(0);
 
@@ -764,13 +750,9 @@ describe('RTCSession', () => {
 
 		socket.toReoffers.push(488);
 
-		const refused: Promise<number | undefined> = new Promise(resolve => {
-			session.hold({ useUpdate: true }, undefined, response =>
-				resolve(response?.statusCode)
-			);
-		});
-
-		const refusedWith = await refused;
+		const refusal = await session
+			.hold({ useUpdate: true })
+			.catch((error: unknown) => error);
 
 		await delay(50);
 
@@ -779,7 +761,10 @@ describe('RTCSession', () => {
 
 		await hangUp(ua, session);
 
-		expect(refusedWith).toBe(488);
+		expect(refusal).toMatchObject({
+			name: 'RenegotiationError',
+			response: { statusCode: 488 },
+		});
 		expect(byes).toBe(0);
 		expect(onHold).toEqual({ local: false, remote: false });
 	});
@@ -793,7 +778,7 @@ describe('RTCSession', () => {
 
 		socket.toReoffers.push(491);
 
-		await reoffer(done => session.hold({}, done));
+		await session.hold({});
 
 		const connection =
 			mediaHandler.connection as unknown as MockRTCPeerConnection;
@@ -832,7 +817,7 @@ describe('RTCSession', () => {
 		const [ua, session] = await placeCall(socket);
 
 		// Our own re-offer goes out, and the peer re-offers before answering.
-		session.hold({});
+		void session.hold({}).catch(() => {});
 
 		await delay(10);
 
@@ -877,8 +862,8 @@ describe('RTCSession', () => {
 
 		await once(session, 'confirmed');
 
-		await reoffer(done => session.hold({}, done));
-		await reoffer(done => session.unhold({ useUpdate: true }, done));
+		await session.hold({});
+		await session.unhold({ useUpdate: true });
 
 		await hangUp(ua, session);
 
@@ -1027,7 +1012,7 @@ describe('RTCSession', () => {
 		// go out with the candidates it already has.
 		mediaHandler.restartIce();
 
-		await reoffer(done => session.renegotiate({}, done));
+		await session.renegotiate({});
 
 		await hangUp(ua, session);
 
@@ -1059,13 +1044,13 @@ describe('RTCSession', () => {
 		// re-INVITE has gone out by the time the second one is asked for.
 		mediaHandler.restartIce();
 
-		const settled = reoffer(done => session.renegotiate({}, done));
-		const second = session.renegotiate();
+		const settled = session.renegotiate({});
+		const second = await session.renegotiate().catch((error: unknown) => error);
 
 		await settled;
 		await hangUp(ua, session);
 
-		expect(second).toBe(false);
+		expect(second).toMatchObject({ name: 'InvalidStateError' });
 		// The initial offer and the one that restarts ICE. Not a third.
 		expect(socket.requests('INVITE')).toHaveLength(2);
 	});
@@ -1097,7 +1082,7 @@ describe('RTCSession', () => {
 
 		// The restart gathers again, so the offer is still being built.
 		mediaHandler.restartIce();
-		session.renegotiate();
+		void session.renegotiate().catch(() => {});
 
 		await hangUp(ua, session);
 
@@ -2263,7 +2248,7 @@ describe('in-dialog requests', () => {
 		const socket = new PeerSocket();
 		const [ua, session] = await placeCall(socket);
 
-		await reoffer(done => session.hold({ useUpdate: true }, done));
+		await session.hold({ useUpdate: true });
 
 		const onHold = session.isOnHold();
 
@@ -2381,7 +2366,7 @@ describe('in-dialog requests', () => {
 		const socket = new PeerSocket();
 		const [ua, session, mediaHandler] = await placeCall(socket);
 
-		await reoffer(done => session.hold({}, done));
+		await session.hold({});
 
 		const reinvited = once(session, 'reinvite');
 
@@ -2406,7 +2391,7 @@ describe('in-dialog requests', () => {
 		const socket = new PeerSocket();
 		const [ua, session] = await placeCall(socket);
 
-		await reoffer(done => session.hold({}, done));
+		await session.hold({});
 
 		socket.update([], 'sendrecv');
 
@@ -2429,16 +2414,30 @@ describe('in-dialog requests', () => {
 		const socket = new PeerSocket();
 		const [ua, session] = await placeCall(socket);
 
-		await reoffer(done => session.hold({}, done));
+		await session.hold({});
 
-		let whileAnswering: boolean | undefined;
-		let onceAnswered: boolean | undefined;
+		let whileAnswering: unknown;
+		let onceAnswered: unknown;
 
 		session.on('reinvite', data => {
-			whileAnswering = session.unhold();
+			// The name of the error, or `undefined` once it goes through.
+			const outcome = (error: unknown): string | undefined =>
+				(error as Error | undefined)?.name;
+
+			void session
+				.unhold()
+				.then(outcome, outcome)
+				.then(name => {
+					whileAnswering = name;
+				});
 
 			data.callback = (): void => {
-				onceAnswered = session.unhold();
+				void session
+					.unhold()
+					.then(outcome, outcome)
+					.then(name => {
+						onceAnswered = name;
+					});
 			};
 		});
 
@@ -2452,8 +2451,8 @@ describe('in-dialog requests', () => {
 		await hangUp(ua, session);
 
 		// The peer is still waiting for its answer, so we may not re-offer.
-		expect(whileAnswering).toBe(false);
-		expect(onceAnswered).toBe(true);
+		expect(whileAnswering).toBe('InvalidStateError');
+		expect(onceAnswered).toBeUndefined();
 
 		// The initial offer, the one that holds, and the one that resumes.
 		expect(offers).toEqual(['sendrecv', 'sendonly', 'sendrecv']);
@@ -2479,7 +2478,7 @@ describe('in-dialog requests', () => {
 
 		// A re-offer while held must not say that we stopped sending. The call
 		// would stay like that until the peer sent a new offer.
-		await reoffer(done => session.renegotiate({}, done));
+		await session.renegotiate({});
 
 		await hangUp(ua, session);
 
@@ -2511,7 +2510,7 @@ describe('in-dialog requests', () => {
 		await delay(50);
 
 		// The peer resumes in the answer to our re-offer, not with a new offer.
-		await reoffer(done => session.renegotiate({}, done));
+		await session.renegotiate({});
 
 		await hangUp(ua, session);
 
@@ -2532,7 +2531,7 @@ describe('in-dialog requests', () => {
 		// A peer that wants to hold must send an offer.
 		socket.answerDirection = 'sendonly';
 
-		await reoffer(done => session.renegotiate({}, done));
+		await session.renegotiate({});
 
 		await hangUp(ua, session);
 
@@ -2544,12 +2543,12 @@ describe('in-dialog requests', () => {
 		const socket = new PeerSocket();
 		const [ua, session, mediaHandler] = await placeCall(socket);
 
-		await reoffer(done => session.hold({}, done));
+		await session.hold({});
 
 		// Mute while held reaches no sender. The senders have no track.
 		session.mute({ audio: true, video: false });
 
-		await reoffer(done => session.unhold({}, done));
+		await session.unhold({});
 
 		const muted = session.isMuted();
 		const enabled = mediaHandler.connection
@@ -2592,7 +2591,7 @@ describe('in-dialog requests', () => {
 		const socket = new PeerSocket();
 		const [ua, session] = await placeCall(socket);
 
-		await reoffer(done => session.renegotiate({}, done));
+		await session.renegotiate({});
 
 		await hangUp(ua, session);
 

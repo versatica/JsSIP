@@ -346,13 +346,21 @@ on('aliceCall', () => {
 	updateButtons();
 });
 
+/**
+ * Logs a renegotiation the peer turned down. The call carries on as it was,
+ * so there is nothing else to do about it.
+ */
+function reported(name: 'alice' | 'bob', renegotiation?: Promise<void>): void {
+	renegotiation?.catch((error: Error) => log(name, error.name, error.message));
+}
+
 // Both sides hold in the same turn, so each one answers the re-offer of the
 // other with a 491. RFC 3261 section 14.1: each waits and offers again.
 on('glare', () => {
 	const options = { useUpdate: checked('useUpdate') };
 
-	sessions.alice?.hold(options);
-	sessions.bob?.hold(options);
+	reported('alice', sessions.alice?.hold(options));
+	reported('bob', sessions.bob?.hold(options));
 	updateButtons();
 });
 
@@ -371,9 +379,11 @@ for (const name of ['alice', 'bob'] as const) {
 		useUpdate: checked('useUpdate'),
 	});
 
-	on(`${name}Hold`, () => sessions[name]?.hold(reoffer()));
-	on(`${name}Unhold`, () => sessions[name]?.unhold(reoffer()));
-	on(`${name}Renegotiate`, () => sessions[name]?.renegotiate(reoffer()));
+	on(`${name}Hold`, () => reported(name, sessions[name]?.hold(reoffer())));
+	on(`${name}Unhold`, () => reported(name, sessions[name]?.unhold(reoffer())));
+	on(`${name}Renegotiate`, () =>
+		reported(name, sessions[name]?.renegotiate(reoffer()))
+	);
 	// Audio alone, as `mute()` itself defaults to. Video is a console away:
 	// `sessions.alice.mute({ video: true })`.
 	on(`${name}Mute`, () => sessions[name]?.mute({ audio: true }));

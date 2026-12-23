@@ -25,6 +25,7 @@ The media of a call is carried by a `MediaHandler` the application builds and gi
 - RTCSession: The `peerconnection`, `icecandidate`, `getusermediafailed` and `peerconnection:*failed` events are removed. `WebRTCMediaHandler` reports them.
 - RTCSession: The `sdp` event is removed. `WebRTCMediaHandler` reports `sdp:created` for a description of ours, before the peer connection takes it, and `sdp:received` for the one of the peer, before it is applied. What a listener leaves in `event.sdp` is what the connection is given, so an SDP the browser turns down now fails instead of going out.
 - RTCSession: `renegotiate()` no longer takes `restartIce`. Use `WebRTCMediaHandler.restartIce()`.
+- RTCSession: `hold()`, `unhold()` and `renegotiate()` return a promise instead of `true` or `false`. It resolves once the peer has answered the offer, and rejects with `InvalidStateError` if nothing was sent, or with the new `RenegotiationError` if the peer refused it. Its `response` is what refused the offer.
 - RTCSession: The `accept` of the `refer` event takes the options first: `accept(options, initCallback)`.
 - RTCSession: The `MediaStreamTypes` type is renamed `MediaKinds`.
 - RTCSession: `isReadyToReOffer()` is `false` from the moment a re-offer is asked for, not from the moment its SDP starts being built.
@@ -79,7 +80,7 @@ The media of a call is carried by a `MediaHandler` the application builds and gi
 - RTCSession: A media operation that fails no longer stops every later one.
 - RTCSession: A re-INVITE or an UPDATE whose SDP cannot be applied is answered once.
 - RTCSession: A call hung up while a re-offer is still being built ends once.
-- RTCSession: A re-offer the peer refuses leaves the call as it was, instead of ending it. `hold()`, `unhold()` and `renegotiate()` put the media back, report the state they had, and call the new `failed` callback (#982). Thanks to @deltapath-eric for reporting.
+- RTCSession: A re-offer the peer refuses leaves the call as it was, instead of ending it. `hold()`, `unhold()` and `renegotiate()` put the media back, report the state they had, and reject with `RenegotiationError` (#982). Thanks to @deltapath-eric for reporting.
 - A re-offer we answer `491 Request Pending` is no longer applied. The dialog answered the 491 and then let the request through, so the SDP it had just turned down reached the media, and the answer to our own re-offer could no longer be applied. The call ended on that.
 - RTCSession: A `491 Request Pending` is answered by offering again after the wait of RFC 3261 section 14.1, with an SDP built anew. The stored request used to be sent again after a fixed second, carrying an SDP that was already out of date.
 

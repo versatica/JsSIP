@@ -25,7 +25,11 @@ import type {
 	DialogRequestSender,
 } from './Dialog/RequestSender.js';
 import { EnhancedEventEmitter } from './enhancedEvents.js';
-import { InvalidStateError, UnsupportedError } from './errors.js';
+import {
+	InvalidStateError,
+	RenegotiationError,
+	UnsupportedError,
+} from './errors.js';
 import { Logger } from './Logger.js';
 import { NameAddrHeader } from './NameAddrHeader.js';
 import { RequestSender } from './RequestSender.js';
@@ -258,9 +262,10 @@ export type DTMFOptions = ExtraHeaders & {
 };
 
 /**
- * Options accepted by `hold()` and `unhold()`.
+ * Options accepted by `renegotiate()`, and by `hold()` and `unhold()`,
+ * which renegotiate too.
  */
-export type HoldOptions = ExtraHeaders & {
+export type RenegotiateOptions = ExtraHeaders & {
 	/**
 	 * Whether to re-offer with an UPDATE instead of a re-INVITE.
 	 */
@@ -268,9 +273,9 @@ export type HoldOptions = ExtraHeaders & {
 };
 
 /**
- * Options accepted by `renegotiate()`.
+ * Options accepted by `hold()` and `unhold()`.
  */
-export type RenegotiateOptions = HoldOptions;
+export type HoldOptions = RenegotiateOptions;
 
 export type { MediaDirection, MediaDirections, MediaKind, MediaKinds };
 
@@ -533,8 +538,6 @@ export type InitCallback = (session: RTCSession) => void;
 // public surface; this is only how they talk to each other.
 type ReofferOptions = {
 	extraHeaders?: string[];
-	onSucceeded?: (response?: IncomingResponse) => void;
-	onFailed?: (failure: ReofferFailure) => void;
 	/**
 	 * Whether the UPDATE carries an offer of its own. Only `#sendUpdate()`
 	 * looks at it.
@@ -544,16 +547,6 @@ type ReofferOptions = {
 	 * How many times this re-offer has been sent. A 491 sends it again.
 	 */
 	attempt?: number;
-};
-
-// Why a re-offer of ours did not go through.
-type ReofferFailure = {
-	// The response that refused it, if a response is what failed.
-	response?: IncomingResponse;
-	// Whether the peer had already accepted the re-offer. Its answer could
-	// not be applied then, and RFC 3261 section 14.1 ends the call. A re-offer
-	// that is refused instead leaves the call as it was.
-	answered: boolean;
 };
 
 // How many times a re-offer is sent before it is given up on. RFC 3261
@@ -1597,38 +1590,35 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 	/**
 	 * Put the call on hold, by sending a re-INVITE or an UPDATE.
 	 *
-	 * @param done - Called once the renegotiation has succeeded.
-	 * @param failed - Called with the response if the peer refused it. The
-	 *   call carries on, off hold, and `unhold` is emitted.
+	 * @returns A promise that settles once the peer has answered the offer.
 	 *
-	 * @returns `false` if the call is not in a state to be renegotiated, or
-	 *   is already on hold.
+	 * @throws
+	 * - {@link errors!InvalidStateError} if the call is in no state to be
+	 *   renegotiated, or is already on hold. Nothing is sent.
+	 * - {@link errors!RenegotiationError} if the peer refused the hold. The
+	 *   call carries on, off hold, and `unhold` is emitted.
 	 *
 	 * @remarks
 	 * - A `491` is the peer offering at the same time. The re-offer is sent
 	 *   again, with a fresh SDP, after the wait RFC 3261 section 14.1 asks
 	 *   for.
 	 */
-	hold(
-		options: HoldOptions = {},
-		done?: VoidFunction,
-		failed?: (response?: IncomingResponse) => void
-	): boolean {
+	async hold(options: HoldOptions = {}): Promise<void> {
 		logger.debug('hold()');
 
 		if (
 			this.#status !== Status.WAITING_FOR_ACK &&
 			this.#status !== Status.CONFIRMED
 		) {
-			return false;
+			throw new InvalidStateError(this.#status);
 		}
 
 		if (this.#localHold === true) {
-			return false;
+			throw new InvalidStateError(this.#status);
 		}
 
 		if (!this.isReadyToReOffer()) {
-			return false;
+			throw new InvalidStateError(this.#status);
 		}
 
 		this.#localHold = true;
@@ -1641,82 +1631,61 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 			});
 		this.#onhold('local');
 
-		const onSucceeded = (): void => {
-			if (done) {
-				done();
+		try {
+			await this.#sendReoffer(options);
+		} catch (error) {
+			// A call that ended meanwhile has nothing left to put back.
+			if (error instanceof RenegotiationError) {
+				if (error.answered) {
+					this.terminate({
+						cause: Cause.MEDIA_ERROR,
+						statusCode: 500,
+						reasonPhrase: 'Hold Failed',
+					});
+				} else {
+					// The peer refused the hold, so the call is not on hold.
+					this.#localHold = false;
+					this.#undoReoffer(() => this.#mediaHandler?.resume());
+					this.#onunhold('local');
+				}
 			}
-		};
 
-		const onFailed = ({ response, answered }: ReofferFailure): void => {
-			if (answered) {
-				this.terminate({
-					cause: Cause.MEDIA_ERROR,
-					statusCode: 500,
-					reasonPhrase: 'Hold Failed',
-				});
-			} else {
-				// The peer refused the hold, so the call is not on hold.
-				this.#localHold = false;
-				this.#undoReoffer(() => this.#mediaHandler?.resume());
-				this.#onunhold('local');
-			}
-
-			failed?.(response);
-		};
-
-		if (options.useUpdate) {
-			void this.#sendUpdate({
-				sdpOffer: true,
-				onSucceeded,
-				onFailed,
-				extraHeaders: options.extraHeaders,
-			});
-		} else {
-			void this.#sendReinvite({
-				onSucceeded,
-				onFailed,
-				extraHeaders: options.extraHeaders,
-			});
+			throw error;
 		}
-
-		return true;
 	}
 
 	/**
 	 * Resume the call from hold, by sending a re-INVITE or an UPDATE.
 	 *
-	 * @param done - Called once the renegotiation has succeeded.
-	 * @param failed - Called with the response if the peer refused it. The
-	 *   call carries on, on hold, and `hold` is emitted.
+	 * @returns A promise that settles once the peer has answered the offer.
 	 *
-	 * @returns `false` if the call is not in a state to be renegotiated, or
-	 *   is not on hold.
+	 * @throws
+	 * - {@link errors!InvalidStateError} if the call is in no state to be
+	 *   renegotiated, or is not on hold. Nothing is sent.
+	 * - {@link errors!RenegotiationError} if the peer refused to take the
+	 *   call back. It carries on, on hold, and `hold` is emitted.
 	 *
 	 * @remarks
 	 * - A `491` is the peer offering at the same time. The re-offer is sent
 	 *   again, with a fresh SDP, after the wait RFC 3261 section 14.1 asks
 	 *   for.
 	 */
-	unhold(
-		options: HoldOptions = {},
-		done?: VoidFunction,
-		failed?: (response?: IncomingResponse) => void
-	): boolean {
+	async unhold(options: HoldOptions = {}): Promise<void> {
 		logger.debug('unhold()');
 
 		if (
 			this.#status !== Status.WAITING_FOR_ACK &&
 			this.#status !== Status.CONFIRMED
 		) {
-			return false;
+			throw new InvalidStateError(this.#status);
 		}
 
 		if (this.#localHold === false) {
-			return false;
+			throw new InvalidStateError(this.#status);
 		}
 
 		if (!this.isReadyToReOffer()) {
-			return false;
+			throw new InvalidStateError(this.#status);
 		}
 
 		this.#localHold = false;
@@ -1727,117 +1696,94 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 			});
 		this.#onunhold('local');
 
-		const onSucceeded = (): void => {
-			if (done) {
-				done();
+		try {
+			await this.#sendReoffer(options);
+		} catch (error) {
+			// A call that ended meanwhile has nothing left to put back.
+			if (error instanceof RenegotiationError) {
+				if (error.answered) {
+					this.terminate({
+						cause: Cause.MEDIA_ERROR,
+						statusCode: 500,
+						reasonPhrase: 'Unhold Failed',
+					});
+				} else {
+					// The peer refused to take the call back, so it stays on
+					// hold.
+					this.#localHold = true;
+					this.#undoReoffer(() => this.#mediaHandler?.hold());
+					this.#onhold('local');
+				}
 			}
-		};
 
-		const onFailed = ({ response, answered }: ReofferFailure): void => {
-			if (answered) {
-				this.terminate({
-					cause: Cause.MEDIA_ERROR,
-					statusCode: 500,
-					reasonPhrase: 'Unhold Failed',
-				});
-			} else {
-				// The peer refused to take the call back, so it stays on hold.
-				this.#localHold = true;
-				this.#undoReoffer(() => this.#mediaHandler?.hold());
-				this.#onhold('local');
-			}
-
-			failed?.(response);
-		};
-
-		if (options.useUpdate) {
-			void this.#sendUpdate({
-				sdpOffer: true,
-				onSucceeded,
-				onFailed,
-				extraHeaders: options.extraHeaders,
-			});
-		} else {
-			void this.#sendReinvite({
-				onSucceeded,
-				onFailed,
-				extraHeaders: options.extraHeaders,
-			});
+			throw error;
 		}
-
-		return true;
 	}
 
 	/**
 	 * Renegotiate the media, by sending a re-INVITE or an UPDATE. Useful
 	 * after changing the tracks of the media handler.
 	 *
-	 * @param done - Called once the renegotiation has succeeded.
-	 * @param failed - Called with the response if the peer refused it. The
-	 *   call carries on with the media it had.
+	 * @returns A promise that settles once the peer has answered the offer.
 	 *
-	 * @returns `false` if the call is not in a state to be renegotiated.
+	 * @throws
+	 * - {@link errors!InvalidStateError} if the call is in no state to be
+	 *   renegotiated. Nothing is sent.
+	 * - {@link errors!RenegotiationError} if the peer refused the new media.
+	 *   The call carries on with the media it had.
 	 *
 	 * @remarks
 	 * - A `491` is the peer offering at the same time. The re-offer is sent
 	 *   again, with a fresh SDP, after the wait RFC 3261 section 14.1 asks
 	 *   for.
 	 */
-	renegotiate(
-		options: RenegotiateOptions = {},
-		done?: VoidFunction,
-		failed?: (response?: IncomingResponse) => void
-	): boolean {
+	async renegotiate(options: RenegotiateOptions = {}): Promise<void> {
 		logger.debug('renegotiate()');
 
 		if (
 			this.#status !== Status.WAITING_FOR_ACK &&
 			this.#status !== Status.CONFIRMED
 		) {
-			return false;
+			throw new InvalidStateError(this.#status);
 		}
 
 		if (!this.isReadyToReOffer()) {
-			return false;
+			throw new InvalidStateError(this.#status);
 		}
 
-		const onSucceeded = (): void => {
-			if (done) {
-				done();
+		try {
+			await this.#sendReoffer(options);
+		} catch (error) {
+			// A call that ended meanwhile has nothing left to put back.
+			if (error instanceof RenegotiationError) {
+				if (error.answered) {
+					this.terminate({
+						cause: Cause.MEDIA_ERROR,
+						statusCode: 500,
+						reasonPhrase: 'Media Renegotiation Failed',
+					});
+				} else {
+					// The peer refused the new media, so the call keeps what it
+					// had.
+					this.#undoReoffer();
+				}
 			}
-		};
 
-		const onFailed = ({ response, answered }: ReofferFailure): void => {
-			if (answered) {
-				this.terminate({
-					cause: Cause.MEDIA_ERROR,
-					statusCode: 500,
-					reasonPhrase: 'Media Renegotiation Failed',
-				});
-			} else {
-				// The peer refused the new media, so the call keeps what it had.
-				this.#undoReoffer();
-			}
-
-			failed?.(response);
-		};
-
-		if (options.useUpdate) {
-			void this.#sendUpdate({
-				sdpOffer: true,
-				onSucceeded,
-				onFailed,
-				extraHeaders: options.extraHeaders,
-			});
-		} else {
-			void this.#sendReinvite({
-				onSucceeded,
-				onFailed,
-				extraHeaders: options.extraHeaders,
-			});
+			throw error;
 		}
+	}
 
-		return true;
+	/**
+	 * Offer the media the call carries by then, in the request the options
+	 * ask for.
+	 */
+	#sendReoffer(options: RenegotiateOptions): Promise<void> {
+		return options.useUpdate
+			? this.#sendUpdate({
+					sdpOffer: true,
+					extraHeaders: options.extraHeaders,
+				})
+			: this.#sendReinvite({ extraHeaders: options.extraHeaders });
 	}
 
 	/**
@@ -3381,128 +3327,156 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 		}
 	}
 
-	async #sendReinvite(options: ReofferOptions = {}): Promise<void> {
+	/**
+	 * Re-offer the call in a re-INVITE.
+	 *
+	 * @returns A promise that resolves once the peer has answered the offer
+	 *   and the answer has been applied.
+	 *
+	 * @throws
+	 * - {@link errors!RenegotiationError} if the peer refused the offer, or
+	 *   answered with something that could not be applied.
+	 * - {@link errors!InvalidStateError} if the call ended while the offer
+	 *   was on its way.
+	 */
+	#sendReinvite(options: ReofferOptions = {}): Promise<void> {
 		logger.debug('sendReinvite()');
 
-		const extraHeaders = utils.cloneArray(options.extraHeaders);
+		return new Promise((resolve, reject) => {
+			const extraHeaders = utils.cloneArray(options.extraHeaders);
 
-		let succeeded = false;
+			let succeeded = false;
 
-		extraHeaders.push(`Contact: ${this.#contact}`);
-		extraHeaders.push('Content-Type: application/sdp');
+			extraHeaders.push(`Contact: ${this.#contact}`);
+			extraHeaders.push('Content-Type: application/sdp');
 
-		// Session timers.
-		if (this.#sessionTimers.running) {
-			extraHeaders.push(
-				`Session-Expires: ${this.#sessionTimers.currentExpires};refresher=${this.#sessionTimers.refresher ? 'uac' : 'uas'}`
-			);
-		}
-
-		try {
-			const sdp = await this.#mediaAwaitQueue.push(() =>
-				this.#createLocalDescription('offer')
-			);
-
-			const requestSender = this.createRequestSender(Method.INVITE, {
-				extraHeaders,
-				body: sdp,
-			});
-
-			if (!requestSender) {
-				return;
+			// Session timers.
+			if (this.#sessionTimers.running) {
+				extraHeaders.push(
+					`Session-Expires: ${this.#sessionTimers.currentExpires};refresher=${this.#sessionTimers.refresher ? 'uac' : 'uas'}`
+				);
 			}
 
-			requestSender.on('@successresponse', response => {
-				onSucceeded.call(this, response);
-				succeeded = true;
-			});
+			const refused = (response?: IncomingResponse, answered = false): void => {
+				// The call may have ended while the offer was being built or
+				// answered. Then the re-offer has no one left to fail.
+				if (this.#isTerminated()) {
+					reject(new InvalidStateError(this.#status));
 
-			requestSender.on('@errorresponse', response => {
-				onFailed.call(this, { response, answered: false });
-			});
+					return;
+				}
 
-			requestSender.on('@requestpending', response => {
-				this.#reoffer(options, response, Method.INVITE);
-			});
+				reject(new RenegotiationError(response, answered));
+			};
 
-			// The three below do nothing, because the session ends.
-			requestSender.on('@transporterror', () => {
-				this.onTransportError();
-			});
+			const answerReceived = (response: IncomingResponse): void => {
+				if (this.#status === Status.TERMINATED) {
+					reject(new InvalidStateError(this.#status));
 
-			requestSender.on('@requesttimeout', () => {
-				this.onRequestTimeout();
-			});
+					return;
+				}
 
-			requestSender.on('@dialogerror', () => {
-				this.onDialogError();
-			});
+				this.sendRequest(Method.ACK);
 
-			requestSender.send();
-		} catch {
-			onFailed.call(this, { answered: false });
-		}
+				// If it is a 2XX retransmission exit now.
+				if (succeeded) {
+					return;
+				}
 
-		function onSucceeded(this: RTCSession, response: IncomingResponse): void {
-			if (this.#status === Status.TERMINATED) {
-				return;
-			}
+				// Handle Session timers.
+				this.#handleSessionTimersInIncomingResponse(response);
 
-			this.sendRequest(Method.ACK);
+				// Must have SDP answer.
+				if (!response.body) {
+					refused(response, true);
 
-			// If it is a 2XX retransmission exit now.
-			if (succeeded) {
-				return;
-			}
+					return;
+				} else if (
+					!response.hasHeader('Content-Type') ||
+					response.getHeader('Content-Type')!.toLowerCase() !==
+						'application/sdp'
+				) {
+					refused(response, true);
 
-			// Handle Session timers.
-			this.#handleSessionTimersInIncomingResponse(response);
+					return;
+				}
 
-			// Must have SDP answer.
-			if (!response.body) {
-				onFailed.call(this, { response, answered: true });
+				void this.#mediaAwaitQueue
+					.push(() =>
+						this.#mediaHandler!.setRemoteDescription('answer', response.body)
+					)
+					.then(applied => {
+						// The hold is read from the SDP the media handler
+						// applied, which may not be the same as the one that
+						// arrived.
+						this.#updateRemoteHold(applied, { fromOffer: false });
 
-				return;
-			} else if (
-				!response.hasHeader('Content-Type') ||
-				response.getHeader('Content-Type')!.toLowerCase() !== 'application/sdp'
-			) {
-				onFailed.call(this, { response, answered: true });
-
-				return;
-			}
+						resolve();
+					})
+					.catch(() => {
+						refused(response, true);
+					});
+			};
 
 			void this.#mediaAwaitQueue
-				.push(() =>
-					this.#mediaHandler!.setRemoteDescription('answer', response.body)
-				)
-				.then(applied => {
-					// The hold is read from the SDP the media handler applied,
-					// which may not be the same as the one that arrived.
-					this.#updateRemoteHold(applied, { fromOffer: false });
+				.push(() => this.#createLocalDescription('offer'))
+				.then(sdp => {
+					const requestSender = this.createRequestSender(Method.INVITE, {
+						extraHeaders,
+						body: sdp,
+					});
 
-					options.onSucceeded?.(response);
+					if (!requestSender) {
+						reject(new InvalidStateError(this.#status));
+
+						return;
+					}
+
+					requestSender.on('@successresponse', response => {
+						answerReceived(response);
+						succeeded = true;
+					});
+
+					requestSender.on('@errorresponse', response => {
+						refused(response);
+					});
+
+					// A 491 is offered again once the glare is over, and this
+					// one settles with whatever that attempt gets.
+					requestSender.on('@requestpending', response => {
+						void this.#reoffer(options, response, Method.INVITE).then(
+							resolve,
+							reject
+						);
+					});
+
+					// The three below do nothing, because the session ends.
+					requestSender.on('@transporterror', () => {
+						this.onTransportError();
+					});
+
+					requestSender.on('@requesttimeout', () => {
+						this.onRequestTimeout();
+					});
+
+					requestSender.on('@dialogerror', () => {
+						this.onDialogError();
+					});
+
+					requestSender.send();
 				})
 				.catch(() => {
-					onFailed.call(this, { response, answered: true });
+					refused();
 				});
-		}
-
-		function onFailed(this: RTCSession, failure: ReofferFailure): void {
-			// The session may have ended while the media was being asked for.
-			// Then the re-offer has no one left to fail.
-			if (this.#isTerminated()) {
-				return;
-			}
-
-			options.onFailed?.(failure);
-		}
+		});
 	}
 
 	/**
 	 * Send a re-offer again once the glare is over.
 	 *
 	 * @param method - The request that carries it, the one that got the 491.
+	 *
+	 * @returns A promise that settles with the outcome of the new attempt.
 	 *
 	 * @remarks
 	 * - The SDP is built anew, out of what the media is by then.
@@ -3513,15 +3487,13 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 		options: ReofferOptions,
 		response: IncomingResponse,
 		method: typeof Method.INVITE | typeof Method.UPDATE
-	): void {
+	): Promise<void> {
 		const attempt = (options.attempt ?? 1) + 1;
 
 		if (attempt > REOFFER_ATTEMPTS) {
 			logger.warn('the peer keeps offering at the same time as we do');
 
-			options.onFailed?.({ response, answered: false });
-
-			return;
+			return Promise.reject(new RenegotiationError(response));
 		}
 
 		// We own the Call-ID if the call is ours.
@@ -3536,17 +3508,22 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 			`491 received, offering again in ${Math.round(reofferTimeout)} ms`
 		);
 
-		setTimeout(() => {
-			if (this.#isTerminated() || !this.#dialog) {
-				return;
-			}
+		return new Promise((resolve, reject) => {
+			setTimeout(() => {
+				if (this.#isTerminated() || !this.#dialog) {
+					reject(new InvalidStateError(this.#status));
 
-			if (method === Method.INVITE) {
-				void this.#sendReinvite({ ...options, attempt });
-			} else {
-				void this.#sendUpdate({ ...options, attempt });
-			}
-		}, reofferTimeout);
+					return;
+				}
+
+				const sending =
+					method === Method.INVITE
+						? this.#sendReinvite({ ...options, attempt })
+						: this.#sendUpdate({ ...options, attempt });
+
+				sending.then(resolve, reject);
+			}, reofferTimeout);
+		});
 	}
 
 	/**
@@ -3570,51 +3547,133 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 			});
 	}
 
-	async #sendUpdate(options: ReofferOptions = {}): Promise<void> {
+	/**
+	 * Send an UPDATE, with an offer of its own if `sdpOffer` is given.
+	 *
+	 * @returns A promise that resolves once the peer has answered it, and
+	 *   the answer, if the UPDATE carried an offer, has been applied.
+	 *
+	 * @throws
+	 * - {@link errors!RenegotiationError} if the peer refused the UPDATE, or
+	 *   answered an offer with something that could not be applied.
+	 * - {@link errors!InvalidStateError} if the call ended while the UPDATE
+	 *   was on its way.
+	 */
+	#sendUpdate(options: ReofferOptions = {}): Promise<void> {
 		logger.debug('sendUpdate()');
 
-		const extraHeaders = utils.cloneArray(options.extraHeaders);
-		const sdpOffer = options.sdpOffer || false;
+		return new Promise((resolve, reject) => {
+			const extraHeaders = utils.cloneArray(options.extraHeaders);
+			const sdpOffer = options.sdpOffer || false;
 
-		let succeeded = false;
+			let succeeded = false;
 
-		extraHeaders.push(`Contact: ${this.#contact}`);
+			extraHeaders.push(`Contact: ${this.#contact}`);
 
-		// Session timers.
-		if (this.#sessionTimers.running) {
-			extraHeaders.push(
-				`Session-Expires: ${this.#sessionTimers.currentExpires};refresher=${this.#sessionTimers.refresher ? 'uac' : 'uas'}`
-			);
-		}
-
-		if (sdpOffer) {
-			extraHeaders.push('Content-Type: application/sdp');
-
-			try {
-				const sdp = await this.#mediaAwaitQueue.push(() =>
-					this.#createLocalDescription('offer')
+			// Session timers.
+			if (this.#sessionTimers.running) {
+				extraHeaders.push(
+					`Session-Expires: ${this.#sessionTimers.currentExpires};refresher=${this.#sessionTimers.refresher ? 'uac' : 'uas'}`
 				);
+			}
 
+			const refused = (response?: IncomingResponse, answered = false): void => {
+				// The call may have ended while the offer was being built or
+				// answered. Then the re-offer has no one left to fail.
+				if (this.#isTerminated()) {
+					reject(new InvalidStateError(this.#status));
+
+					return;
+				}
+
+				reject(new RenegotiationError(response, answered));
+			};
+
+			const answerReceived = (response: IncomingResponse): void => {
+				if (this.#status === Status.TERMINATED) {
+					reject(new InvalidStateError(this.#status));
+
+					return;
+				}
+
+				// If it is a 2XX retransmission exit now.
+				if (succeeded) {
+					return;
+				}
+
+				// Handle Session timers.
+				this.#handleSessionTimersInIncomingResponse(response);
+
+				// An UPDATE with no offer of ours is answered and done with.
+				if (!sdpOffer) {
+					resolve();
+
+					return;
+				}
+
+				// Must have SDP answer.
+				if (!response.body) {
+					refused(response, true);
+
+					return;
+				} else if (
+					!response.hasHeader('Content-Type') ||
+					response.getHeader('Content-Type')!.toLowerCase() !==
+						'application/sdp'
+				) {
+					refused(response, true);
+
+					return;
+				}
+
+				void this.#mediaAwaitQueue
+					.push(() =>
+						this.#mediaHandler!.setRemoteDescription('answer', response.body)
+					)
+					.then(applied => {
+						// The hold is read from the SDP the media handler
+						// applied, which may not be the same as the one that
+						// arrived.
+						this.#updateRemoteHold(applied, { fromOffer: false });
+
+						resolve();
+					})
+					.catch(() => {
+						refused(response, true);
+					});
+			};
+
+			/**
+			 * Wire the sender of the UPDATE and send it.
+			 */
+			const send = (body?: string): void => {
 				const requestSender = this.createRequestSender(Method.UPDATE, {
 					extraHeaders,
-					body: sdp,
+					body,
 				});
 
 				if (!requestSender) {
+					reject(new InvalidStateError(this.#status));
+
 					return;
 				}
 
 				requestSender.on('@successresponse', response => {
-					onSucceeded.call(this, response);
+					answerReceived(response);
 					succeeded = true;
 				});
 
 				requestSender.on('@errorresponse', response => {
-					onFailed.call(this, { response, answered: false });
+					refused(response);
 				});
 
+				// A 491 is offered again once the glare is over, and this one
+				// settles with whatever that attempt gets.
 				requestSender.on('@requestpending', response => {
-					this.#reoffer(options, response, Method.UPDATE);
+					void this.#reoffer(options, response, Method.UPDATE).then(
+						resolve,
+						reject
+					);
 				});
 
 				// The three below do nothing, because the session ends.
@@ -3631,109 +3690,23 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 				});
 
 				requestSender.send();
-			} catch {
-				onFailed.call(this, { answered: false });
-			}
-		}
+			};
 
-		// No SDP.
-		else {
-			const requestSender = this.createRequestSender(Method.UPDATE, {
-				extraHeaders,
-			});
+			if (!sdpOffer) {
+				send();
 
-			if (!requestSender) {
 				return;
 			}
 
-			requestSender.on('@successresponse', response => {
-				onSucceeded.call(this, response);
-			});
+			extraHeaders.push('Content-Type: application/sdp');
 
-			requestSender.on('@errorresponse', response => {
-				onFailed.call(this, { response, answered: false });
-			});
-
-			requestSender.on('@requestpending', response => {
-				this.#reoffer(options, response, Method.UPDATE);
-			});
-
-			// The three below do nothing, because the session ends.
-			requestSender.on('@transporterror', () => {
-				this.onTransportError();
-			});
-
-			requestSender.on('@requesttimeout', () => {
-				this.onRequestTimeout();
-			});
-
-			requestSender.on('@dialogerror', () => {
-				this.onDialogError();
-			});
-
-			requestSender.send();
-		}
-
-		function onSucceeded(this: RTCSession, response: IncomingResponse): void {
-			if (this.#status === Status.TERMINATED) {
-				return;
-			}
-
-			// If it is a 2XX retransmission exit now.
-			if (succeeded) {
-				return;
-			}
-
-			// Handle Session timers.
-			this.#handleSessionTimersInIncomingResponse(response);
-
-			// Must have SDP answer.
-			if (sdpOffer) {
-				if (!response.body) {
-					onFailed.call(this, { response, answered: true });
-
-					return;
-				} else if (
-					!response.hasHeader('Content-Type') ||
-					response.getHeader('Content-Type')!.toLowerCase() !==
-						'application/sdp'
-				) {
-					onFailed.call(this, { response, answered: true });
-
-					return;
-				}
-
-				void this.#mediaAwaitQueue
-					.push(() =>
-						this.#mediaHandler!.setRemoteDescription('answer', response.body)
-					)
-					.then(applied => {
-						// The hold is read from the SDP the media handler
-						// applied, which may not be the same as the one that
-						// arrived.
-						this.#updateRemoteHold(applied, { fromOffer: false });
-
-						options.onSucceeded?.(response);
-					})
-					.catch(() => {
-						onFailed.call(this, { response, answered: true });
-					});
-			}
-			// No SDP answer.
-			else {
-				options.onSucceeded?.(response);
-			}
-		}
-
-		function onFailed(this: RTCSession, failure: ReofferFailure): void {
-			// The session may have ended while the media was being asked for.
-			// Then the re-offer has no one left to fail.
-			if (this.#isTerminated()) {
-				return;
-			}
-
-			options.onFailed?.(failure);
-		}
+			void this.#mediaAwaitQueue
+				.push(() => this.#createLocalDescription('offer'))
+				.then(send)
+				.catch(() => {
+					refused();
+				});
+		});
 	}
 
 	#acceptAndTerminate(
