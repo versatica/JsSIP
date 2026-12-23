@@ -47,6 +47,21 @@ export type WebRTCMediaHandlerOptions = {
 };
 
 /**
+ * A session description on its way through the handler, so that it can be
+ * looked at and rewritten before it is used.
+ */
+export type SDPEvent = {
+	/**
+	 * Whether the description is an `offer` or an `answer`.
+	 */
+	type: 'offer' | 'answer';
+	/**
+	 * The description itself. What a listener leaves here is what is used.
+	 */
+	sdp: string;
+};
+
+/**
  * What this handler reports on top of {@link MediaHandlerEvents}. All of it
  * comes from the peer connection.
  */
@@ -57,7 +72,7 @@ export type WebRTCMediaHandlerEvents = MediaHandlerEvents & {
 	 *
 	 * @remarks
 	 * - A listener runs before the SDP is created, so what it changes is in
-	 *   that SDP. The work has to be done synchronously.
+	 *   that SDP.
 	 *
 	 * @example
 	 * ```ts
@@ -69,6 +84,29 @@ export type WebRTCMediaHandlerEvents = MediaHandlerEvents & {
 	 * ```
 	 */
 	'sdp:creating': [type: 'offer' | 'answer'];
+	/**
+	 * The local SDP is ready, and is about to be applied to the connection and
+	 * handed to {@link RTCSession} to be sent. A listener can rewrite
+	 * `event.sdp`.
+	 *
+	 * @remarks
+	 * - What a listener leaves is what the connection is given, so the SDP we
+	 *   send says what our connection does. The browser turns down a
+	 *   description it does not accept, and the handler then reports
+	 *   `peerconnection:setlocaldescriptionfailed`.
+	 * - There is no ICE candidate in it yet. They are gathered once it is
+	 *   applied.
+	 */
+	'sdp:created': [event: SDPEvent];
+	/**
+	 * The SDP of the peer, before it is applied. A listener can rewrite
+	 * `event.sdp` to repair what the peer sent.
+	 *
+	 * @remarks
+	 * - What a listener leaves is what the connection is given, and it is
+	 *   also what {@link RTCSession} reads the hold of the peer from.
+	 */
+	'sdp:received': [event: SDPEvent];
 	/**
 	 * A new ICE candidate, found while the SDP is being built. The
 	 * application can send the SDP early. Call `ready` to stop waiting for
@@ -208,10 +246,15 @@ export class WebRTCMediaHandler
 	async setRemoteDescription(
 		type: 'offer' | 'answer',
 		sdp: string
-	): Promise<void> {
+	): Promise<string> {
+		// The application may change the SDP here.
+		const event: SDPEvent = { type, sdp };
+
+		this.emit('sdp:received', event);
+
 		try {
 			await this.#connection.setRemoteDescription(
-				new RTCSessionDescription({ type, sdp })
+				new RTCSessionDescription({ type, sdp: event.sdp })
 			);
 		} catch (error) {
 			logger.warn(
@@ -223,6 +266,8 @@ export class WebRTCMediaHandler
 
 			throw error;
 		}
+
+		return event.sdp;
 	}
 
 	async rollback(): Promise<void> {
@@ -518,8 +563,13 @@ export class WebRTCMediaHandler
 			throw error;
 		}
 
+		// The application may change the SDP here.
+		const event: SDPEvent = { type, sdp: description.sdp! };
+
+		this.emit('sdp:created', event);
+
 		try {
-			await connection.setLocalDescription(description);
+			await connection.setLocalDescription({ type, sdp: event.sdp });
 		} catch (error) {
 			logger.warn(
 				'emit "peerconnection:setlocaldescriptionfailed" [error:%o]',

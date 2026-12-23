@@ -155,8 +155,10 @@ export interface MediaHandler<
 
 	/**
 	 * Apply the SDP of the peer.
+	 *
+	 * @returns The SDP that was applied.
 	 */
-	setRemoteDescription(type: 'offer' | 'answer', sdp: string): Promise<void>;
+	setRemoteDescription(type: 'offer' | 'answer', sdp: string): Promise<string>;
 
 	/**
 	 * Drop an offer of ours the peer never answered, so that the media is as

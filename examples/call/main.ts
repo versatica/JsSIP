@@ -121,6 +121,16 @@ function useMediaHandler(name: 'alice' | 'bob'): WebRTCMediaHandler {
 		});
 	}
 
+	// The directions of each SDP, which is what hold is about. The handler
+	// reports the local one as it is created and the remote one before it is
+	// applied, and a listener may rewrite either.
+	handler.on('sdp:created', ({ type, sdp }) =>
+		log(name, 'local', type, signalled(sdp))
+	);
+	handler.on('sdp:received', ({ type, sdp }) =>
+		log(name, 'remote', type, signalled(sdp))
+	);
+
 	handlers[name] = handler;
 
 	handler.connection.addEventListener('track', ({ streams }) => {
@@ -128,6 +138,15 @@ function useMediaHandler(name: 'alice' | 'bob'): WebRTCMediaHandler {
 	});
 
 	return handler;
+}
+
+/** What an SDP says it carries, as a line of text to log. */
+function signalled(sdp: string): string {
+	return sdp
+		.split(/\r?\n/)
+		.filter(line => /^a=(sendrecv|sendonly|recvonly|inactive)$/.test(line))
+		.map(line => line.slice(2))
+		.join(' ');
 }
 
 let mediaStream: MediaStream | undefined;
@@ -215,16 +234,6 @@ function follow(name: 'alice' | 'bob', session: RTCSession): void {
 			updateButtons();
 		});
 	}
-
-	// The directions of the last SDP each way, which is what hold is about.
-	session.on('sdp', ({ originator, type, sdp }) => {
-		const signalled = sdp
-			.split(/\r?\n/)
-			.filter(line => /^a=(sendrecv|sendonly|recvonly|inactive)$/.test(line))
-			.map(line => line.slice(2));
-
-		log(name, originator, type, signalled.join(' '));
-	});
 
 	video.addEventListener('resize', () =>
 		log(name, `video ${video.videoWidth}x${video.videoHeight}`)

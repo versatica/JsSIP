@@ -862,16 +862,18 @@ describe('RTCSession', () => {
 		await startUA(ua);
 
 		const announced: string[] = [];
+		const mediaHandler = handler();
 
-		const session = ua.call({
-			target: PEER_URI,
-			mediaHandler: handler(),
-			eventHandlers: {
-				// Registered here to see the initial offer too. It is sent from
-				// inside `call()`.
-				sdp: ({ originator, type }) => announced.push(`${originator} ${type}`),
-			},
-		});
+		// Registered on the handler, which the application already holds, so
+		// the initial offer is seen too. It is sent from inside `call()`.
+		mediaHandler.on('sdp:created', ({ type }) =>
+			announced.push(`local ${type}`)
+		);
+		mediaHandler.on('sdp:received', ({ type }) =>
+			announced.push(`remote ${type}`)
+		);
+
+		const session = ua.call({ target: PEER_URI, mediaHandler });
 
 		await once(session, 'confirmed');
 
@@ -970,13 +972,15 @@ describe('RTCSession', () => {
 		const announced: string[] = [];
 
 		const mediaHandler = handler();
-		const session = ua.call({
-			target: PEER_URI,
-			mediaHandler,
-			eventHandlers: {
-				sdp: ({ originator, type }) => announced.push(`${originator} ${type}`),
-			},
-		});
+
+		mediaHandler.on('sdp:created', ({ type }) =>
+			announced.push(`local ${type}`)
+		);
+		mediaHandler.on('sdp:received', ({ type }) =>
+			announced.push(`remote ${type}`)
+		);
+
+		const session = ua.call({ target: PEER_URI, mediaHandler });
 
 		const progressed = once(session, 'progress');
 
@@ -2335,17 +2339,16 @@ describe('in-dialog requests', () => {
 		expect(onHold).toEqual({ local: false, remote: true });
 	});
 
-	// A listener of 'sdp' rewrites the description, and that is the one the
-	// media handler is given. The hold the session reports has to read the
-	// same text, or it says the peer holds us while the media says otherwise.
+	// A listener of 'sdp:received' rewrites the description, and that is the
+	// one the connection is given. The hold the session reports has to read
+	// the same text, or it says the peer holds us while the media says
+	// otherwise.
 	test('the hold is read from the description a listener left', async () => {
 		const socket = new PeerSocket();
 		const [ua, session, mediaHandler] = await placeCall(socket);
 
-		session.on('sdp', event => {
-			if (event.originator === 'remote') {
-				event.sdp = event.sdp.replace('a=sendonly', 'a=sendrecv');
-			}
+		mediaHandler.on('sdp:received', event => {
+			event.sdp = event.sdp.replace('a=sendonly', 'a=sendrecv');
 		});
 
 		const held: string[] = [];
