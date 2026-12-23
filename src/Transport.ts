@@ -1,55 +1,51 @@
 import {
 	CONNECTION_RECOVERY_MAX_INTERVAL_SEC,
 	CONNECTION_RECOVERY_MIN_INTERVAL_SEC,
-} from './Constants';
-import { EnhancedEventEmitter } from './enhancedEvents';
-import { Logger } from './Logger';
-import { isSocket, type Socket, type WeightedSocket } from './Socket';
-import { noop } from './Utils';
+} from './constants.js';
+import { EnhancedEventEmitter } from './enhancedEvents.js';
+import { Logger } from './Logger.js';
+import type {
+	SocketDisconnectedEvent,
+	SocketHandler,
+	WeightedSocket,
+} from './SocketHandler.js';
 
 const logger = new Logger('Transport');
 
 /**
  * Transport states.
  */
-enum Status {
-	CONNECTED = 0,
-	CONNECTING = 1,
-	DISCONNECTED = 2,
-}
+type Status = 'connected' | 'connecting' | 'disconnected';
 
 /**
  * State of each socket of the collection.
  */
-enum SocketStatus {
-	READY = 0,
-	ERROR = 1,
-}
+type SocketStatus = 'ready' | 'error';
 
 /**
  * Shortest and longest gap between two recovery attempts.
  */
 const DEFAULT_RECOVERY_OPTIONS: RecoveryOptions = {
-	min_interval: CONNECTION_RECOVERY_MIN_INTERVAL_SEC,
-	max_interval: CONNECTION_RECOVERY_MAX_INTERVAL_SEC,
+	minInterval: CONNECTION_RECOVERY_MIN_INTERVAL_SEC,
+	maxInterval: CONNECTION_RECOVERY_MAX_INTERVAL_SEC,
 };
 
 export type RecoveryOptions = {
-	min_interval: number;
-	max_interval: number;
+	minInterval: number;
+	maxInterval: number;
 };
 
 /**
  * A socket of the collection, along with its weight and current status.
  */
 export type TransportSocket = {
-	socket: Socket;
+	socket: SocketHandler;
 	weight: number;
 	status: SocketStatus;
 };
 
 export type TransportConnectingEvent = {
-	socket: Socket;
+	socket: SocketHandler;
 	attempts: number;
 };
 
@@ -61,7 +57,7 @@ export type TransportConnectedEvent = {
 };
 
 export type TransportDisconnectedEvent = {
-	socket: Socket;
+	socket: SocketHandler;
 	error: boolean;
 	code?: number;
 	reason?: string;
@@ -84,32 +80,32 @@ export type TransportEvents = {
 };
 
 /**
- * Manages the {@link Socket} instances the UA is configured with and recovers
- * the transport when the one in use goes down, falling back to the others by
+ * Manages the {@link SocketHandler} instances the UA is configured with and recovers
+ * the transport if the one in use goes down, falling back to the others by
  * weight.
  */
 export class Transport extends EnhancedEventEmitter<TransportEvents> {
 	#status: Status;
 	// Current socket.
-	#socket: Socket;
+	#socket: SocketHandler;
 	// Socket collection.
-	#sockets: TransportSocket[] = [];
-	#recoveryOptions: RecoveryOptions;
+	readonly #sockets: TransportSocket[] = [];
+	readonly #recoveryOptions: RecoveryOptions;
 	#recoverAttempts = 0;
 	#recoveryTimer?: ReturnType<typeof setTimeout>;
 	#closeRequested = false;
-	#textDecoder?: TextDecoder;
+	readonly #textDecoder?: TextDecoder;
 
 	constructor(
 		sockets: WeightedSocket | WeightedSocket[],
-		recovery_options: RecoveryOptions = DEFAULT_RECOVERY_OPTIONS
+		recoveryOptions: RecoveryOptions = DEFAULT_RECOVERY_OPTIONS
 	) {
 		super();
 
 		logger.debug('new()');
 
-		this.#status = Status.DISCONNECTED;
-		this.#recoveryOptions = recovery_options;
+		this.#status = 'disconnected';
+		this.#recoveryOptions = recoveryOptions;
 
 		// It seems that TextDecoder is not available in some versions of React-Native.
 		// See https://github.com/versatica/JsSIP/issues/695
@@ -119,31 +115,15 @@ export class Transport extends EnhancedEventEmitter<TransportEvents> {
 			logger.warn(`cannot use TextDecoder: ${error}`);
 		}
 
-		if (typeof sockets === 'undefined') {
-			throw new TypeError("Invalid argument. undefined 'sockets' argument");
-		}
-
 		if (!(sockets instanceof Array)) {
 			sockets = [sockets];
 		}
 
 		sockets.forEach(socket => {
-			if (!isSocket(socket.socket)) {
-				throw new TypeError(
-					"Invalid argument. invalid 'JsSIP.Socket' instance"
-				);
-			}
-
-			if (socket.weight && !Number(socket.weight)) {
-				throw new TypeError(
-					"Invalid argument. 'weight' attribute is not a number"
-				);
-			}
-
 			this.#sockets.push({
 				socket: socket.socket,
-				weight: socket.weight ?? 0,
-				status: SocketStatus.READY,
+				weight: socket.weight,
+				status: 'ready',
 			});
 		});
 
@@ -151,27 +131,23 @@ export class Transport extends EnhancedEventEmitter<TransportEvents> {
 		this.#socket = this.#getSocket();
 	}
 
-	/**
-	 * Instance Methods
-	 */
-
-	get via_transport(): string {
-		return this.#socket.via_transport;
+	get viaTransport(): string {
+		return this.#socket.viaTransport;
 	}
 
 	get url(): string {
 		return this.#socket.url;
 	}
 
-	get sip_uri(): string {
-		return this.#socket.sip_uri;
+	get sipUri(): string {
+		return this.#socket.sipUri;
 	}
 
 	get sockets(): TransportSocket[] {
 		return this.#sockets;
 	}
 
-	get recovery_options(): RecoveryOptions {
+	get recoveryOptions(): RecoveryOptions {
 		return this.#recoveryOptions;
 	}
 
@@ -189,18 +165,14 @@ export class Transport extends EnhancedEventEmitter<TransportEvents> {
 		}
 
 		this.#closeRequested = false;
-		this.#status = Status.CONNECTING;
+		this.#status = 'connecting';
 		this.emit('@connecting', {
 			socket: this.#socket,
 			attempts: this.#recoverAttempts,
 		});
 
 		if (!this.#closeRequested) {
-			// Bind socket event callbacks.
-			this.#socket.onconnect = this.#onConnect.bind(this);
-			this.#socket.ondisconnect = this.#onDisconnect.bind(this);
-			this.#socket.ondata = this.#onData.bind(this);
-
+			this.#listen();
 			this.#socket.connect();
 		}
 
@@ -212,19 +184,15 @@ export class Transport extends EnhancedEventEmitter<TransportEvents> {
 
 		this.#closeRequested = true;
 		this.#recoverAttempts = 0;
-		this.#status = Status.DISCONNECTED;
+		this.#status = 'disconnected';
 
-		// Clear recovery_timer.
+		// Clear recoveryTimer.
 		if (this.#recoveryTimer) {
 			clearTimeout(this.#recoveryTimer);
 			this.#recoveryTimer = undefined;
 		}
 
-		// Unbind socket event callbacks.
-		this.#socket.onconnect = noop;
-		this.#socket.ondisconnect = noop;
-		this.#socket.ondata = noop;
-
+		this.#stopListening();
 		this.#socket.disconnect();
 		this.emit('@disconnect', {
 			socket: this.#socket,
@@ -249,26 +217,45 @@ export class Transport extends EnhancedEventEmitter<TransportEvents> {
 	}
 
 	isConnected(): boolean {
-		return this.#status === Status.CONNECTED;
+		return this.#status === 'connected';
 	}
 
 	isConnecting(): boolean {
-		return this.#status === Status.CONNECTING;
+		return this.#status === 'connecting';
 	}
 
 	/**
-	 * Private API.
+	 * Listen to the socket in use.
 	 */
+	#listen(): void {
+		this.#stopListening();
+
+		this.#socket.on('connect', this.#onConnect);
+		this.#socket.on('disconnect', this.#onDisconnect);
+		this.#socket.on('data', this.#onData);
+	}
+
+	/**
+	 * Leave every socket alone. A socket of the application only reports to
+	 * us while we are using it.
+	 */
+	#stopListening(): void {
+		for (const { socket } of this.#sockets) {
+			socket.off('connect', this.#onConnect);
+			socket.off('disconnect', this.#onDisconnect);
+			socket.off('data', this.#onData);
+		}
+	}
 
 	#reconnect(): void {
 		this.#recoverAttempts += 1;
 
 		let k = Math.floor(Math.random() * Math.pow(2, this.#recoverAttempts) + 1);
 
-		if (k < this.#recoveryOptions.min_interval) {
-			k = this.#recoveryOptions.min_interval;
-		} else if (k > this.#recoveryOptions.max_interval) {
-			k = this.#recoveryOptions.max_interval;
+		if (k < this.#recoveryOptions.minInterval) {
+			k = this.#recoveryOptions.minInterval;
+		} else if (k > this.#recoveryOptions.maxInterval) {
+			k = this.#recoveryOptions.maxInterval;
 		}
 
 		logger.debug(
@@ -292,11 +279,11 @@ export class Transport extends EnhancedEventEmitter<TransportEvents> {
 	/**
 	 * get the next available socket with higher weight
 	 */
-	#getSocket(): Socket {
+	#getSocket(): SocketHandler {
 		let candidates: TransportSocket[] = [];
 
 		this.#sockets.forEach(socket => {
-			if (socket.status === SocketStatus.ERROR) {
+			if (socket.status === 'error') {
 				return; // continue the array iteration
 			} else if (candidates.length === 0) {
 				candidates.push(socket);
@@ -310,7 +297,7 @@ export class Transport extends EnhancedEventEmitter<TransportEvents> {
 		if (candidates.length === 0) {
 			// All sockets have failed. reset sockets status.
 			this.#sockets.forEach(socket => {
-				socket.status = SocketStatus.READY;
+				socket.status = 'ready';
 			});
 
 			// Get next available socket.
@@ -323,24 +310,28 @@ export class Transport extends EnhancedEventEmitter<TransportEvents> {
 	}
 
 	/**
-	 * Socket Event Handlers
+	 * What the socket in use reports.
+	 *
+	 * NOTE: Arrow fields, so the same reference can be given to `off()`.
 	 */
-
-	#onConnect(): void {
+	readonly #onConnect = (): void => {
 		this.#recoverAttempts = 0;
-		this.#status = Status.CONNECTED;
+		this.#status = 'connected';
 
-		// Clear recovery_timer.
+		// Clear recoveryTimer.
 		if (this.#recoveryTimer) {
 			clearTimeout(this.#recoveryTimer);
 			this.#recoveryTimer = undefined;
 		}
 
 		this.emit('@connect', { socket: this });
-	}
-
-	#onDisconnect(error: boolean, code?: number, reason?: string): void {
-		this.#status = Status.DISCONNECTED;
+	};
+	readonly #onDisconnect = ({
+		error,
+		code,
+		reason,
+	}: SocketDisconnectedEvent): void => {
+		this.#status = 'disconnected';
 		this.emit('@disconnect', {
 			socket: this.#socket,
 			error,
@@ -356,15 +347,14 @@ export class Transport extends EnhancedEventEmitter<TransportEvents> {
 		else {
 			this.#sockets.forEach(socket => {
 				if (this.#socket === socket.socket) {
-					socket.status = SocketStatus.ERROR;
+					socket.status = 'error';
 				}
 			});
 		}
 
 		this.#reconnect();
-	}
-
-	#onData(data: string | ArrayBuffer): void {
+	};
+	readonly #onData = (data: string | ArrayBuffer): void => {
 		// CRLF Keep Alive request from server, reply.
 		if (data === '\r\n\r\n') {
 			logger.debug('received message with double-CRLF Keep Alive request');
@@ -418,5 +408,5 @@ export class Transport extends EnhancedEventEmitter<TransportEvents> {
 		}
 
 		this.emit('@data', { transport: this, message });
-	}
+	};
 }

@@ -9,23 +9,28 @@
  */
 
 import * as sdpTransform from 'sdp-transform';
-import * as JsSIP_C from './Constants';
-import { Method } from './Constants';
-import type { EnhancedEventEmitter } from './enhancedEvents';
-import * as Grammar from './Grammar';
-import { Logger } from './Logger';
-import { NameAddrHeader } from './NameAddrHeader';
-import type { Status as TransactionStatus } from './Transactions';
-import type { Transport } from './Transport';
-import type { UAContext } from './UACore';
-import { URI } from './URI';
+import {
+	ACCEPTED_BODY_TYPES,
+	ALLOWED_METHODS,
+	MAX_FORWARDS,
+	Method,
+	REASON_PHRASE,
+	USER_AGENT,
+} from './constants.js';
+import type { EnhancedEventEmitter } from './enhancedEvents.js';
+import * as grammar from './grammar.js';
+import { Logger } from './Logger.js';
+import { NameAddrHeader } from './NameAddrHeader.js';
+import type { Status as TransactionStatus } from './Transactions.js';
+import type { UAContext } from './UACore.js';
+import { URI } from './URI.js';
 import {
 	cloneArray,
 	createRandomToken,
 	headerize,
 	newTag,
-	str_utf8_length,
-} from './Utils';
+	strUtf8Length,
+} from './utils.js';
 
 const logger = new Logger('SIPMessage');
 
@@ -56,7 +61,7 @@ export type IncomingHeader = {
 	 * Parsed value, only set once the header field has been read through
 	 * {@link IncomingMessage.parseHeader}.
 	 */
-	parsed?: Grammar.Grammar;
+	parsed?: unknown;
 };
 
 /**
@@ -70,36 +75,36 @@ export type OutgoingRequestParams = {
 	/**
 	 * Value of the Call-ID header field. A random one when not given.
 	 */
-	call_id?: string;
+	callId?: string;
 	/**
 	 * Address of the From header field. The one the UA is configured with when
 	 * not given.
 	 */
-	from_uri?: URI;
+	fromUri?: URI;
 	/**
 	 * Tag parameter of the From header field. A random one when not given.
 	 */
-	from_tag?: string;
+	fromTag?: string;
 	/**
 	 * Display name of the From header field.
 	 */
-	from_display_name?: string;
+	fromDisplayName?: string;
 	/**
 	 * Address of the To header field. The Request-URI when not given.
 	 */
-	to_uri?: URI;
+	toUri?: URI;
 	/**
 	 * Tag parameter of the To header field.
 	 */
-	to_tag?: string;
+	toTag?: string;
 	/**
 	 * Display name of the To header field.
 	 */
-	to_display_name?: string;
+	toDisplayName?: string;
 	/**
 	 * Values of the Route header field, in the order they are written.
 	 */
-	route_set?: OutgoingHeaderValue[];
+	routeSet?: OutgoingHeaderValue[];
 };
 
 // TODO: The `*Like` types below are structural views of modules that are still
@@ -126,7 +131,7 @@ export interface ClientTransactionLike {
  * The server transaction an incoming request is bound to.
  *
  * TODO: Replace with the `NonInviteServerTransaction | InviteServerTransaction`
- * union from './Transactions'. Only `state` is typed from there for now, since
+ * union from './Transactions.js'. Only `state` is typed from there for now, since
  * importing the classes themselves (and not just their types) would create a
  * runtime require cycle.
  *
@@ -169,7 +174,7 @@ export class OutgoingRequest {
 	 */
 	ruri: URI;
 	/**
-	 * Body of the request, `undefined` when it carries none.
+	 * Body of the request, `undefined` if it carries none.
 	 */
 	body?: string;
 	/**
@@ -190,17 +195,18 @@ export class OutgoingRequest {
 	/**
 	 * Value of the Call-ID header field.
 	 */
-	call_id: string;
+	callId: string;
 	/**
 	 * The CSeq number.
 	 */
 	cseq: number;
 	/**
-	 * `declare` makes TypeScript generate no field declaration for
-	 * these, so they do not become own properties set to `undefined` on every
-	 * instance, which is what `useDefineForClassFields` would otherwise do.
-	 * `sdp` is created by `parseSDP()` and `transaction` is assigned by
-	 * `Transactions` when the request is sent.
+	 * `declare` makes TypeScript generate no field declaration for these.
+	 * Without it `useDefineForClassFields` would make them own properties set
+	 * to `undefined` on every instance.
+	 *
+	 * `sdp` is created by `parseSDP()`. `transaction` is assigned by
+	 * `Transactions` as the request is sent.
 	 *
 	 * @internal
 	 */
@@ -210,7 +216,7 @@ export class OutgoingRequest {
 	 *
 	 * @internal
 	 */
-	declare transaction?: ClientTransactionLike | null;
+	declare transaction?: ClientTransactionLike;
 
 	/**
 	 * @param method - Request method, such as `INVITE` or `BYE`.
@@ -229,8 +235,8 @@ export class OutgoingRequest {
 		method: string,
 		ruri: URI,
 		context: UAContext,
-		params?: OutgoingRequestParams | null,
-		extraHeaders?: string[] | null,
+		params?: OutgoingRequestParams,
+		extraHeaders?: string[],
 		body?: string
 	) {
 		// Mandatory parameters check.
@@ -258,57 +264,41 @@ export class OutgoingRequest {
 		// Fill the Common SIP Request Headers.
 
 		// Route.
-		if (params.route_set) {
-			this.setHeader('route', params.route_set);
+		if (params.routeSet) {
+			this.setHeader('route', params.routeSet);
 		} else if (context.configuration.usePreloadedRoute) {
-			this.setHeader('route', `<${context.transport.sip_uri};lr>`);
+			this.setHeader('route', `<${context.transport.sipUri};lr>`);
 		}
 
 		// Via. Empty header, will be filled by the client transaction.
 		this.setHeader('via', '');
 
 		// Max-Forwards.
-		this.setHeader('max-forwards', JsSIP_C.MAX_FORWARDS);
+		this.setHeader('max-forwards', MAX_FORWARDS);
 
 		// To
-		const toUri = params.to_uri || ruri;
-		const toParams = params.to_tag ? new Map([['tag', params.to_tag]]) : null;
-		// NOTE: `NameAddrHeader` tolerates a `null` display name, its setter
-		// stores it as is, hence the cast.
-		const toDisplayName = (
-			typeof params.to_display_name !== 'undefined'
-				? params.to_display_name
-				: null
-		) as string | undefined;
+		const toUri = params.toUri || ruri;
+		const toParams = params.toTag
+			? new Map([['tag', params.toTag]])
+			: undefined;
 
-		this.to = new NameAddrHeader(toUri, toDisplayName, toParams);
+		this.to = new NameAddrHeader(toUri, params.toDisplayName, toParams);
 		this.setHeader('to', this.to.toString());
 
 		// From.
-		const fromUri = params.from_uri || context.configuration.uri;
-		const fromParams = new Map([['tag', params.from_tag || newTag()]]);
-		let displayName: string | null;
+		const fromUri = params.fromUri || context.configuration.uri;
+		const fromParams = new Map([['tag', params.fromTag || newTag()]]);
+		const fromDisplayName =
+			params.fromDisplayName ?? context.configuration.displayName;
 
-		if (typeof params.from_display_name !== 'undefined') {
-			displayName = params.from_display_name;
-		} else if (context.configuration.displayName) {
-			displayName = context.configuration.displayName;
-		} else {
-			displayName = null;
-		}
-
-		this.from = new NameAddrHeader(
-			fromUri,
-			displayName as string | undefined,
-			fromParams
-		);
+		this.from = new NameAddrHeader(fromUri, fromDisplayName, fromParams);
 		this.setHeader('from', this.from.toString());
 
 		// Call-ID.
 		const callId =
-			params.call_id || context.callIdPrefix + createRandomToken(15);
+			params.callId || context.callIdPrefix + createRandomToken(15);
 
-		this.call_id = callId;
+		this.callId = callId;
 		this.setHeader('call-id', callId);
 
 		// CSeq.
@@ -321,8 +311,8 @@ export class OutgoingRequest {
 	/**
 	 * Replace the given header field by the given value.
 	 *
-	 * @param name - Header field name, which gets capitalized as it is written
-	 *   in SIP messages.
+	 * @param name - Header field name. It is capitalized the way a SIP message
+	 *   writes it.
 	 * @param value - A single value or several of them, one per header field
 	 *   line.
 	 *
@@ -473,7 +463,7 @@ export class OutgoingRequest {
 					supported.push('timer');
 				}
 
-				if (this.context.contact.pub_gruu || this.context.contact.temp_gruu) {
+				if (this.context.contact.pubGruu || this.context.contact.tempGruu) {
 					supported.push('gruu');
 				}
 
@@ -495,16 +485,15 @@ export class OutgoingRequest {
 
 		supported.push('outbound');
 
-		const userAgent =
-			this.context.configuration.userAgent || JsSIP_C.USER_AGENT;
+		const userAgent = this.context.configuration.userAgent || USER_AGENT;
 
 		// Allow.
-		msg += `Allow: ${JsSIP_C.ALLOWED_METHODS}\r\n`;
+		msg += `Allow: ${ALLOWED_METHODS}\r\n`;
 		msg += `Supported: ${supported}\r\n`;
 		msg += `User-Agent: ${userAgent}\r\n`;
 
 		if (this.body) {
-			const length = str_utf8_length(this.body);
+			const length = strUtf8Length(this.body);
 
 			msg += `Content-Length: ${length}\r\n\r\n`;
 			msg += this.body;
@@ -532,7 +521,7 @@ export class OutgoingRequest {
 		request.extraHeaders = cloneArray(this.extraHeaders);
 		request.to = this.to;
 		request.from = this.from;
-		request.call_id = this.call_id;
+		request.callId = this.callId;
 		request.cseq = this.cseq;
 
 		return request;
@@ -540,31 +529,30 @@ export class OutgoingRequest {
 }
 
 /**
- * Holds the INVITE request that starts an outgoing session, which can be
- * cancelled before it is answered.
+ * The INVITE request that starts an outgoing session. It can be cancelled
+ * before the peer answers it.
  */
 export class InitialOutgoingInviteRequest extends OutgoingRequest {
 	/**
 	 * Unlike in `OutgoingRequest`, declared normally, so every instance
-	 * gets it as an own property initialized to `null`.
+	 * gets it as an own property initialized to `undefined`.
 	 *
 	 * @internal
 	 */
-	override transaction: ClientTransactionLike | null = null;
+	override transaction?: ClientTransactionLike = undefined;
 
 	constructor(
 		ruri: URI,
 		context: UAContext,
-		params?: OutgoingRequestParams | null,
-		extraHeaders?: string[] | null,
+		params?: OutgoingRequestParams,
+		extraHeaders?: string[],
 		body?: string
 	) {
 		super(Method.INVITE, ruri, context, params, extraHeaders, body);
 	}
 
 	/**
-	 * Cancel the INVITE, so that the session is given up before the peer
-	 * answers it.
+	 * Cancel the INVITE, so that the session ends before the peer answers it.
 	 *
 	 * @param reason - Value of the Reason header field of the CANCEL.
 	 *
@@ -588,7 +576,7 @@ export class InitialOutgoingInviteRequest extends OutgoingRequest {
 		request.extraHeaders = cloneArray(this.extraHeaders);
 		request.to = this.to;
 		request.from = this.from;
-		request.call_id = this.call_id;
+		request.callId = this.callId;
 		request.cseq = this.cseq;
 
 		request.transaction = this.transaction;
@@ -626,15 +614,15 @@ export type IncomingMessageParams = {
 	/**
 	 * Value of the topmost Via header field.
 	 */
-	via?: Grammar.ViaHeader;
+	via?: grammar.ViaHeader;
 	/**
 	 * Branch parameter of the topmost Via header field.
 	 */
-	via_branch?: string;
+	viaBranch?: string;
 	/**
 	 * Value of the Call-ID header field.
 	 */
-	call_id?: string;
+	callId?: string;
 	/**
 	 * Sequence number of the CSeq header field.
 	 */
@@ -647,43 +635,43 @@ export type IncomingMessageParams = {
 	 * Tag parameter of the From header field.
 	 *
 	 * @remarks
-	 * - `null` when the tag parameter is present but valueless (`;tag`),
-	 *   `undefined` when it is absent altogether.
+	 * - `undefined` if the tag parameter is absent, and also if it is present
+	 *   with no value (`;tag`).
 	 */
-	from_tag?: string | null;
+	fromTag?: string;
 	/**
 	 * Value of the To header field.
 	 */
 	to: NameAddrHeader;
 	/**
-	 * Tag parameter of the To header field, with the same distinction between
-	 * `null` and `undefined` as {@link IncomingMessageParams.from_tag}.
+	 * Tag parameter of the To header field, with the same remark as
+	 * {@link IncomingMessageParams.fromTag}.
 	 */
-	to_tag?: string | null;
+	toTag?: string;
 	/**
-	 * Body of the message, an empty string when it carries none.
+	 * Body of the message, an empty string if it carries none.
 	 */
 	body: string;
 	/**
 	 * Interval (in seconds) of the Session-Expires header field.
 	 */
-	session_expires?: number;
+	sessionExpires?: number;
 	/**
 	 * Refresher parameter of the Session-Expires header field.
 	 */
-	session_expires_refresher?: string;
+	sessionExpiresRefresher?: string;
 	/**
 	 * Value of the Refer-To header field.
 	 */
-	refer_to?: Grammar.ReferToHeader;
+	referTo?: grammar.ReferToHeader;
 	/**
 	 * Value of the Replaces header field.
 	 */
-	replaces?: Grammar.ReplacesHeader;
+	replaces?: grammar.ReplacesHeader;
 	/**
 	 * Value of the Event header field.
 	 */
-	event?: Grammar.EventHeader;
+	event?: grammar.EventHeader;
 };
 
 /**
@@ -707,19 +695,19 @@ export type IncomingResponseParams = IncomingMessageParams & {
 	/**
 	 * Status code of the response, between 100 and 699.
 	 */
-	status_code: number;
+	statusCode: number;
 	/**
 	 * Reason phrase of the response, as the peer wrote it.
 	 */
-	reason_phrase: string;
+	reasonPhrase: string;
 };
 
 /**
- * Holds a received SIP request or response.
+ * A received SIP request or response.
  *
  * @remarks
  * - The application gets an {@link IncomingRequest} or an
- *   {@link IncomingResponse} rather than this class.
+ *   {@link IncomingResponse}, never this class on its own.
  */
 export class IncomingMessage {
 	// Header store operations.
@@ -732,14 +720,17 @@ export class IncomingMessage {
 	 * Insert a header of the given name and value into the last position of the
 	 * given header store.
 	 *
+	 * @param parsed - Parsed form of the value, if it is already known.
+	 *
 	 * @internal
 	 */
 	static addHeader(
 		headers: IncomingHeaders,
 		name: string,
-		value: string
+		value: string,
+		parsed?: unknown
 	): void {
-		const header: IncomingHeader = { raw: value };
+		const header: IncomingHeader = { raw: value, parsed };
 
 		name = headerize(name);
 
@@ -812,25 +803,25 @@ export class IncomingMessage {
 
 	/**
 	 * Parse the given header on the given index, caching the result. Returns
-	 * undefined if the header field is not present or cannot be parsed.
+	 * undefined if the header field is not present, the grammar has no rule
+	 * for it, or it cannot be parsed.
 	 *
 	 * @internal
 	 */
-	static parseHeader<T = unknown>(
+	static parseHeader<N extends string>(
 		headers: IncomingHeaders,
-		name: string,
+		name: N,
 		idx = 0
-	): T | undefined {
-		name = headerize(name);
-
-		const found = headers[name];
+	): grammar.HeaderResult<N> | undefined {
+		const canonical = headerize(name);
+		const found = headers[canonical];
 
 		if (!found) {
-			logger.debug(`header "${name}" not present`);
+			logger.debug(`header "${canonical}" not present`);
 
 			return undefined;
 		} else if (idx >= found.length) {
-			logger.debug(`not so many "${name}" headers present`);
+			logger.debug(`not so many "${canonical}" headers present`);
 
 			return undefined;
 		}
@@ -839,23 +830,33 @@ export class IncomingMessage {
 		const value = header.raw;
 
 		if (header.parsed) {
-			return header.parsed as T;
+			return header.parsed;
 		}
 
-		// Substitute '-' by '_' for grammar rule matching.
-		const parsed = Grammar.parse(value, name.replace(/-/g, '_'));
+		const rule =
+			grammar.HEADER_RULES[
+				name.toLowerCase() as keyof typeof grammar.HEADER_RULES
+			];
+
+		if (!rule) {
+			logger.debug(`no grammar rule for the "${canonical}" header field`);
+
+			return undefined;
+		}
+
+		const parsed = grammar.parse(value, rule);
 
 		if (parsed === -1) {
 			found.splice(idx, 1); // delete from headers
 			logger.debug(
-				`error parsing "${name}" header field with value "${value}"`
+				`error parsing "${canonical}" header field with value "${value}"`
 			);
 
 			return undefined;
 		} else {
 			header.parsed = parsed;
 
-			return parsed as T;
+			return parsed;
 		}
 	}
 
@@ -880,16 +881,16 @@ export class IncomingMessage {
 	/**
 	 * Value of the topmost Via header field.
 	 */
-	via?: Grammar.ViaHeader;
+	via?: grammar.ViaHeader;
 	/**
-	 * Branch parameter of the topmost Via header field, which identifies the
+	 * Branch parameter of the topmost Via header field. It identifies the
 	 * transaction.
 	 */
-	via_branch?: string;
+	viaBranch?: string;
 	/**
 	 * Value of the Call-ID header field.
 	 */
-	call_id?: string;
+	callId?: string;
 	/**
 	 * Sequence number of the CSeq header field.
 	 */
@@ -901,7 +902,7 @@ export class IncomingMessage {
 	/**
 	 * Tag parameter of the From header field.
 	 */
-	from_tag?: string | null;
+	fromTag?: string;
 	/**
 	 * Value of the To header field of the incoming SIP message.
 	 */
@@ -909,59 +910,59 @@ export class IncomingMessage {
 	/**
 	 * Tag parameter of the To header field.
 	 */
-	to_tag?: string | null;
+	toTag?: string;
 	/**
-	 * Body of the SIP message, an empty string when it carries none.
+	 * Body of the SIP message, an empty string if it carries none.
 	 */
 	body: string;
 	/**
-	 * Body parsed as a session description, `null` until
+	 * Body parsed as a session description, `undefined` until
 	 * {@link IncomingMessage.parseSDP} is called.
 	 *
 	 * @internal
 	 */
-	sdp: SDP | null;
+	sdp?: SDP;
 	/**
-	 * Interval (in seconds) of the Session-Expires header field, only set when
+	 * Interval (in seconds) of the Session-Expires header field. Only set if
 	 * the message carries one.
 	 */
-	session_expires?: number;
+	sessionExpires?: number;
 	/**
-	 * Refresher parameter of the Session-Expires header field, so which side
-	 * refreshes the session. Only set when the message carries one.
+	 * Refresher parameter of the Session-Expires header field. It tells which
+	 * side refreshes the session. Only set if the message carries one.
 	 */
-	session_expires_refresher?: string;
+	sessionExpiresRefresher?: string;
 	/**
-	 * Value of the Refer-To header field, only set when the message carries
+	 * Value of the Refer-To header field. Only set if the message carries
 	 * one.
 	 */
-	refer_to?: Grammar.ReferToHeader;
+	referTo?: grammar.ReferToHeader;
 	/**
-	 * Value of the Replaces header field, only set when the message carries
+	 * Value of the Replaces header field. Only set if the message carries
 	 * one.
 	 */
-	replaces?: Grammar.ReplacesHeader;
+	replaces?: grammar.ReplacesHeader;
 	/**
-	 * Value of the Event header field, only set when the message carries one.
+	 * Value of the Event header field. Only set if the message carries one.
 	 */
-	event?: Grammar.EventHeader;
+	event?: grammar.EventHeader;
 
 	constructor({
 		data,
 		headers,
 		method,
 		via,
-		via_branch,
-		call_id,
+		viaBranch,
+		callId,
 		cseq,
 		from,
-		from_tag,
+		fromTag,
 		to,
-		to_tag,
+		toTag,
 		body,
-		session_expires,
-		session_expires_refresher,
-		refer_to,
+		sessionExpires,
+		sessionExpiresRefresher,
+		referTo,
 		replaces,
 		event,
 	}: IncomingMessageParams) {
@@ -969,18 +970,17 @@ export class IncomingMessage {
 		this.headers = headers;
 		this.method = method;
 		this.via = via;
-		this.via_branch = via_branch;
-		this.call_id = call_id;
+		this.viaBranch = viaBranch;
+		this.callId = callId;
 		this.cseq = cseq;
 		this.from = from;
-		this.from_tag = from_tag;
+		this.fromTag = fromTag;
 		this.to = to;
-		this.to_tag = to_tag;
+		this.toTag = toTag;
 		this.body = body;
-		this.sdp = null;
-		this.session_expires = session_expires;
-		this.session_expires_refresher = session_expires_refresher;
-		this.refer_to = refer_to;
+		this.sessionExpires = sessionExpires;
+		this.sessionExpiresRefresher = sessionExpiresRefresher;
+		this.referTo = referTo;
 		this.replaces = replaces;
 		this.event = event;
 	}
@@ -1022,19 +1022,25 @@ export class IncomingMessage {
 	 * @param name - Header field name.
 	 * @param idx - Position among the header fields of that name.
 	 *
-	 * @returns `undefined` if the message has no such header field or it
-	 *   cannot be parsed.
+	 * @returns `undefined` if the message has no such header field, the
+	 *   grammar has no rule for it, or it cannot be parsed.
 	 *
 	 * @remarks
+	 * - The name picks the type of the result. It may be written in any case.
 	 * - The result is cached, so parsing the same header field again is cheap.
 	 *
 	 * @example
 	 * ```ts
-	 * const event = message.parseHeader<EventHeader>('event');
+	 * const event = message.parseHeader('event');
+	 *
+	 * console.log(event?.event);
 	 * ```
 	 */
-	parseHeader<T = unknown>(name: string, idx = 0): T | undefined {
-		return IncomingMessage.parseHeader<T>(this.headers, name, idx);
+	parseHeader<N extends string>(
+		name: N,
+		idx = 0
+	): grammar.HeaderResult<N> | undefined {
+		return IncomingMessage.parseHeader(this.headers, name, idx);
 	}
 
 	/**
@@ -1088,26 +1094,18 @@ export class IncomingRequest extends IncomingMessage {
 	 */
 	ruri: URI;
 	/**
-	 * Transport the request arrived through, `null` until the UA routes it.
+	 * Server transaction the request belongs to, `undefined` until the UA
+	 * creates it.
 	 *
 	 * @internal
 	 */
-	transport: Transport | null;
-	/**
-	 * Server transaction the request belongs to, `null` until the UA creates
-	 * it.
-	 *
-	 * @internal
-	 */
-	server_transaction: ServerTransactionLike | null;
+	serverTransaction?: ServerTransactionLike;
 
 	constructor({ context, ruri, ...params }: IncomingRequestParams) {
 		super(params);
 
 		this.context = context;
 		this.ruri = ruri;
-		this.transport = null;
-		this.server_transaction = null;
 	}
 
 	/**
@@ -1116,7 +1114,7 @@ export class IncomingRequest extends IncomingMessage {
 	 *
 	 * @param code - Status code of the response, between 100 and 699.
 	 * @param reason - Reason phrase. The one the IANA registry gives for the
-	 *   status code when not given.
+	 *   status code if not given.
 	 * @param extraHeaders - Whole `Name: value` header field lines to add to
 	 *   the response.
 	 * @param body - Body of the response, if any.
@@ -1137,9 +1135,9 @@ export class IncomingRequest extends IncomingMessage {
 	 */
 	reply(
 		code: number,
-		reason?: string | null,
-		extraHeaders?: string[] | null,
-		body?: string | null,
+		reason?: string,
+		extraHeaders?: string[],
+		body?: string,
 		onSuccess?: () => void,
 		onFailure?: () => void
 	): void {
@@ -1149,15 +1147,16 @@ export class IncomingRequest extends IncomingMessage {
 		// whose To header field is missing or unparseable.
 		let to = this.getHeader('To');
 
-		// NOTE: `code` is normalized into a local rather than onto the parameter
-		// itself, so that the `TypeError` below reports the value as it was given.
-		const statusCode: number | null = code || null;
+		// NOTE: `code` is normalized into a local and not onto the parameter
+		// itself, so that the `TypeError` below reports the value as it was
+		// given.
+		const statusCode: number | undefined = code || undefined;
 
-		reason = reason || null;
+		reason = reason || undefined;
 
 		// Validate code and reason values.
 		if (!statusCode || statusCode < 100 || statusCode > 699) {
-			throw new TypeError(`Invalid status_code: ${statusCode}`);
+			throw new TypeError(`Invalid statusCode: ${statusCode}`);
 		} else if (
 			reason &&
 			typeof reason !== 'string' &&
@@ -1165,10 +1164,10 @@ export class IncomingRequest extends IncomingMessage {
 			// kept as is for JavaScript callers passing a `String` object.
 			!((reason as unknown) instanceof String)
 		) {
-			throw new TypeError(`Invalid reason_phrase: ${reason}`);
+			throw new TypeError(`Invalid reasonPhrase: ${reason}`);
 		}
 
-		reason = reason || JsSIP_C.REASON_PHRASE[statusCode] || '';
+		reason = reason || REASON_PHRASE[statusCode] || '';
 		extraHeaders = cloneArray(extraHeaders);
 
 		if (this.context.configuration.extraHeaders) {
@@ -1197,15 +1196,15 @@ export class IncomingRequest extends IncomingMessage {
 			response += `Via: ${via}\r\n`;
 		}
 
-		if (!this.to_tag && statusCode > 100) {
+		if (!this.toTag && statusCode > 100) {
 			to += `;tag=${newTag()}`;
-		} else if (this.to_tag && !this.to.hasParam('tag')) {
-			to += `;tag=${this.to_tag}`;
+		} else if (this.toTag && !this.to.hasParam('tag')) {
+			to += `;tag=${this.toTag}`;
 		}
 
 		response += `To: ${to}\r\n`;
 		response += `From: ${this.getHeader('From')}\r\n`;
-		response += `Call-ID: ${this.call_id}\r\n`;
+		response += `Call-ID: ${this.callId}\r\n`;
 		response += `CSeq: ${this.cseq} ${this.method}\r\n`;
 
 		for (const header of extraHeaders) {
@@ -1219,7 +1218,7 @@ export class IncomingRequest extends IncomingMessage {
 					supported.push('timer');
 				}
 
-				if (this.context.contact.pub_gruu || this.context.contact.temp_gruu) {
+				if (this.context.contact.pubGruu || this.context.contact.tempGruu) {
 					supported.push('gruu');
 				}
 
@@ -1245,21 +1244,21 @@ export class IncomingRequest extends IncomingMessage {
 
 		// Allow and Accept.
 		if (this.method === Method.OPTIONS) {
-			response += `Allow: ${JsSIP_C.ALLOWED_METHODS}\r\n`;
-			response += `Accept: ${JsSIP_C.ACCEPTED_BODY_TYPES}\r\n`;
+			response += `Allow: ${ALLOWED_METHODS}\r\n`;
+			response += `Accept: ${ACCEPTED_BODY_TYPES}\r\n`;
 		} else if (statusCode === 405) {
-			response += `Allow: ${JsSIP_C.ALLOWED_METHODS}\r\n`;
+			response += `Allow: ${ALLOWED_METHODS}\r\n`;
 		} else if (statusCode === 415) {
-			response += `Accept: ${JsSIP_C.ACCEPTED_BODY_TYPES}\r\n`;
+			response += `Accept: ${ACCEPTED_BODY_TYPES}\r\n`;
 		}
 
 		response += `Supported: ${supported}\r\n`;
 
 		if (body) {
-			const length = str_utf8_length(body);
+			const length = strUtf8Length(body);
 
-			// Only label the body when the caller did not, or the response would
-			// carry two Content-Type header fields.
+			// Only label the body if the caller did not. Two Content-Type header
+			// fields would otherwise go out.
 			if (
 				!extraHeaders.some(header => /^\s*(content-type|c)\s*:/i.test(header))
 			) {
@@ -1272,7 +1271,7 @@ export class IncomingRequest extends IncomingMessage {
 			response += `Content-Length: ${0}\r\n\r\n`;
 		}
 
-		this.server_transaction!.receiveResponse(
+		this.serverTransaction!.receiveResponse(
 			statusCode,
 			response,
 			onSuccess,
@@ -1286,7 +1285,7 @@ export class IncomingRequest extends IncomingMessage {
 	 *
 	 * @param code - Status code of the response, between 100 and 699.
 	 * @param reason - Reason phrase. The one the IANA registry gives for the
-	 *   status code when not given.
+	 *   status code if not given.
 	 *
 	 * @throws
 	 * - `TypeError` if `code` is not between 100 and 699.
@@ -1297,12 +1296,12 @@ export class IncomingRequest extends IncomingMessage {
 	 *
 	 * @internal
 	 */
-	reply_sl(code: number | null = null, reason: string | null = null): void {
+	replyStateless(code: number, reason?: string): void {
 		const vias = this.getHeaders('via');
 
 		// Validate code and reason values.
 		if (!code || code < 100 || code > 699) {
-			throw new TypeError(`Invalid status_code: ${code}`);
+			throw new TypeError(`Invalid statusCode: ${code}`);
 		} else if (
 			reason &&
 			typeof reason !== 'string' &&
@@ -1310,10 +1309,10 @@ export class IncomingRequest extends IncomingMessage {
 			// kept as is for JavaScript callers passing a `String` object.
 			!((reason as unknown) instanceof String)
 		) {
-			throw new TypeError(`Invalid reason_phrase: ${reason}`);
+			throw new TypeError(`Invalid reasonPhrase: ${reason}`);
 		}
 
-		reason = reason || JsSIP_C.REASON_PHRASE[code] || '';
+		reason = reason || REASON_PHRASE[code] || '';
 
 		let response = `SIP/2.0 ${code} ${reason}\r\n`;
 
@@ -1326,15 +1325,15 @@ export class IncomingRequest extends IncomingMessage {
 		// whose To header field is missing or unparseable.
 		let to = this.getHeader('To');
 
-		if (!this.to_tag && code > 100) {
+		if (!this.toTag && code > 100) {
 			to += `;tag=${newTag()}`;
-		} else if (this.to_tag && !this.to.hasParam('tag')) {
-			to += `;tag=${this.to_tag}`;
+		} else if (this.toTag && !this.to.hasParam('tag')) {
+			to += `;tag=${this.toTag}`;
 		}
 
 		response += `To: ${to}\r\n`;
 		response += `From: ${this.getHeader('From')}\r\n`;
-		response += `Call-ID: ${this.call_id}\r\n`;
+		response += `Call-ID: ${this.callId}\r\n`;
 		response += `CSeq: ${this.cseq} ${this.method}\r\n`;
 
 		if (this.context.configuration.extraHeaders) {
@@ -1345,7 +1344,7 @@ export class IncomingRequest extends IncomingMessage {
 
 		response += `Content-Length: ${0}\r\n\r\n`;
 
-		this.transport!.send(response);
+		this.context.transport.send(response);
 	}
 }
 
@@ -1356,20 +1355,16 @@ export class IncomingResponse extends IncomingMessage {
 	/**
 	 * Status code of the response, between 100 and 699.
 	 */
-	status_code: number;
+	statusCode: number;
 	/**
 	 * Reason phrase of the response, as the peer wrote it.
 	 */
-	reason_phrase: string;
+	reasonPhrase: string;
 
-	constructor({
-		status_code,
-		reason_phrase,
-		...params
-	}: IncomingResponseParams) {
+	constructor({ statusCode, reasonPhrase, ...params }: IncomingResponseParams) {
 		super(params);
 
-		this.status_code = status_code;
-		this.reason_phrase = reason_phrase;
+		this.statusCode = statusCode;
+		this.reasonPhrase = reasonPhrase;
 	}
 }

@@ -1,9 +1,13 @@
 /**
  * Configuration for Typedoc.
  *
- * NOTE: The entry points are the sources rather than the built
- * `lib/JsSIP.d.ts`, so that the documentation is the one written inline in the
- * sources and it can be generated without building first.
+ * NOTE: The entry points are the sources and not the built
+ * `lib/JsSIP.d.ts`. The documentation is then the one written inline in the
+ * sources, and it can be generated without building first.
+ *
+ * NOTE: There is no `entryPoints`. Typedoc reads them from the `typedoc`
+ * condition of each entry of `exports` in `package.json`. The public modules
+ * are listed once, as in rtp.js.
  *
  * NOTE: There is one entry point per module, so that each one gets its own
  * page and names only have to be unique within a module. A single entry point
@@ -11,22 +15,13 @@
  * `TerminationCode`, `AcceptOptions` and `RejectOptions` ambiguous.
  * The name of the page comes from the `@module` tag at the top of the file.
  *
- * NOTE: They are the modules the `exports` of `package.json` name, which is
- * what an application can import. `lint()` in `npm-scripts.mjs` checks that
- * the two lists say the same thing.
- *
- * NOTE: Typedoc can take them from a `typedoc` condition in those exports
- * instead, which is how rtp.js has one list rather than two. It cannot here,
- * since the deprecated `./lib/x` entries would bring every module they name
- * into the documentation along with them.
- *
  * NOTE: `validation.notDocumented` plus `treatWarningsAsErrors` make
  * `npm run docs:check` fail when anything an entry point exports is
- * undocumented. Modules are added to `entryPoints` as they are documented.
+ * undocumented.
  *
  * NOTE: `intentionallyNotExported` silences `validation.notExported` for the
- * types that public members refer to but that are declared in a module which
- * is not an entry point.
+ * types that public members refer to but that are declared outside an entry
+ * point.
  *
  * NOTE: `projectDocuments` is not set on purpose. The README is already the
  * landing page through `readme`.
@@ -34,25 +29,6 @@
 
 /** @type {Partial<import('typedoc').TypeDocOptions>} */
 const config = {
-	entryPoints: [
-		'src/Constants.ts',
-		'src/Exceptions.ts',
-		'src/Message.ts',
-		'src/NameAddrHeader.ts',
-		'src/Notifier.ts',
-		'src/Options.ts',
-		'src/Registrator.ts',
-		'src/RTCSession.ts',
-		'src/RTCSession/DTMF.ts',
-		'src/RTCSession/Info.ts',
-		'src/RTCSession/ReferSubscriber.ts',
-		'src/SIPMessage.ts',
-		'src/Socket.ts',
-		'src/Subscriber.ts',
-		'src/UA.ts',
-		'src/URI.ts',
-		'src/WebSocketInterface.ts',
-	],
 	out: 'docs',
 	skipErrorChecking: false,
 	exclude: ['src/**/*.d.ts', 'src/test/**/*.ts'],
@@ -72,6 +48,8 @@ const config = {
 	searchInComments: true,
 	readme: 'README.md',
 	intentionallyNotExported: [
+		// The constraint of the event map of `EnhancedEventEmitter`.
+		'Events',
 		// Not part of the public API.
 		'UAContext',
 		'UACore',
@@ -79,13 +57,9 @@ const config = {
 		'TransportConnectingEvent',
 		'TransportConnectedEvent',
 		'TransportDisconnectedEvent',
-		// Declared in `Grammar.ts`, which is not an entry point.
-		'Grammar',
-		'StatusLine',
-		'ViaHeader',
-		'ReplacesHeader',
-		'EventHeader',
-		'ReferToHeader',
+		'ParsedHeaders',
+		// Declared in the generated `GrammarParser.d.ts`.
+		'StartRuleNames',
 	],
 	validation: {
 		notExported: true,

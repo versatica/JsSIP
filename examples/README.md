@@ -26,7 +26,7 @@ sip:alice@localhost   sip:bob@localhost   sip:carol@localhost
 An application reaches it by swapping the socket for a WebSocket one:
 
 ```js
-const socket = new JsSIP.WebSocketInterface('ws://localhost:9090');
+const socket = new JsSIP.WebSocketHandler('ws://localhost:9090');
 const ua = new JsSIP.UA({
   sockets: socket,
   uri: 'sip:alice@localhost',

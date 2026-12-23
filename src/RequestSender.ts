@@ -1,14 +1,13 @@
-import { Method } from './Constants';
+import { Method } from './constants.js';
 import {
 	DigestAuthentication,
 	type DigestChallenge,
-} from './DigestAuthentication';
-import { EnhancedEventEmitter } from './enhancedEvents';
-import { Logger } from './Logger';
-import type { IncomingResponse, OutgoingRequest } from './SIPMessage';
-import type { ClientTransaction } from './Transactions';
-import { Status as UAStatus } from './UA';
-import type { UACore } from './UACore';
+} from './DigestAuthentication.js';
+import { EnhancedEventEmitter } from './enhancedEvents.js';
+import { Logger } from './Logger.js';
+import type { IncomingResponse, OutgoingRequest } from './SIPMessage.js';
+import type { ClientTransaction } from './Transactions.js';
+import type { UACore } from './UACore.js';
 
 const logger = new Logger('RequestSender');
 
@@ -25,12 +24,12 @@ export type RequestSenderEvents = {
 
 export class RequestSender extends EnhancedEventEmitter<RequestSenderEvents> {
 	/**
-	 * Not set by the constructor. Set by `send()`, which every applicant
-	 * calls right after construction.
+	 * Not set by the constructor. `send()` sets it, and every applicant
+	 * calls `send()` right after construction.
 	 */
 	clientTransaction?: ClientTransaction;
-	#ua: UACore;
-	#method: string;
+	readonly #ua: UACore;
+	readonly #method: string;
 	#request: OutgoingRequest;
 	#auth?: DigestAuthentication;
 	#challenged = false;
@@ -53,7 +52,7 @@ export class RequestSender extends EnhancedEventEmitter<RequestSenderEvents> {
 		// NOTE: Only on the first attempt, since a challenge re-enters here.
 		if (
 			!this.clientTransaction &&
-			this.#ua.status === UAStatus.USER_CLOSED &&
+			this.#ua.status === 'userClosed' &&
 			this.#method !== Method.BYE &&
 			this.#method !== Method.ACK
 		) {
@@ -92,7 +91,7 @@ export class RequestSender extends EnhancedEventEmitter<RequestSenderEvents> {
 	#receiveResponse(response: IncomingResponse): void {
 		let challenge: DigestChallenge | undefined;
 		let authorizationHeaderName: string;
-		const statusCode = response.status_code;
+		const statusCode = response.statusCode;
 		const credentials = this.#ua.credentials;
 
 		// Authentication. Authenticate once, the _challenged_ flag is used to
@@ -102,7 +101,7 @@ export class RequestSender extends EnhancedEventEmitter<RequestSenderEvents> {
 			(credentials.password !== undefined || credentials.ha1 !== undefined)
 		) {
 			// Get and parse the appropriate WWW-Authenticate or Proxy-Authenticate header.
-			if (response.status_code === 401) {
+			if (response.statusCode === 401) {
 				challenge = response.parseHeader('www-authenticate');
 				authorizationHeaderName = 'authorization';
 			} else {
@@ -113,7 +112,7 @@ export class RequestSender extends EnhancedEventEmitter<RequestSenderEvents> {
 			// Verify it seems a valid challenge.
 			if (!challenge) {
 				logger.debug(
-					`${response.status_code} with wrong or missing challenge, cannot authenticate`
+					`${response.statusCode} with wrong or missing challenge, cannot authenticate`
 				);
 				this.emit('@receiveresponse', response);
 

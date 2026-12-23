@@ -1,8 +1,8 @@
-import { buildResponse, header, method } from './sipMessage';
-import TestSocket from './TestSocket';
+import { buildResponse, header, method } from './sipMessage.js';
+import TestSocket from './TestSocket.js';
 
 export type RegistrarOptions = {
-	// The lifetime granted, when it is not the one the UA asked for.
+	// The lifetime granted, if it is not the one the UA asked for.
 	expires?: number;
 	pubGruu?: string;
 	tempGruu?: string;

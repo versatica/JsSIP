@@ -1,20 +1,22 @@
 import { once } from 'events';
 import { setTimeout as delay } from 'timers/promises';
-import type { Originator } from '../../Constants';
-import type { DialogRequestOptions } from '../../Dialog';
+import type { Originator } from '../../common.js';
+import type { DialogRequestOptions } from '../../Dialog.js';
 import type {
 	DialogRequestSender,
 	DialogRequestSenderEvents,
-} from '../../Dialog/RequestSender';
-import { EnhancedEventEmitter } from '../../enhancedEvents';
-import { UA } from '../../JsSIP';
-import type { RTCSession } from '../../RTCSession';
+} from '../../Dialog/RequestSender.js';
+import { EnhancedEventEmitter } from '../../enhancedEvents.js';
+import type { RTCSession } from '../../RTCSession.js';
 import {
 	DEFAULT_DURATION_MS,
 	DTMF,
 	MIN_DURATION_MS,
-} from '../../RTCSession/DTMF';
-import type { IncomingRequest, IncomingResponse } from '../../SIPMessage';
+} from '../../RTCSession/DTMF.js';
+import type { MediaKinds } from '../../RTCSession/MediaHandler.js';
+import { WebRTCMediaHandler } from '../../RTCSession/WebRTCMediaHandler.js';
+import type { IncomingRequest, IncomingResponse } from '../../SIPMessage.js';
+import { UA } from '../../UA.js';
 import {
 	body,
 	buildRequest,
@@ -22,12 +24,12 @@ import {
 	header,
 	method,
 	status,
-} from '../include/sipMessage';
-import TestSocket from '../include/TestSocket';
-import { startUA, stopUA } from '../include/ua';
-import { installWebRTC, sdp } from '../include/webrtc';
+} from '../include/sipMessage.js';
+import TestSocket from '../include/TestSocket.js';
+import { startUA, stopUA } from '../include/ua.js';
+import { fakeTracks, installWebRTC, sdp } from '../include/webrtc.js';
 
-import '../include/common';
+import '../include/common.js';
 
 const CONTENT_TYPE = 'application/dtmf-relay';
 
@@ -78,7 +80,7 @@ class FakeSession {
 	}
 
 	/**
-	 * The sender of the INFO, which the test reports through.
+	 * The sender of the INFO. The test reports through it.
 	 */
 	get sender(): FakeRequestSender {
 		return this.sent[0]!.sender;
@@ -90,17 +92,17 @@ class FakeSession {
  * so that what the tone reports lands in the fake session.
  */
 function createDTMF(session: FakeSession): DTMF {
-	const dtmf = new DTMF();
+	const dtmf = new DTMF({
+		createRequestSender: (sentMethod, options) => {
+			const sender = new FakeRequestSender();
 
-	dtmf.on('@getrequestsender', (name, options, callback) => {
-		const sender = new FakeRequestSender();
+			session.sent.push({ method: sentMethod, options, sender });
 
-		session.sent.push({ method: name, options, sender });
-
-		callback(sender as unknown as DialogRequestSender);
+			return sender as unknown as DialogRequestSender;
+		},
 	});
 
-	dtmf.on('@newdtmf', originator => {
+	dtmf.on('@newdtmf', ({ originator }) => {
 		session.reported.push({ originator, dtmf });
 	});
 
@@ -112,8 +114,7 @@ function createDTMF(session: FakeSession): DTMF {
 }
 
 /**
- * Stands in for a received INFO, of which a tone only reads the body and
- * which it only answers.
+ * Stands in for a received INFO. A tone only reads its body and answers it.
  */
 class FakeRequest {
 	// Status codes this request has been answered with, in order.
@@ -137,7 +138,7 @@ describe('DTMF.send()', () => {
 	test('the INFO carries the tone and the duration', () => {
 		const session = new FakeSession();
 
-		createDTMF(session).send('1', { duration: 250 });
+		createDTMF(session).send({ tone: '1', duration: 250 });
 
 		expect(session.sent).toHaveLength(1);
 		expect(session.sent[0]!.method).toBe('INFO');
@@ -150,7 +151,8 @@ describe('DTMF.send()', () => {
 	test('extra header fields are kept ahead of the content type', () => {
 		const session = new FakeSession();
 
-		createDTMF(session).send('1', {
+		createDTMF(session).send({
+			tone: '1',
 			duration: 100,
 			extraHeaders: ['X-Foo: bar'],
 		});
@@ -165,7 +167,7 @@ describe('DTMF.send()', () => {
 		const session = new FakeSession();
 		const dtmf = createDTMF(session);
 
-		dtmf.send('d', { duration: 100 });
+		dtmf.send({ tone: 'd', duration: 100 });
 
 		expect(dtmf.tone).toBe('D');
 		expect(session.info.body).toBe('Signal=D\r\nDuration=100');
@@ -175,7 +177,7 @@ describe('DTMF.send()', () => {
 		const session = new FakeSession();
 		const dtmf = createDTMF(session);
 
-		dtmf.send(7, { duration: 100 });
+		dtmf.send({ tone: 7, duration: 100 });
 
 		expect(dtmf.tone).toBe('7');
 	});
@@ -184,9 +186,9 @@ describe('DTMF.send()', () => {
 		const session = new FakeSession();
 		const dtmf = createDTMF(session);
 
-		expect(dtmf.direction).toBeNull();
+		expect(dtmf.direction).toBeUndefined();
 
-		dtmf.send('1', { duration: 100 });
+		dtmf.send({ tone: '1', duration: 100 });
 
 		expect(session.reported).toHaveLength(1);
 		expect(session.reported[0]!.originator).toBe('local');
@@ -198,13 +200,13 @@ describe('DTMF.send()', () => {
 		const session = new FakeSession();
 
 		for (const tone of ['X', '12', '', ' 1']) {
-			expect(() => createDTMF(session).send(tone)).toThrow(TypeError);
+			expect(() => createDTMF(session).send({ tone: tone })).toThrow(TypeError);
 		}
 
 		// Anything that is neither a string nor a number is refused outright.
-		expect(() => createDTMF(session).send(null as unknown as string)).toThrow(
-			TypeError
-		);
+		expect(() =>
+			createDTMF(session).send({ tone: null as unknown as string })
+		).toThrow(TypeError);
 
 		expect(session.sent).toHaveLength(0);
 	});
@@ -213,7 +215,7 @@ describe('DTMF.send()', () => {
 		const session = new FakeSession();
 
 		expect(() =>
-			createDTMF(session).send(undefined as unknown as string)
+			createDTMF(session).send({ tone: undefined as unknown as string })
 		).toThrow(TypeError);
 	});
 
@@ -226,7 +228,7 @@ describe('DTMF.send()', () => {
 		dtmf.on('succeeded', event => outcomes.push(event));
 		dtmf.on('failed', event => outcomes.push(event));
 
-		dtmf.send('1', { duration: 100 });
+		dtmf.send({ tone: '1', duration: 100 });
 		session.sender.emit('@successresponse', RESPONSE);
 
 		expect(outcomes).toEqual([{ originator: 'remote', response: RESPONSE }]);
@@ -240,7 +242,7 @@ describe('DTMF.send()', () => {
 
 		dtmf.on('failed', event => outcomes.push(event));
 
-		dtmf.send('1', { duration: 100 });
+		dtmf.send({ tone: '1', duration: 100 });
 
 		session.sender.emit('@errorresponse', RESPONSE);
 
@@ -250,7 +252,7 @@ describe('DTMF.send()', () => {
 	test('a failure of the request itself is handed back to the session', () => {
 		const session = new FakeSession();
 
-		createDTMF(session).send('1', { duration: 100 });
+		createDTMF(session).send({ tone: '1', duration: 100 });
 
 		session.sender.emit('@transporterror');
 		session.sender.emit('@requesttimeout');
@@ -260,13 +262,13 @@ describe('DTMF.send()', () => {
 	});
 });
 
-describe('DTMF.init_incoming()', () => {
+describe('DTMF.initIncoming()', () => {
 	test('the INFO is answered and the tone reported', () => {
 		const session = new FakeSession();
 		const dtmf = createDTMF(session);
 		const request = new FakeRequest('Signal=5\r\nDuration=250');
 
-		dtmf.init_incoming(request.asRequest);
+		dtmf.initIncoming(request.asRequest);
 
 		expect(request.replies).toEqual([200]);
 		expect(dtmf.direction).toBe('incoming');
@@ -281,7 +283,7 @@ describe('DTMF.init_incoming()', () => {
 		const session = new FakeSession();
 		const dtmf = createDTMF(session);
 
-		dtmf.init_incoming(new FakeRequest('Signal=*').asRequest);
+		dtmf.initIncoming(new FakeRequest('Signal=*').asRequest);
 
 		expect(dtmf.tone).toBe('*');
 		expect(dtmf.duration).toBe(DEFAULT_DURATION_MS);
@@ -291,7 +293,7 @@ describe('DTMF.init_incoming()', () => {
 		const session = new FakeSession();
 		const request = new FakeRequest('what you will');
 
-		createDTMF(session).init_incoming(request.asRequest);
+		createDTMF(session).initIncoming(request.asRequest);
 
 		expect(request.replies).toEqual([200]);
 		expect(session.reported).toHaveLength(0);
@@ -380,21 +382,29 @@ class PeerSocket extends TestSocket {
 }
 
 /**
+ * The media of one call, as the application builds it.
+ *
+ * @remarks
+ * - Every call and every answer needs its own handler.
+ */
+function handler(kinds: MediaKinds = { audio: true }): WebRTCMediaHandler {
+	return new WebRTCMediaHandler({ tracks: fakeTracks(kinds) });
+}
+
+/**
  * Places a call and resolves once it is confirmed.
  */
 async function establish(socket: PeerSocket): Promise<[UA, RTCSession]> {
 	const ua = new UA({
 		sockets: socket,
 		uri: LOCAL_URI,
-		contact_uri: LOCAL_CONTACT,
+		contactUri: LOCAL_CONTACT,
 		register: false,
 	});
 
 	await startUA(ua);
 
-	const session = ua.call(PEER_URI, {
-		mediaConstraints: { audio: true, video: false },
-	});
+	const session = ua.call({ target: PEER_URI, mediaHandler: handler() });
 
 	await once(session, 'confirmed');
 
@@ -451,7 +461,7 @@ describe('DTMF within a session', () => {
 
 		// A duration below the minimum, so that the clamping RTCSession does
 		// before handing the tone over shows up on the wire.
-		session.sendDTMF('1a#', { duration: 1, interToneGap: 50 });
+		session.sendDTMF({ tones: '1a#', duration: 1, interToneGap: 50 });
 
 		const infos = await untilSent(socket, 3);
 
@@ -478,7 +488,7 @@ describe('DTMF within a session', () => {
 		const socket = new PeerSocket();
 		const [ua, session] = await establish(socket);
 
-		session.sendDTMF('123', { duration: 70, interToneGap: 50 });
+		session.sendDTMF({ tones: '123', duration: 70, interToneGap: 50 });
 
 		await untilSent(socket, 1);
 
@@ -506,7 +516,7 @@ describe('DTMF within a session', () => {
 
 		const reported = collectDTMF(session);
 
-		session.sendDTMF('123', { duration: 70, interToneGap: 50 });
+		session.sendDTMF({ tones: '123', duration: 70, interToneGap: 50 });
 
 		const [outcome] = await once(reported[0]!.dtmf, 'failed');
 

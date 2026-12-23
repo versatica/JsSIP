@@ -1,44 +1,40 @@
-import { Method } from './Constants';
-import { DialogRequestSender } from './Dialog/RequestSender';
-import { EnhancedEventEmitter } from './enhancedEvents';
-import { Logger } from './Logger';
-import { NameAddrHeader } from './NameAddrHeader';
+import { Method } from './constants.js';
+import { DialogRequestSender } from './Dialog/RequestSender.js';
+import { EnhancedEventEmitter } from './enhancedEvents.js';
+import { Logger } from './Logger.js';
 import {
 	type IncomingMessage,
 	type IncomingRequest,
 	IncomingResponse,
 	OutgoingRequest,
-} from './SIPMessage';
-import { Status as TransactionStatus } from './Transactions';
-import type { UACore } from './UACore';
-import { URI } from './URI';
-import { cloneArray } from './Utils';
+} from './SIPMessage.js';
+import type { UACore } from './UACore.js';
+import { URI } from './URI.js';
+import { cloneArray } from './utils.js';
 
 const logger = new Logger('Dialog');
 
 /**
  * Dialog states.
  */
-export enum Status {
-	EARLY = 1,
-	CONFIRMED = 2,
-	TERMINATED = 3,
-}
+export type Status = 'early' | 'confirmed' | 'terminated';
 
 /**
  * Why a dialog could not be created. Reported by the `DialogError` carrying
  * it, both as its `reason` and as its `message`.
  */
 export enum DialogErrorReason {
-	NO_CONTACT = 'missing Contact header field',
-	NO_ID = 'missing Call-ID or tags',
+	MISSING_CONTACT = 'missing Contact header field',
+	MISSING_CALL_ID = 'missing Call-ID',
+	MISSING_LOCAL_TAG = 'missing local tag',
+	MISSING_REMOTE_TAG = 'missing remote tag',
 }
 
 /**
  * Thrown by `Dialog.Create()` when the message cannot establish a dialog.
  */
 export class DialogError extends Error {
-	override name = 'DIALOG_ERROR';
+	override name = 'DialogError';
 	readonly reason: DialogErrorReason;
 
 	constructor(reason: DialogErrorReason) {
@@ -46,6 +42,16 @@ export class DialogError extends Error {
 
 		this.reason = reason;
 	}
+}
+
+/**
+ * The error a dialog that cannot be created is turned down with, logged as
+ * it is built so that the log and the error say the same thing.
+ */
+function dialogError(reason: DialogErrorReason, type: DialogType): DialogError {
+	logger.warn('Create() | cannot create %s dialog [reason:%s]', type, reason);
+
+	return new DialogError(reason);
 }
 
 /**
@@ -59,7 +65,7 @@ export type DialogType = 'UAS' | 'UAC';
 
 /**
  * Dialog id, as
- * [RFC 3261 Section 12.1](https://datatracker.ietf.org/doc/html/rfc3261#section-12.1)
+ * [RFC 3261 section 12.1](https://datatracker.ietf.org/doc/html/rfc3261#section-12.1)
  * defines it.
  *
  * @remarks
@@ -67,25 +73,24 @@ export type DialogType = 'UAS' | 'UAC';
  */
 export class DialogId {
 	/**
-	 * @param call_id - Value of the Call-ID header field of the request that
+	 * @param callId - Value of the Call-ID header field of the request that
 	 *   created the dialog.
-	 * @param local_tag - The local tag, so the one of the From header field
+	 * @param localTag - The local tag, so the one of the From header field
 	 *   for a UAC and the one of the To header field for a UAS.
-	 * @param remote_tag - The remote tag, so the one of the To header field
+	 * @param remoteTag - The remote tag, so the one of the To header field
 	 *   for a UAC and the one of the From header field for a UAS.
 	 */
 	constructor(
-		readonly call_id: string,
-		readonly local_tag: string,
-		readonly remote_tag: string
+		readonly callId: string,
+		readonly localTag: string,
+		readonly remoteTag: string
 	) {}
 
 	/**
-	 * The three of them concatenated, which is the key the UA indexes dialogs
-	 * by.
+	 * The three of them concatenated. The UA indexes dialogs by it.
 	 */
 	toString(): string {
-		return `${this.call_id}${this.local_tag}${this.remote_tag}`;
+		return `${this.callId}${this.localTag}${this.remoteTag}`;
 	}
 }
 
@@ -93,8 +98,8 @@ export class DialogId {
  * Options accepted by `sendRequest()` and `createRequestSender()`.
  */
 export type DialogRequestOptions = {
-	extraHeaders?: string[] | null;
-	body?: string | null;
+	extraHeaders?: string[];
+	body?: string;
 };
 
 /**
@@ -118,35 +123,27 @@ export class Dialog extends EnhancedEventEmitter<DialogEvents> {
 		ua: UACore,
 		message: IncomingMessage,
 		type: DialogType,
-		state: Status = Status.CONFIRMED
+		state: Status = 'confirmed'
 	): Dialog {
 		if (!message.hasHeader('contact')) {
-			const error = new DialogError(DialogErrorReason.NO_CONTACT);
-
-			logger.warn(
-				'Create() | cannot create %s dialog [reason:%s]',
-				type,
-				error.reason
-			);
-
-			throw error;
+			throw dialogError(DialogErrorReason.MISSING_CONTACT, type);
 		}
 
 		// RFC 3261 12.1.1 and 12.1.2.
-		const callId = message.call_id;
-		const localTag = type === 'UAS' ? message.to_tag : message.from_tag;
-		const remoteTag = type === 'UAS' ? message.from_tag : message.to_tag;
+		const callId = message.callId;
+		const localTag = type === 'UAS' ? message.toTag : message.fromTag;
+		const remoteTag = type === 'UAS' ? message.fromTag : message.toTag;
 
-		if (!callId || !localTag || !remoteTag) {
-			const error = new DialogError(DialogErrorReason.NO_ID);
+		if (!callId) {
+			throw dialogError(DialogErrorReason.MISSING_CALL_ID, type);
+		}
 
-			logger.warn(
-				'Create() | cannot create %s dialog [reason:%s]',
-				type,
-				error.reason
-			);
+		if (!localTag) {
+			throw dialogError(DialogErrorReason.MISSING_LOCAL_TAG, type);
+		}
 
-			throw error;
+		if (!remoteTag) {
+			throw dialogError(DialogErrorReason.MISSING_REMOTE_TAG, type);
 		}
 
 		return new Dialog(
@@ -158,7 +155,7 @@ export class Dialog extends EnhancedEventEmitter<DialogEvents> {
 		);
 	}
 
-	#ua: UACore;
+	readonly #ua: UACore;
 	#uacPendingReply = false;
 	#uasPendingReply = false;
 	// CSeq carried by the ACK of the INVITE of each direction.
@@ -168,17 +165,17 @@ export class Dialog extends EnhancedEventEmitter<DialogEvents> {
 	// an incoming request.
 	#localSeqnum?: number;
 	#remoteSeqnum?: number;
-	#id: DialogId;
+	readonly #id: DialogId;
 	#state: Status;
-	#localUri: URI;
-	#remoteUri: URI;
+	readonly #localUri: URI;
+	readonly #remoteUri: URI;
 	#remoteTarget: URI;
 	#routeSet: string[];
 
 	/**
-	 * Private so that a dialog can only be built through `Create()`, which
-	 * is the one that rejects a message that cannot establish one. That is what
-	 * lets every field above be definitely assigned.
+	 * Private so that a dialog can only be built through `Create()`. That one
+	 * rejects a message that cannot establish a dialog, and so every field
+	 * above is definitely assigned.
 	 */
 	private constructor(
 		ua: UACore,
@@ -193,19 +190,19 @@ export class Dialog extends EnhancedEventEmitter<DialogEvents> {
 		this.#id = id;
 
 		if (message instanceof IncomingResponse) {
-			state = message.status_code < 200 ? Status.EARLY : Status.CONFIRMED;
+			state = message.statusCode < 200 ? 'early' : 'confirmed';
 		}
 
 		// NOTE: The non-null assertions below throw if a mandatory header field
 		// is missing or unparseable.
-		const contact = message.parseHeader<NameAddrHeader>('contact')!;
+		const contact = message.parseHeader('contact')!;
 
 		// RFC 3261 12.1.1.
 		if (type === 'UAS') {
 			this.#state = state;
 			this.#remoteSeqnum = message.cseq;
-			this.#localUri = message.parseHeader<NameAddrHeader>('to')!.uri;
-			this.#remoteUri = message.parseHeader<NameAddrHeader>('from')!.uri;
+			this.#localUri = message.parseHeader('to')!.uri;
+			this.#remoteUri = message.parseHeader('from')!.uri;
 			this.#remoteTarget = contact.uri;
 			this.#routeSet = message.getHeaders('record-route');
 			this.#incomingAckSeqnum = message.cseq;
@@ -215,8 +212,8 @@ export class Dialog extends EnhancedEventEmitter<DialogEvents> {
 		else {
 			this.#state = state;
 			this.#localSeqnum = message.cseq;
-			this.#localUri = message.parseHeader<NameAddrHeader>('from')!.uri;
-			this.#remoteUri = message.parseHeader<NameAddrHeader>('to')!.uri;
+			this.#localUri = message.parseHeader('from')!.uri;
+			this.#remoteUri = message.parseHeader('to')!.uri;
 			this.#remoteTarget = contact.uri;
 			this.#routeSet = message.getHeaders('record-route').reverse();
 			this.#incomingAckSeqnum = undefined;
@@ -224,7 +221,7 @@ export class Dialog extends EnhancedEventEmitter<DialogEvents> {
 		}
 
 		logger.debug(
-			`new ${type} dialog created with status ${this.#state === Status.EARLY ? 'EARLY' : 'CONFIRMED'}`
+			`new ${type} dialog created with status ${this.#state === 'early' ? 'EARLY' : 'CONFIRMED'}`
 		);
 	}
 
@@ -232,39 +229,24 @@ export class Dialog extends EnhancedEventEmitter<DialogEvents> {
 		return this.#id;
 	}
 
-	/**
-	 * `Dialog/RequestSender` reads it.
-	 */
-	get ua(): UACore {
-		return this.#ua;
-	}
-
-	get local_seqnum(): number | undefined {
-		return this.#localSeqnum;
-	}
-
-	set local_seqnum(num: number | undefined) {
+	set localSeqnum(num: number | undefined) {
 		this.#localSeqnum = num;
 	}
 
-	get uac_pending_reply(): boolean {
+	get uacPendingReply(): boolean {
 		return this.#uacPendingReply;
 	}
 
-	set uac_pending_reply(pending: boolean) {
-		this.#uacPendingReply = pending;
-	}
-
-	get uas_pending_reply(): boolean {
+	get uasPendingReply(): boolean {
 		return this.#uasPendingReply;
 	}
 
 	isTerminated(): boolean {
-		return this.#state === Status.TERMINATED;
+		return this.#state === 'terminated';
 	}
 
 	update(message: IncomingMessage, type: DialogType): void {
-		this.#state = Status.CONFIRMED;
+		this.#state = 'confirmed';
 
 		logger.debug(`dialog ${this.#id.toString()}  changed to CONFIRMED state`);
 
@@ -277,7 +259,7 @@ export class Dialog extends EnhancedEventEmitter<DialogEvents> {
 	terminate(): void {
 		logger.debug(`dialog ${this.#id.toString()} deleted`);
 
-		this.#state = Status.TERMINATED;
+		this.#state = 'terminated';
 		this.emit('@closed');
 	}
 
@@ -294,7 +276,7 @@ export class Dialog extends EnhancedEventEmitter<DialogEvents> {
 		const extraHeaders = cloneArray(options.extraHeaders);
 		const body = options.body || undefined;
 		const request = this.#createRequest(method, extraHeaders, body);
-		const requestSender = new DialogRequestSender(this, request);
+		const requestSender = new DialogRequestSender(this.#ua, request);
 
 		// Increase the local CSeq on authentication.
 		//
@@ -305,10 +287,43 @@ export class Dialog extends EnhancedEventEmitter<DialogEvents> {
 			// number.
 			this.#localSeqnum = (this.#localSeqnum ?? 0) + 1;
 
-			// In case of re-INVITE store outgoing ack_seqnum for its CANCEL or ACK.
+			// In case of re-INVITE store outgoing ackSeqnum for its CANCEL or ACK.
 			if (request.method === Method.INVITE) {
 				this.#outgoingAckSeqnum = this.#localSeqnum;
 			}
+		});
+
+		// RFC 3261 section 14.2: we may not offer again until this one is
+		// answered. The other half of the rule, for what the peer offers, is
+		// in `receiveRequest()`.
+		//
+		// NOTE: The `'state' in` check only rules out `AckClientTransaction`,
+		// the one transaction with no state, and the method check rules it
+		// out already.
+		requestSender.on('@sent', transaction => {
+			if (
+				(method !== Method.INVITE &&
+					!(method === Method.UPDATE && body !== undefined)) ||
+				!('state' in transaction) ||
+				transaction.state === 'terminated'
+			) {
+				return;
+			}
+
+			this.#uacPendingReply = true;
+
+			const stateChanged = (): void => {
+				if (
+					transaction.state === 'accepted' ||
+					transaction.state === 'completed' ||
+					transaction.state === 'terminated'
+				) {
+					transaction.removeListener('@statechanged', stateChanged);
+					this.#uacPendingReply = false;
+				}
+			};
+
+			transaction.on('@statechanged', stateChanged);
 		});
 
 		return requestSender;
@@ -327,7 +342,7 @@ export class Dialog extends EnhancedEventEmitter<DialogEvents> {
 	}
 
 	/**
-	 * Take over an out of dialog INVITE that names this dialog in its
+	 * Take over an out of dialog INVITE that points at this dialog in its
 	 * Replaces header field.
 	 *
 	 * @remarks
@@ -384,7 +399,7 @@ export class Dialog extends EnhancedEventEmitter<DialogEvents> {
 				? this.#outgoingAckSeqnum
 				: (this.#localSeqnum += 1);
 
-		// In case of re-INVITE store ack_seqnum for future CANCEL or ACK.
+		// In case of re-INVITE store ackSeqnum for future CANCEL or ACK.
 		if (method === Method.INVITE) {
 			this.#outgoingAckSeqnum = cseq;
 		}
@@ -394,13 +409,13 @@ export class Dialog extends EnhancedEventEmitter<DialogEvents> {
 			this.#remoteTarget,
 			this.#ua,
 			{
-				cseq: cseq ?? undefined,
-				call_id: this.#id.call_id,
-				from_uri: this.#localUri,
-				from_tag: this.#id.local_tag,
-				to_uri: this.#remoteUri,
-				to_tag: this.#id.remote_tag,
-				route_set: this.#routeSet,
+				cseq,
+				callId: this.#id.callId,
+				fromUri: this.#localUri,
+				fromTag: this.#id.localTag,
+				toUri: this.#remoteUri,
+				toTag: this.#id.remoteTag,
+				routeSet: this.#routeSet,
 			},
 			extraHeaders,
 			body
@@ -436,21 +451,24 @@ export class Dialog extends EnhancedEventEmitter<DialogEvents> {
 			this.#remoteSeqnum = cseq;
 		}
 
-		// NOTE: An in-dialog request always reaches the dialog through its server
-		// transaction, which the `UA` creates before routing it.
-		const serverTransaction = request.server_transaction!;
+		// NOTE: An in-dialog request always reaches the dialog through its
+		// server transaction. The `UA` creates it before routing the request.
+		const serverTransaction = request.serverTransaction!;
 
-		// RFC3261 14.2 Modifying an Existing Session -UAS BEHAVIOR-.
+		// RFC 3261 section 14.2: an offer that arrives while one of ours or
+		// one of theirs is pending is turned down.
 		if (
 			request.method === Method.INVITE ||
 			(request.method === Method.UPDATE && request.body)
 		) {
 			if (this.#uacPendingReply === true) {
 				request.reply(491);
+
+				return false;
 			} else if (this.#uasPendingReply === true) {
 				const retryAfter = ((Math.random() * 10) | 0) + 1;
 
-				request.reply(500, null, [`Retry-After:${retryAfter}`]);
+				request.reply(500, undefined, [`Retry-After:${retryAfter}`]);
 
 				return false;
 			} else {
@@ -458,9 +476,9 @@ export class Dialog extends EnhancedEventEmitter<DialogEvents> {
 
 				const stateChanged = (): void => {
 					if (
-						serverTransaction.state === TransactionStatus.ACCEPTED ||
-						serverTransaction.state === TransactionStatus.COMPLETED ||
-						serverTransaction.state === TransactionStatus.TERMINATED
+						serverTransaction.state === 'accepted' ||
+						serverTransaction.state === 'completed' ||
+						serverTransaction.state === 'terminated'
 					) {
 						serverTransaction.removeListener('@statechanged', stateChanged);
 						this.#uasPendingReply = false;
@@ -470,22 +488,22 @@ export class Dialog extends EnhancedEventEmitter<DialogEvents> {
 				serverTransaction.on('@statechanged', stateChanged);
 			}
 
-			// RFC3261 12.2.2 Replace the dialog`s remote target URI if the request is accepted.
+			// RFC 3261 section 12.2.2: the remote target of the dialog is
+			// replaced if the request is accepted.
 			if (request.hasHeader('contact')) {
 				serverTransaction.on('@statechanged', () => {
-					if (serverTransaction.state === TransactionStatus.ACCEPTED) {
-						this.#remoteTarget =
-							request.parseHeader<NameAddrHeader>('contact')!.uri;
+					if (serverTransaction.state === 'accepted') {
+						this.#remoteTarget = request.parseHeader('contact')!.uri;
 					}
 				});
 			}
 		} else if (request.method === Method.NOTIFY) {
-			// RFC6665 3.2 Replace the dialog`s remote target URI if the request is accepted.
+			// RFC 6665 section 3.2: the remote target of the dialog is
+			// replaced if the request is accepted.
 			if (request.hasHeader('contact')) {
 				serverTransaction.on('@statechanged', () => {
-					if (serverTransaction.state === TransactionStatus.COMPLETED) {
-						this.#remoteTarget =
-							request.parseHeader<NameAddrHeader>('contact')!.uri;
+					if (serverTransaction.state === 'completed') {
+						this.#remoteTarget = request.parseHeader('contact')!.uri;
 					}
 				});
 			}

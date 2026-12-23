@@ -1,13 +1,12 @@
-import { Method, REASON_PHRASE } from './Constants';
-import { Logger } from './Logger';
+import { Method } from './constants.js';
+import { Logger } from './Logger.js';
 import {
 	type IncomingMessage,
 	IncomingRequest,
 	IncomingResponse,
-} from './SIPMessage';
-import type { TransactionRegistry } from './Transactions';
-import type { Transport } from './Transport';
-import * as Utils from './Utils';
+} from './SIPMessage.js';
+import type { TransactionRegistry } from './Transactions.js';
+import * as utils from './utils.js';
 
 /**
  * What the checks need of the UA that received the message.
@@ -18,8 +17,8 @@ export type SanityCheckContext = {
 	 */
 	callIdPrefix: string;
 	/**
-	 * The transactions the UA is running, which a retransmission or a merged
-	 * request is recognized by.
+	 * The transactions the UA is running. A retransmission or a merged
+	 * request is recognized against them.
 	 */
 	transactions: TransactionRegistry;
 };
@@ -32,7 +31,6 @@ const logger = new Logger('sanityCheck');
  */
 type Check<M extends IncomingMessage> = (
 	message: M,
-	transport: Transport,
 	context: SanityCheckContext
 ) => boolean;
 
@@ -55,24 +53,23 @@ const responses: Check<IncomingResponse>[] = [
 
 export const sanityCheck = (
 	message: IncomingRequest | IncomingResponse,
-	transport: Transport,
 	context: SanityCheckContext
 ): boolean => {
 	for (const check of all) {
-		if (!check(message, transport, context)) {
+		if (!check(message, context)) {
 			return false;
 		}
 	}
 
 	if (message instanceof IncomingRequest) {
 		for (const check of requests) {
-			if (!check(message, transport, context)) {
+			if (!check(message, context)) {
 				return false;
 			}
 		}
 	} else if (message instanceof IncomingResponse) {
 		for (const check of responses) {
-			if (!check(message, transport, context)) {
+			if (!check(message, context)) {
 				return false;
 			}
 		}
@@ -87,8 +84,8 @@ export const sanityCheck = (
 // Requests:
 //  - _rfc3261_8_2_2_1_ Receive a Request with a non supported URI scheme
 //  - _rfc3261_16_3_4_ Receive a Request already sent by us
-//   Does not look at the Via sent-by but at the Call-ID prefix, which every
-//   initial request the UA generates starts with
+//   Does not look at the Via sent-by but at the Call-ID prefix. Every
+//   initial request the UA generates starts with it.
 //  - _rfc3261_18_3_request_ Body Content-Length
 //  - _rfc3261_8_2_2_2_ Merged Requests
 //
@@ -100,12 +97,9 @@ export const sanityCheck = (
 //  - Minimum headers in a SIP message
 
 // Sanity Check functions for requests.
-function rfc3261_8_2_2_1(
-	message: IncomingRequest,
-	transport: Transport
-): boolean {
+function rfc3261_8_2_2_1(message: IncomingRequest): boolean {
 	if (message.to.uri.scheme !== 'sip') {
-		reply(message, transport, 416);
+		message.replyStateless(416);
 
 		return false;
 	}
@@ -115,12 +109,11 @@ function rfc3261_8_2_2_1(
 
 function rfc3261_16_3_4(
 	message: IncomingRequest,
-	transport: Transport,
 	context: SanityCheckContext
 ): boolean {
-	if (!message.to_tag) {
-		if (message.call_id?.substring(0, 5) === context.callIdPrefix) {
-			reply(message, transport, 482);
+	if (!message.toTag) {
+		if (message.callId?.substring(0, 5) === context.callIdPrefix) {
+			message.replyStateless(482);
 
 			return false;
 		}
@@ -129,15 +122,12 @@ function rfc3261_16_3_4(
 	return true;
 }
 
-function rfc3261_18_3_request(
-	message: IncomingRequest,
-	transport: Transport
-): boolean {
-	const len = Utils.str_utf8_length(message.body);
+function rfc3261_18_3_request(message: IncomingRequest): boolean {
+	const len = utils.strUtf8Length(message.body);
 	const contentLength = Number(message.getHeader('content-length'));
 
 	if (len < contentLength) {
-		reply(message, transport, 400);
+		message.replyStateless(400);
 
 		return false;
 	}
@@ -147,15 +137,14 @@ function rfc3261_18_3_request(
 
 function rfc3261_8_2_2_2(
 	message: IncomingRequest,
-	transport: Transport,
 	context: SanityCheckContext
 ): boolean {
-	const fromTag = message.from_tag;
-	const callId = message.call_id;
+	const fromTag = message.fromTag;
+	const callId = message.callId;
 	const cseq = message.cseq;
 
 	// Accept any in-dialog request.
-	if (message.to_tag) {
+	if (message.toTag) {
 		return true;
 	}
 
@@ -167,18 +156,18 @@ function rfc3261_8_2_2_2(
 		// TODO: A Via with no `branch` parameter keys on no branch at all, so
 		// two such requests look like retransmissions of each other. Kept as is
 		// to preserve behaviour.
-		if (context.transactions.ist.has(message.via_branch!)) {
+		if (context.transactions.ist.has(message.viaBranch!)) {
 			return false;
 		}
 		// Otherwise check whether it is a merged request.
 		else {
 			for (const tr of context.transactions.ist.values()) {
 				if (
-					tr.request.from_tag === fromTag &&
-					tr.request.call_id === callId &&
+					tr.request.fromTag === fromTag &&
+					tr.request.callId === callId &&
 					tr.request.cseq === cseq
 				) {
-					reply(message, transport, 482);
+					message.replyStateless(482);
 
 					return false;
 				}
@@ -191,7 +180,7 @@ function rfc3261_8_2_2_2(
 	// If the branch matches the key of any NIST then assume it is a retransmission
 	// and ignore the request.
 	// TODO: we should reply the last response.
-	else if (context.transactions.nist.has(message.via_branch!)) {
+	else if (context.transactions.nist.has(message.viaBranch!)) {
 		return false;
 	}
 
@@ -199,11 +188,11 @@ function rfc3261_8_2_2_2(
 	else {
 		for (const tr of context.transactions.nist.values()) {
 			if (
-				tr.request.from_tag === fromTag &&
-				tr.request.call_id === callId &&
+				tr.request.fromTag === fromTag &&
+				tr.request.callId === callId &&
 				tr.request.cseq === cseq
 			) {
-				reply(message, transport, 482);
+				message.replyStateless(482);
 
 				return false;
 			}
@@ -227,7 +216,7 @@ function rfc3261_8_1_3_3(message: IncomingResponse): boolean {
 }
 
 function rfc3261_18_3_response(message: IncomingResponse): boolean {
-	const len = Utils.str_utf8_length(message.body),
+	const len = utils.strUtf8Length(message.body),
 		contentLength = Number(message.getHeader('content-length'));
 
 	if (len < contentLength) {
@@ -256,30 +245,4 @@ function minimumHeaders(message: IncomingMessage): boolean {
 	}
 
 	return true;
-}
-
-// Reply.
-function reply(
-	message: IncomingRequest,
-	transport: Transport,
-	status_code: number
-): void {
-	const vias = message.getHeaders('via');
-
-	let response = `SIP/2.0 ${status_code} ${REASON_PHRASE[status_code]}\r\n`;
-
-	for (const via of vias) {
-		response += `Via: ${via}\r\n`;
-	}
-
-	const to = message.getHeader('To');
-	const toTag = message.to_tag ? '' : `;tag=${Utils.newTag()}`;
-
-	response += `To: ${to}${toTag}\r\n`;
-	response += `From: ${message.getHeader('From')}\r\n`;
-	response += `Call-ID: ${message.call_id}\r\n`;
-	response += `CSeq: ${message.cseq} ${message.method}\r\n`;
-	response += '\r\n';
-
-	transport.send(response);
 }

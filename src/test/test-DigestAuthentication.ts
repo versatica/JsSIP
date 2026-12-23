@@ -1,6 +1,6 @@
-import { DigestAuthentication } from '../DigestAuthentication';
+import { DigestAuthentication } from '../DigestAuthentication.js';
 
-import './include/common';
+import './include/common.js';
 
 // Results of this tests originally obtained from RFC 2617 and:
 // 'https://pernau.at/kd/sipdigest.php'
@@ -31,7 +31,7 @@ describe('DigestAuthentication', () => {
 		expect(digest.response).toBe('6629fae49393a05397450978507c4ef1');
 	});
 
-	test('digest authenticate qop = null', () => {
+	test('digest authenticate without qop', () => {
 		const method = 'REGISTER';
 		const ruri = 'sip:testrealm@host.com';
 		const credentials = {

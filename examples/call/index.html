@@ -22,7 +22,15 @@
 			<code>mediaStream</code> are in global scope, for the console.
 		</p>
 
-		<p><button id="start">start media</button> <span id="status"></span></p>
+		<p>
+			<button id="start">start media</button>
+			<label><input type="checkbox" id="video" checked /> video</label>
+			<label
+				><input type="checkbox" id="useUpdate" /> re-offer with UPDATE</label
+			>
+			<button id="glare">both hold at once</button>
+			<span id="status"></span>
+		</p>
 
 		<table>
 			<tr>
@@ -42,6 +50,7 @@
 					<button id="aliceUnhold">unhold</button>
 					<button id="aliceMute">mute audio</button>
 					<button id="aliceUnmute">unmute audio</button>
+					<button id="aliceRenegotiate">renegotiate</button>
 					<button id="aliceHangup">hangup</button>
 				</td>
 				<td>
@@ -50,15 +59,26 @@
 					<button id="bobUnhold">unhold</button>
 					<button id="bobMute">mute audio</button>
 					<button id="bobUnmute">unmute audio</button>
+					<button id="bobRenegotiate">renegotiate</button>
 					<button id="bobHangup">hangup</button>
 				</td>
 			</tr>
 			<tr>
 				<td>
 					<label><input type="checkbox" id="aliceSpeaker" /> speaker</label>
+					<label
+						><input type="checkbox" id="aliceStartMuted" /> start muted</label
+					>
+					<label
+						><input type="checkbox" id="alicePcmuFirst" /> PCMU first</label
+					>
 				</td>
 				<td>
 					<label><input type="checkbox" id="bobSpeaker" /> speaker</label>
+					<label
+						><input type="checkbox" id="bobStartMuted" /> start muted</label
+					>
+					<label><input type="checkbox" id="bobPcmuFirst" /> PCMU first</label>
 				</td>
 			</tr>
 			<tr>
@@ -70,11 +90,13 @@
 			<tr>
 				<td>
 					<input id="aliceReceiving" readonly size="24" /><br />
-					<input id="aliceSending" readonly size="24" />
+					<input id="aliceSending" readonly size="24" /><br />
+					<input id="aliceDirections" readonly size="48" />
 				</td>
 				<td>
 					<input id="bobReceiving" readonly size="24" /><br />
-					<input id="bobSending" readonly size="24" />
+					<input id="bobSending" readonly size="24" /><br />
+					<input id="bobDirections" readonly size="48" />
 				</td>
 			</tr>
 		</table>

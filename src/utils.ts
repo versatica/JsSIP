@@ -1,13 +1,13 @@
-import { Cause, SIP, SIP_ERROR_CAUSES } from './Constants';
-import * as Grammar from './Grammar';
-import { URI } from './URI';
+import { Cause } from './common.js';
+import { SIP, SIP_ERROR_CAUSES } from './constants.js';
+import * as grammar from './grammar.js';
+import { URI } from './URI.js';
 
 export const noop = (): void => {};
 
-export const str_utf8_length = (string: string): number =>
+export const strUtf8Length = (string: string): number =>
 	unescape(encodeURIComponent(string)).length;
 
-// Used by 'hasMethods'.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const isFunction = (fn: unknown): fn is (...args: any[]) => any => {
 	if (fn !== undefined) {
@@ -43,20 +43,6 @@ export const isEmpty = (value: unknown): boolean => {
 	);
 };
 
-export const hasMethods = function (
-	// eslint-disable-next-line @typescript-eslint/no-explicit-any
-	obj: any,
-	...methodNames: string[]
-): boolean {
-	for (const methodName of methodNames) {
-		if (isFunction(obj[methodName])) {
-			return false;
-		}
-	}
-
-	return true;
-};
-
 // Used by 'newTag'.
 export const createRandomToken = (size: number, base = 32): string => {
 	let i,
@@ -85,20 +71,6 @@ export const newUUID = (): string => {
 	return UUID;
 };
 
-export const hostType = (host?: string): string | undefined => {
-	if (!host) {
-		return undefined;
-	} else {
-		const parsed = Grammar.parse(host, 'host');
-
-		if (parsed !== -1) {
-			return parsed.host_type;
-		}
-
-		return undefined;
-	}
-};
-
 /**
  * Hex-escape a SIP URI user.
  * Don't hex-escape ':' (%3A), '+' (%2B), '?' (%3F"), '/' (%2F).
@@ -118,7 +90,7 @@ export const escapeUser = (user: string): string =>
  *
  * @param uri - URI the Refer-To header field holds.
  *
- * @returns The unescaped `Replaces` parameter, or undefined when it is not
+ * @returns The unescaped `Replaces` parameter, or undefined if it is not
  *   one that can be used.
  *
  * @remarks
@@ -142,7 +114,7 @@ export const validateReplaces = (uri: URI): string | undefined => {
 		return undefined;
 	}
 
-	return Grammar.parse(replaces, 'Replaces') === -1 ? undefined : replaces;
+	return grammar.parse(replaces, 'Replaces') === -1 ? undefined : replaces;
 };
 
 /**
@@ -226,8 +198,8 @@ export const normalizeTarget = (
  * The few header field names SIP spells its own way.
  *
  * @remarks
- * - A `Map` rather than an object, so that a name the prototype already
- *   defines does not break the lookup.
+ * - A `Map` and not an object. A name the prototype already defines would
+ *   break the lookup.
  */
 const HEADER_EXCEPTIONS = new Map([
 	['Call-Id', 'Call-ID'],
@@ -256,25 +228,14 @@ export const headerize = (string: string): string => {
 	return HEADER_EXCEPTIONS.get(hname) ?? hname;
 };
 
-export const sipErrorCause = (status_code: number): Cause => {
+export const sipErrorCause = (statusCode: number): Cause => {
 	for (const cause in SIP_ERROR_CAUSES) {
-		if (SIP_ERROR_CAUSES[cause]!.includes(status_code)) {
+		if (SIP_ERROR_CAUSES[cause]!.includes(statusCode)) {
 			return (Cause as Record<string, Cause>)[cause]!;
 		}
 	}
 
 	return Cause.SIP_FAILURE_CODE;
-};
-
-/**
- * Generate a random Test-Net IP (https://tools.ietf.org/html/rfc5735)
- */
-export const getRandomTestNetIP = (): string => {
-	function getOctet(from: number, to: number): number {
-		return Math.floor(Math.random() * (to - from + 1) + from);
-	}
-
-	return `192.0.2.${getOctet(1, 254)}`;
 };
 
 // MD5 (Message-Digest Algorithm) https://www.webtoolkit.info.
@@ -557,55 +518,12 @@ export const calculateMD5 = (string: string): string => {
 	return temp.toLowerCase();
 };
 
-export const closeMediaStream = (stream?: MediaStream): void => {
-	if (!stream) {
-		return;
-	}
-
-	// Latest spec states that MediaStream has no stop() method and instead must
-	// call stop() on every MediaStreamTrack.
-	try {
-		let tracks;
-
-		if (stream.getTracks) {
-			tracks = stream.getTracks();
-
-			for (const track of tracks) {
-				track.stop();
-			}
-		} else {
-			tracks = stream.getAudioTracks();
-
-			for (const track of tracks) {
-				track.stop();
-			}
-
-			tracks = stream.getVideoTracks();
-
-			for (const track of tracks) {
-				track.stop();
-			}
-		}
-	} catch (error) {
-		// Deprecated by the spec, but still in use.
-		// NOTE: In Temasys IE plugin stream.stop is a callable 'object'.
-		const legacyStream = stream as MediaStream & { stop?: unknown };
-
-		if (
-			typeof legacyStream.stop === 'function' ||
-			typeof legacyStream.stop === 'object'
-		) {
-			(legacyStream.stop as () => void)();
-		}
-	}
-};
-
-export const cloneArray = <T = unknown>(array?: T[] | null): T[] => {
+export const cloneArray = <T = unknown>(array?: T[]): T[] => {
 	return array?.slice() || [];
 };
 
 export const cloneObject = <T extends object>(
-	obj?: T | null,
+	obj?: T,
 	fallback: T = {} as T
 ): T => {
 	return (obj && Object.assign({}, obj)) || fallback;

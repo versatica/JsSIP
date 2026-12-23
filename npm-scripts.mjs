@@ -9,6 +9,9 @@ const taskArgs = process.argv.slice(3).join(' ');
 
 // Branch a release is made from.
 const MAIN_BRANCH = 'master';
+// The sources are an ES module, so Jest needs its ESM support. That support
+// is still behind a flag. Node 24.9 makes it unnecessary.
+const JEST_ENV = { NODE_OPTIONS: '--experimental-vm-modules' };
 
 // Where `release:notes` writes what the GitHub release is announced with.
 // NOTE: `.cache/` is gitignored.
@@ -21,6 +24,7 @@ const ESLINT_PATHS = [
 	'jest.config.mjs',
 	'knip.config.mjs',
 	'npm-scripts.mjs',
+	'peggy.config.mjs',
 	'src',
 ].join(' ');
 
@@ -40,6 +44,7 @@ const PRETTIER_PATHS = [
 	'knip.config.mjs',
 	'npm-scripts.mjs',
 	'package.json',
+	'peggy.config.mjs',
 	'src',
 	'tsconfig*.json',
 	'typedoc.config.mjs',
@@ -53,10 +58,11 @@ void run();
 async function run() {
 	switch (task) {
 		// As per the NPM documentation, the `prepare` script runs when the
-		// package is installed from a git URL and when `npm install` is run in
-		// this directory, but not when it is installed from the registry, which
-		// already carries lib/. So this is what builds the library for a git
-		// install, and why `npm-scripts.mjs` is in the `files` list.
+		// package is installed from a git URL and when `npm install` is run
+		// in this directory. It does not run on an install from the registry,
+		// since that one already carries lib/. So this builds the library for
+		// a git install, and that is why `npm-scripts.mjs` is in the `files`
+		// list.
 		case 'prepare': {
 			buildTypescript({ force: false });
 
@@ -126,8 +132,8 @@ async function run() {
 		}
 
 		// NPM runs `prepublishOnly` on `npm publish` alone, and not on
-		// `npm pack`, `npm install` or `npm ci`. It is what keeps the package
-		// from being published by hand.
+		// `npm pack`, `npm install` or `npm ci`. It keeps the package from
+		// being published by hand.
 		case 'prepublishOnly': {
 			prepublishOnly();
 
@@ -194,41 +200,6 @@ async function lint(fix = false) {
 
 	// Report unused files, dependencies and exports.
 	executeCmd('knip --config knip.config.mjs --treat-config-hints-as-errors');
-
-	await checkPublicModules();
-}
-
-/**
- * The public modules are named twice: by the `exports` of `package.json`,
- * which is what an application imports, and by the entry points of
- * `typedoc.config.mjs`, which is what gets documented. This is what keeps the
- * two from drifting.
- */
-async function checkPublicModules() {
-	logInfo('checkPublicModules()');
-
-	const { default: typedocConfig } = await import('./typedoc.config.mjs');
-
-	const documented = [...typedocConfig.entryPoints].sort();
-	const exported = Object.keys(pkg.exports)
-		// The entry point, the manifest, and the deprecated `./lib/x` form of
-		// the modules below, are not modules of their own.
-		.filter(
-			entry => /^\.\/(?!lib\/)./.test(entry) && entry !== './package.json'
-		)
-		.map(entry => `src/${entry.replace('./', '')}.ts`)
-		.sort();
-
-	if (JSON.stringify(documented) !== JSON.stringify(exported)) {
-		logError(
-			'checkPublicModules() | the entry points of typedoc.config.mjs and ' +
-				`the exports of package.json name different modules:\n` +
-				`  documented: ${documented.join(' ')}\n` +
-				`  exported:   ${exported.join(' ')}`
-		);
-
-		exitWithError();
-	}
 }
 
 function format() {
@@ -246,33 +217,34 @@ function test({ args = '' } = {}) {
 	// NOTE: ts-jest does not type check (`isolatedModules`), so do it here.
 	executeCmd('tsc --noEmit');
 
-	executeCmd(`jest --silent false --detectOpenHandles ${args}`);
+	executeCmd(`jest --silent false --detectOpenHandles ${args}`, {
+		env: JEST_ENV,
+	});
 }
 
 function coverage({ args = '' } = {}) {
 	logInfo('coverage()');
 
-	executeCmd(`jest --coverage ${args}`);
+	executeCmd(`jest --coverage ${args}`, { env: JEST_ENV });
 	executeCmd('open-cli coverage/lcov-report/index.html');
 }
 
 function grammar() {
 	logInfo('grammar()');
 
-	executeCmd(
-		"peggy --allowed-start-rules '*' -o src/GrammarParser.js src/Grammar.peggy"
-	);
+	// NOTE: Peggy does not look for a config file on its own.
+	executeCmd('peggy -c peggy.config.mjs');
 
 	logInfo('grammar done');
 }
 
 // Build sources into a file for publishing.
-// NOTE: `esbuild` is imported here rather than at the top, so that a task
-// that does not bundle anything runs without the dependencies installed,
-// which is what `release:notes` does in GitHub Actions.
+// NOTE: `esbuild` is imported here and not at the top, so that a task that
+// bundles nothing runs without the dependencies installed. `release:notes`
+// does that in GitHub Actions.
 async function build(minify = true) {
 	const esbuild = (await import('esbuild')).default;
-	const entry = path.resolve('lib/JsSIP.js');
+	const entry = path.resolve('lib/index.js');
 	const outfile = path.resolve('./dist', `jssip${minify ? '.min' : ''}.js`);
 	const banner = `
  /*
@@ -310,7 +282,7 @@ async function build(minify = true) {
  * the version bump, the CHANGELOG heading and the tag.
  *
  * Publishing is not part of it. The pushed tag triggers the
- * `jssip-npm-publish` workflow, which creates the GitHub release and
+ * `jssip-npm-publish` workflow. That workflow creates the GitHub release and
  * publishes to NPM from GitHub Actions.
  */
 async function release(version) {
@@ -370,8 +342,8 @@ async function release(version) {
 }
 
 /**
- * The CHANGELOG entries collected under the given heading, which is `NEXT`
- * until the release renames it to the version.
+ * The CHANGELOG entries collected under the given heading. The heading is
+ * `NEXT` until the release renames it to the version.
  */
 function releaseNotes(name) {
 	const changelog = fs.readFileSync('CHANGELOG.md', { encoding: 'utf8' });
@@ -462,12 +434,12 @@ async function checkRelease() {
 }
 
 /**
- * Assembles the tarball exactly as a publish would and reports what it holds,
- * which is what validates the `files` list in `package.json`.
+ * Assembles the tarball exactly as a publish would and reports what it
+ * holds. That is how the `files` list in `package.json` is validated.
  *
- * NOTE: `npm pack --dry-run` rather than `npm publish --dry-run`, since the
+ * NOTE: `npm pack --dry-run` and not `npm publish --dry-run`, since the
  * latter contacts the registry and fails whenever the version in
- * `package.json` is already published, which is the usual state between
+ * `package.json` is already published. That is the usual state between
  * releases.
  */
 function publishDryRun() {
@@ -511,9 +483,9 @@ function buildTypescript({ force = true, args = '' } = {}) {
 
 /**
  * Writes what `package.json` holds into the built output, in place of the
- * placeholders `src/JsSIP.ts` declares. This is what keeps the library from
- * having to read the manifest at run time, which neither an ES module nor a
- * bundle can do as easily as CommonJS can.
+ * placeholders `src/index.ts` declares. The library then never reads the
+ * manifest at run time. Neither an ES module nor a bundle can do that as
+ * easily as CommonJS can.
  */
 function replacePlaceholders() {
 	logInfo('replacePlaceholders()');
@@ -587,8 +559,8 @@ function checkDocs() {
 }
 
 /**
- * Runs the command and hands back what it wrote, rather than letting it
- * through to the terminal.
+ * Runs the command and returns what it wrote, instead of letting it through
+ * to the terminal.
  */
 function captureCmd(command) {
 	logInfo(`captureCmd(): ${command}`);
@@ -602,11 +574,14 @@ function captureCmd(command) {
 	}
 }
 
-function executeCmd(command) {
+function executeCmd(command, { env = {} } = {}) {
 	logInfo(`executeCmd(): ${command}`);
 
 	try {
-		execSync(command, { stdio: ['ignore', process.stdout, process.stderr] });
+		execSync(command, {
+			stdio: ['ignore', process.stdout, process.stderr],
+			env: { ...process.env, ...env },
+		});
 	} catch (error) {
 		logError(`executeCmd() failed, exiting: ${error}`);
 

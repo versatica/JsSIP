@@ -8,225 +8,113 @@
 		"José Luis Millán <jmillan@aliax.net> (https://github.com/jmillan)",
 		"Iñaki Baz Castillo <ibc@aliax.net> (https://inakibaz.me)"
 	],
-	"types": "lib/JsSIP.d.ts",
-	"main": "lib/JsSIP.js",
+	"type": "module",
 	"exports": {
 		"./package.json": "./package.json",
 		".": {
-			"types": "./lib/JsSIP.d.ts",
-			"default": "./lib/JsSIP.js"
+			"typedoc": "./src/index.ts",
+			"types": "./lib/index.d.ts",
+			"default": "./lib/index.js"
 		},
-		"./Constants": {
-			"types": "./lib/Constants.d.ts",
-			"default": "./lib/Constants.js"
+		"./common": {
+			"typedoc": "./src/common.ts",
+			"types": "./lib/common.d.ts",
+			"default": "./lib/common.js"
 		},
-		"./Exceptions": {
-			"types": "./lib/Exceptions.d.ts",
-			"default": "./lib/Exceptions.js"
+		"./enhancedEvents": {
+			"typedoc": "./src/enhancedEvents.ts",
+			"types": "./lib/enhancedEvents.d.ts",
+			"default": "./lib/enhancedEvents.js"
+		},
+		"./errors": {
+			"typedoc": "./src/errors.ts",
+			"types": "./lib/errors.d.ts",
+			"default": "./lib/errors.js"
 		},
 		"./Message": {
+			"typedoc": "./src/Message.ts",
 			"types": "./lib/Message.d.ts",
 			"default": "./lib/Message.js"
 		},
 		"./NameAddrHeader": {
+			"typedoc": "./src/NameAddrHeader.ts",
 			"types": "./lib/NameAddrHeader.d.ts",
 			"default": "./lib/NameAddrHeader.js"
 		},
 		"./Notifier": {
+			"typedoc": "./src/Notifier.ts",
 			"types": "./lib/Notifier.d.ts",
 			"default": "./lib/Notifier.js"
 		},
 		"./Options": {
+			"typedoc": "./src/Options.ts",
 			"types": "./lib/Options.d.ts",
 			"default": "./lib/Options.js"
 		},
 		"./Registrator": {
+			"typedoc": "./src/Registrator.ts",
 			"types": "./lib/Registrator.d.ts",
 			"default": "./lib/Registrator.js"
 		},
 		"./RTCSession": {
+			"typedoc": "./src/RTCSession.ts",
 			"types": "./lib/RTCSession.d.ts",
 			"default": "./lib/RTCSession.js"
 		},
 		"./RTCSession/DTMF": {
+			"typedoc": "./src/RTCSession/DTMF.ts",
 			"types": "./lib/RTCSession/DTMF.d.ts",
 			"default": "./lib/RTCSession/DTMF.js"
 		},
 		"./RTCSession/Info": {
+			"typedoc": "./src/RTCSession/Info.ts",
 			"types": "./lib/RTCSession/Info.d.ts",
 			"default": "./lib/RTCSession/Info.js"
 		},
+		"./RTCSession/MediaHandler": {
+			"typedoc": "./src/RTCSession/MediaHandler.ts",
+			"types": "./lib/RTCSession/MediaHandler.d.ts",
+			"default": "./lib/RTCSession/MediaHandler.js"
+		},
 		"./RTCSession/ReferSubscriber": {
+			"typedoc": "./src/RTCSession/ReferSubscriber.ts",
 			"types": "./lib/RTCSession/ReferSubscriber.d.ts",
 			"default": "./lib/RTCSession/ReferSubscriber.js"
 		},
+		"./RTCSession/WebRTCMediaHandler": {
+			"typedoc": "./src/RTCSession/WebRTCMediaHandler.ts",
+			"types": "./lib/RTCSession/WebRTCMediaHandler.d.ts",
+			"default": "./lib/RTCSession/WebRTCMediaHandler.js"
+		},
 		"./SIPMessage": {
+			"typedoc": "./src/SIPMessage.ts",
 			"types": "./lib/SIPMessage.d.ts",
 			"default": "./lib/SIPMessage.js"
 		},
-		"./Socket": {
-			"types": "./lib/Socket.d.ts",
-			"default": "./lib/Socket.js"
+		"./SocketHandler": {
+			"typedoc": "./src/SocketHandler.ts",
+			"types": "./lib/SocketHandler.d.ts",
+			"default": "./lib/SocketHandler.js"
 		},
 		"./Subscriber": {
+			"typedoc": "./src/Subscriber.ts",
 			"types": "./lib/Subscriber.d.ts",
 			"default": "./lib/Subscriber.js"
 		},
 		"./UA": {
+			"typedoc": "./src/UA.ts",
 			"types": "./lib/UA.d.ts",
 			"default": "./lib/UA.js"
 		},
 		"./URI": {
+			"typedoc": "./src/URI.ts",
 			"types": "./lib/URI.d.ts",
 			"default": "./lib/URI.js"
 		},
-		"./WebSocketInterface": {
-			"types": "./lib/WebSocketInterface.d.ts",
-			"default": "./lib/WebSocketInterface.js"
-		},
-		"./lib/Constants": {
-			"types": "./lib/Constants.d.ts",
-			"default": "./lib/Constants.js"
-		},
-		"./lib/Constants.js": {
-			"types": "./lib/Constants.d.ts",
-			"default": "./lib/Constants.js"
-		},
-		"./lib/Exceptions": {
-			"types": "./lib/Exceptions.d.ts",
-			"default": "./lib/Exceptions.js"
-		},
-		"./lib/Exceptions.js": {
-			"types": "./lib/Exceptions.d.ts",
-			"default": "./lib/Exceptions.js"
-		},
-		"./lib/Message": {
-			"types": "./lib/Message.d.ts",
-			"default": "./lib/Message.js"
-		},
-		"./lib/Message.js": {
-			"types": "./lib/Message.d.ts",
-			"default": "./lib/Message.js"
-		},
-		"./lib/NameAddrHeader": {
-			"types": "./lib/NameAddrHeader.d.ts",
-			"default": "./lib/NameAddrHeader.js"
-		},
-		"./lib/NameAddrHeader.js": {
-			"types": "./lib/NameAddrHeader.d.ts",
-			"default": "./lib/NameAddrHeader.js"
-		},
-		"./lib/Notifier": {
-			"types": "./lib/Notifier.d.ts",
-			"default": "./lib/Notifier.js"
-		},
-		"./lib/Notifier.js": {
-			"types": "./lib/Notifier.d.ts",
-			"default": "./lib/Notifier.js"
-		},
-		"./lib/Options": {
-			"types": "./lib/Options.d.ts",
-			"default": "./lib/Options.js"
-		},
-		"./lib/Options.js": {
-			"types": "./lib/Options.d.ts",
-			"default": "./lib/Options.js"
-		},
-		"./lib/Registrator": {
-			"types": "./lib/Registrator.d.ts",
-			"default": "./lib/Registrator.js"
-		},
-		"./lib/Registrator.js": {
-			"types": "./lib/Registrator.d.ts",
-			"default": "./lib/Registrator.js"
-		},
-		"./lib/RTCSession": {
-			"types": "./lib/RTCSession.d.ts",
-			"default": "./lib/RTCSession.js"
-		},
-		"./lib/RTCSession.js": {
-			"types": "./lib/RTCSession.d.ts",
-			"default": "./lib/RTCSession.js"
-		},
-		"./lib/RTCSession/DTMF": {
-			"types": "./lib/RTCSession/DTMF.d.ts",
-			"default": "./lib/RTCSession/DTMF.js"
-		},
-		"./lib/RTCSession/DTMF.js": {
-			"types": "./lib/RTCSession/DTMF.d.ts",
-			"default": "./lib/RTCSession/DTMF.js"
-		},
-		"./lib/RTCSession/Info": {
-			"types": "./lib/RTCSession/Info.d.ts",
-			"default": "./lib/RTCSession/Info.js"
-		},
-		"./lib/RTCSession/Info.js": {
-			"types": "./lib/RTCSession/Info.d.ts",
-			"default": "./lib/RTCSession/Info.js"
-		},
-		"./lib/RTCSession/ReferSubscriber": {
-			"types": "./lib/RTCSession/ReferSubscriber.d.ts",
-			"default": "./lib/RTCSession/ReferSubscriber.js"
-		},
-		"./lib/RTCSession/ReferSubscriber.js": {
-			"types": "./lib/RTCSession/ReferSubscriber.d.ts",
-			"default": "./lib/RTCSession/ReferSubscriber.js"
-		},
-		"./lib/SIPMessage": {
-			"types": "./lib/SIPMessage.d.ts",
-			"default": "./lib/SIPMessage.js"
-		},
-		"./lib/SIPMessage.js": {
-			"types": "./lib/SIPMessage.d.ts",
-			"default": "./lib/SIPMessage.js"
-		},
-		"./lib/Socket": {
-			"types": "./lib/Socket.d.ts",
-			"default": "./lib/Socket.js"
-		},
-		"./lib/Socket.js": {
-			"types": "./lib/Socket.d.ts",
-			"default": "./lib/Socket.js"
-		},
-		"./lib/Subscriber": {
-			"types": "./lib/Subscriber.d.ts",
-			"default": "./lib/Subscriber.js"
-		},
-		"./lib/Subscriber.js": {
-			"types": "./lib/Subscriber.d.ts",
-			"default": "./lib/Subscriber.js"
-		},
-		"./lib/UA": {
-			"types": "./lib/UA.d.ts",
-			"default": "./lib/UA.js"
-		},
-		"./lib/UA.js": {
-			"types": "./lib/UA.d.ts",
-			"default": "./lib/UA.js"
-		},
-		"./lib/URI": {
-			"types": "./lib/URI.d.ts",
-			"default": "./lib/URI.js"
-		},
-		"./lib/URI.js": {
-			"types": "./lib/URI.d.ts",
-			"default": "./lib/URI.js"
-		},
-		"./lib/WebSocketInterface": {
-			"types": "./lib/WebSocketInterface.d.ts",
-			"default": "./lib/WebSocketInterface.js"
-		},
-		"./lib/WebSocketInterface.js": {
-			"types": "./lib/WebSocketInterface.d.ts",
-			"default": "./lib/WebSocketInterface.js"
-		},
-		"./lib/JsSIP": {
-			"types": "./lib/JsSIP.d.ts",
-			"default": "./lib/JsSIP.js"
-		},
-		"./lib/JsSIP.js": {
-			"types": "./lib/JsSIP.d.ts",
-			"default": "./lib/JsSIP.js"
+		"./WebSocketHandler": {
+			"typedoc": "./src/WebSocketHandler.ts",
+			"types": "./lib/WebSocketHandler.d.ts",
+			"default": "./lib/WebSocketHandler.js"
 		}
 	},
 	"keywords": [
@@ -246,7 +134,7 @@
 		"url": "https://github.com/versatica/JsSIP/issues"
 	},
 	"engines": {
-		"node": ">=20.19.0"
+		"node": ">=22.12"
 	},
 	"files": [
 		"LICENSE.md",
@@ -278,6 +166,7 @@
 		"@types/debug": "^4.1.12",
 		"@types/events-alias": "npm:@types/events@^3.0.3",
 		"@types/sdp-transform": "^3.0.0",
+		"awaitqueue": "^3.3.1",
 		"debug": "^4.3.1",
 		"events": "^3.3.0",
 		"sdp-transform": "^3.0.0"

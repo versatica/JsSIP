@@ -1,18 +1,19 @@
 /**
- * The {@link Socket} implementation we ship with.
+ * The {@link SocketHandler} implementation we ship with.
  *
- * @module WebSocketInterface
+ * @module WebSocketHandler
  */
 
-import * as Grammar from './Grammar';
-import { Logger } from './Logger';
-import type { Socket } from './Socket';
-import { noop } from './Utils';
+import { EnhancedEventEmitter } from './enhancedEvents.js';
+import * as grammar from './grammar.js';
+import { Logger } from './Logger.js';
+import type { SocketHandler, SocketHandlerEvents } from './SocketHandler.js';
+import { noop } from './utils.js';
 
-const logger = new Logger('WebSocketInterface');
+const logger = new Logger('WebSocketHandler');
 
 /**
- * Built-in {@link Socket} implementation for browser environments, as defined
+ * Built-in {@link SocketHandler} implementation for browser environments, as defined
  * by [RFC 7118](https://datatracker.ietf.org/doc/html/rfc7118).
  *
  * @remarks
@@ -21,42 +22,20 @@ const logger = new Logger('WebSocketInterface');
  *
  * @example
  * ```ts
- * const socket = new JsSIP.WebSocketInterface('wss://sip.example.com');
+ * const socket = new JsSIP.WebSocketHandler('wss://sip.example.com');
  * const ua = new JsSIP.UA({ sockets: socket, uri: 'sip:alice@example.com' });
  *
  * ua.start();
  * ```
  */
-export class WebSocketInterface implements Socket {
-	#url: string;
-	#sipUri: string;
+export class WebSocketHandler
+	extends EnhancedEventEmitter<SocketHandlerEvents>
+	implements SocketHandler
+{
+	readonly #url: string;
+	readonly #sipUri: string;
 	#viaTransport: string;
 	#ws?: WebSocket;
-	/**
-	 * Called once the WebSocket is open.
-	 *
-	 * @remarks
-	 * - Assigned by us. The application must not call it.
-	 */
-	declare onconnect: () => void;
-	/**
-	 * Called once the WebSocket is closed, cleanly or not.
-	 *
-	 * @remarks
-	 * - Assigned by us. The application must not call it.
-	 */
-	declare ondisconnect: (
-		error: boolean,
-		code?: number,
-		reason?: string
-	) => void;
-	/**
-	 * Called for every message received over the WebSocket.
-	 *
-	 * @remarks
-	 * - Assigned by us. The application must not call it.
-	 */
-	declare ondata: (data: string | ArrayBuffer) => void;
 
 	/**
 	 * @param url - WebSocket URI of the SIP server, whose scheme must be `ws`
@@ -68,15 +47,17 @@ export class WebSocketInterface implements Socket {
 	 *
 	 * @example
 	 * ```ts
-	 * const socket = new JsSIP.WebSocketInterface('wss://sip.example.com:8443/ws');
+	 * const socket = new JsSIP.WebSocketHandler('wss://sip.example.com:8443/ws');
 	 * ```
 	 */
 	constructor(url: string) {
+		super();
+
 		logger.debug('new() [url:"%s"]', url);
 
 		this.#url = url;
 
-		const parsedUrl = Grammar.parse(url, 'absoluteURI');
+		const parsedUrl = grammar.parse(url, 'absoluteURI');
 
 		if (parsedUrl === -1) {
 			logger.warn(`invalid WebSocket URI: ${url}`);
@@ -98,14 +79,14 @@ export class WebSocketInterface implements Socket {
 	 *
 	 * @example
 	 * ```ts
-	 * socket.via_transport; // 'WSS'
+	 * socket.viaTransport; // 'WSS'
 	 * ```
 	 */
-	get via_transport(): string {
+	get viaTransport(): string {
 		return this.#viaTransport;
 	}
 
-	set via_transport(value: string) {
+	set viaTransport(value: string) {
 		this.#viaTransport = value.toUpperCase();
 	}
 
@@ -115,10 +96,10 @@ export class WebSocketInterface implements Socket {
 	 *
 	 * @example
 	 * ```ts
-	 * socket.sip_uri; // 'sip:sip.example.com:8443;transport=ws'
+	 * socket.sipUri; // 'sip:sip.example.com:8443;transport=ws'
 	 * ```
 	 */
-	get sip_uri(): string {
+	get sipUri(): string {
 		return this.#sipUri;
 	}
 
@@ -230,7 +211,7 @@ export class WebSocketInterface implements Socket {
 	#onOpen(): void {
 		logger.debug(`WebSocket ${this.#url} connected`);
 
-		this.onconnect();
+		this.emit('connect');
 	}
 
 	#onClose({ wasClean, code, reason }: CloseEvent): void {
@@ -240,13 +221,13 @@ export class WebSocketInterface implements Socket {
 			logger.debug('WebSocket abrupt disconnection');
 		}
 
-		this.ondisconnect(!wasClean, code, reason);
+		this.emit('disconnect', { error: !wasClean, code, reason });
 	}
 
 	#onMessage({ data }: MessageEvent): void {
 		logger.debug('received WebSocket message');
 
-		this.ondata(data);
+		this.emit('data', data);
 	}
 
 	#onError(e: unknown): void {

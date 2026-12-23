@@ -5,20 +5,20 @@
  * @module NameAddrHeader
  */
 
-import * as Grammar from './Grammar';
-import { entriesOf, type Parameters, type ParametersInit, URI } from './URI';
+import * as grammar from './grammar.js';
+import { entriesOf, type Parameters, type ParametersInit, URI } from './URI.js';
 
 /**
- * Represents a `name-addr` or an `addr-spec` value as stated in the BNF
- * grammar of [RFC 3261](https://datatracker.ietf.org/doc/html/rfc3261).
+ * One value of a header field that carries an address, such as From, To or
+ * Contact. [RFC 3261](https://datatracker.ietf.org/doc/html/rfc3261) calls
+ * it `name-addr` or `addr-spec`.
  *
- * A `name-addr` value is in the form `"display name" <URI>`. An `addr-spec`
- * value is in the form `URI`.
+ * A `name-addr` is written `"display name" <URI>`. An `addr-spec` is the URI
+ * alone.
  *
  * @remarks
- * - Its parameters are those of the header field, not those of the URI. The
- *   latter live in the {@link URI} reachable through
- *   {@link NameAddrHeader.uri}.
+ * - Its parameters are those of the header field, not those of the URI.
+ *   Those belong to the {@link URI} on {@link NameAddrHeader.uri}.
  *
  * @example
  * ```ts
@@ -42,9 +42,8 @@ export class NameAddrHeader {
 	 * const to = JsSIP.NameAddrHeader.parse('"Bob" <sip:bob@example.com>');
 	 * ```
 	 */
-	static parse(name_addr_header: string): NameAddrHeader | undefined {
-		const parsed = Grammar.parse(name_addr_header, 'Name_Addr_Header') as
-			NameAddrHeader | -1;
+	static parse(nameAddrHeader: string): NameAddrHeader | undefined {
+		const parsed = grammar.parse(nameAddrHeader, 'Name_Addr_Header');
 
 		if (parsed !== -1) {
 			return parsed;
@@ -53,31 +52,27 @@ export class NameAddrHeader {
 		}
 	}
 
-	#uri: URI;
+	readonly #uri: URI;
 	#displayName?: string;
-	#parameters: Parameters = new Map();
+	readonly #parameters: Parameters = new Map();
 
 	/**
 	 * @param uri - Address the header field points at.
-	 * @param display_name - Display name shown before the address, if any.
+	 * @param displayName - Display name shown before the address, if any.
 	 * @param parameters - Header field parameters, added through
 	 *   {@link NameAddrHeader.setParam}.
 	 *
 	 * @throws
 	 * - `TypeError` if `uri` is not a {@link URI}.
 	 */
-	constructor(
-		uri: URI,
-		display_name?: string,
-		parameters?: ParametersInit | null
-	) {
+	constructor(uri: URI, displayName?: string, parameters?: ParametersInit) {
 		// Checks.
 		if (!uri || !(uri instanceof URI)) {
 			throw new TypeError('missing or invalid "uri" parameter');
 		}
 
 		this.#uri = uri;
-		this.display_name = display_name;
+		this.displayName = displayName;
 
 		for (const [param, value] of entriesOf(parameters)) {
 			this.setParam(param, value);
@@ -95,10 +90,10 @@ export class NameAddrHeader {
 	}
 
 	/**
-	 * Display name shown before the address, `undefined` when the header field
+	 * Display name shown before the address, `undefined` if the header field
 	 * has none.
 	 */
-	get display_name(): string | undefined {
+	get displayName(): string | undefined {
 		return this.#displayName;
 	}
 
@@ -110,7 +105,7 @@ export class NameAddrHeader {
 	 * - It is quoted and escaped by {@link NameAddrHeader.toString}, so it must
 	 *   be given unquoted.
 	 */
-	set display_name(value: string | number | undefined) {
+	set displayName(value: string | number | undefined) {
 		this.#displayName = value === 0 ? '0' : (value as string | undefined);
 	}
 
@@ -168,7 +163,7 @@ export class NameAddrHeader {
 	 * @returns The value it had, `null` if it had none, `undefined` if the
 	 *   header field did not have the parameter.
 	 */
-	deleteParam(parameter: string): string | null | undefined {
+	deleteParam(parameter: string): string | undefined {
 		parameter = parameter.toLowerCase();
 
 		if (this.#parameters.has(parameter)) {
@@ -191,8 +186,8 @@ export class NameAddrHeader {
 
 	/**
 	 * A copy of the header field value that shares nothing with it, its
-	 * {@link URI} included, so that either can be modified without affecting
-	 * the other.
+	 * {@link URI} included. Either one can be changed without touching the
+	 * other.
 	 */
 	clone(): NameAddrHeader {
 		return new NameAddrHeader(
@@ -202,14 +197,9 @@ export class NameAddrHeader {
 		);
 	}
 
-	#quote(str: string): string {
-		return str.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
-	}
-
 	/**
-	 * The header field value as it is written in a SIP message, with the
-	 * display name quoted, the address between angle brackets and the
-	 * parameters appended.
+	 * The header field value as a SIP message writes it: the display name
+	 * quoted, the address between angle brackets, then the parameters.
 	 *
 	 * @example
 	 * ```ts
@@ -231,5 +221,9 @@ export class NameAddrHeader {
 		}
 
 		return body;
+	}
+
+	#quote(str: string): string {
+		return str.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
 	}
 }

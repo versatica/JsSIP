@@ -4,11 +4,15 @@
  * @module RTCSession/Info
  */
 
-import { type Direction, Method, type Originator } from '../Constants';
-import type { GetRequestSender } from '../Dialog/RequestSender';
-import { EnhancedEventEmitter } from '../enhancedEvents';
-import type { IncomingRequest, IncomingResponse } from '../SIPMessage';
-import { cloneArray } from '../Utils';
+import type { Direction, Originator } from '../common.js';
+import { Method } from '../constants.js';
+import type { CreateRequestSender } from '../Dialog/RequestSender.js';
+import { EnhancedEventEmitter } from '../enhancedEvents.js';
+import { Logger } from '../Logger.js';
+import type { IncomingRequest, IncomingResponse } from '../SIPMessage.js';
+import { cloneArray } from '../utils.js';
+
+const logger = new Logger('RTCSession:Info');
 
 /**
  * Reported when the INFO got a final response.
@@ -25,9 +29,26 @@ export type InfoEvent = {
 };
 
 /**
+ * What an INFO reports about itself as soon as it has a direction, so that
+ * the session can report it in turn.
+ *
+ * @internal
+ */
+export type NewInfoData = {
+	/**
+	 * Which side sent the INFO.
+	 */
+	originator: Originator;
+	/**
+	 * The INFO request.
+	 */
+	request?: IncomingRequest;
+};
+
+/**
  * The events an {@link Info} emits.
  */
-export type InfoEventMap = {
+export type InfoEvents = {
 	/**
 	 * The INFO got a positive final response.
 	 */
@@ -40,11 +61,7 @@ export type InfoEventMap = {
 	/**
 	 * @internal
 	 */
-	'@newinfo': [originator: Originator, request: IncomingRequest | undefined];
-	/**
-	 * @internal
-	 */
-	'@getrequestsender': GetRequestSender;
+	'@newinfo': [data: NewInfoData];
 	/**
 	 * @internal
 	 */
@@ -64,9 +81,17 @@ export type InfoEventMap = {
  */
 export type SendInfoOptions = {
 	/**
+	 * Value of the Content-Type header field.
+	 */
+	contentType: string;
+	/**
+	 * Body of the INFO.
+	 */
+	body?: string;
+	/**
 	 * Whole `Name: value` header field lines to add to the INFO.
 	 */
-	extraHeaders?: string[] | null;
+	extraHeaders?: string[];
 };
 
 /**
@@ -84,7 +109,8 @@ export type SendInfoOptions = {
  * });
  * ```
  */
-export class Info extends EnhancedEventEmitter<InfoEventMap> {
+export class Info extends EnhancedEventEmitter<InfoEvents> {
+	readonly #createRequestSender: CreateRequestSender;
 	#direction?: Direction;
 	#contentType?: string;
 	#body?: string;
@@ -94,10 +120,26 @@ export class Info extends EnhancedEventEmitter<InfoEventMap> {
 	request?: IncomingRequest;
 
 	/**
+	 * @remarks
+	 * - Built by the `RTCSession`. The application must not build one.
+	 *
+	 * @internal
+	 */
+	constructor({
+		createRequestSender,
+	}: {
+		createRequestSender: CreateRequestSender;
+	}) {
+		super();
+
+		this.#createRequestSender = createRequestSender;
+	}
+
+	/**
 	 * Whether the INFO was sent or received.
 	 */
-	get direction(): Direction | null {
-		return this.#direction ?? null;
+	get direction(): Direction | undefined {
+		return this.#direction;
 	}
 
 	/**
@@ -126,11 +168,9 @@ export class Info extends EnhancedEventEmitter<InfoEventMap> {
 	 *
 	 * @internal
 	 */
-	send(
-		contentType: string,
-		body?: string,
-		options: SendInfoOptions = {}
-	): void {
+	send(options: SendInfoOptions): void {
+		const { contentType, body } = options;
+
 		this.#direction = 'outgoing';
 
 		if (contentType === undefined) {
@@ -144,45 +184,46 @@ export class Info extends EnhancedEventEmitter<InfoEventMap> {
 
 		extraHeaders.push(`Content-Type: ${contentType}`);
 
-		this.emit('@newinfo', 'local', this.request);
+		const requestSender = this.#createRequestSender(Method.INFO, {
+			extraHeaders,
+			body,
+		});
 
-		this.emit(
-			'@getrequestsender',
-			Method.INFO,
-			{
-				extraHeaders,
-				body,
-			},
-			requestSender => {
-				requestSender.on('@successresponse', response => {
-					this.emit('succeeded', {
-						originator: 'remote',
-						response,
-					});
-				});
+		if (!requestSender) {
+			logger.warn('send() | no dialog to send the INFO within');
 
-				requestSender.on('@errorresponse', response => {
-					this.emit('failed', {
-						originator: 'remote',
-						response,
-					});
-				});
+			return;
+		}
 
-				requestSender.on('@transporterror', () => {
-					this.emit('@transporterror');
-				});
+		this.emit('@newinfo', { originator: 'local', request: this.request });
 
-				requestSender.on('@requesttimeout', () => {
-					this.emit('@requesttimeout');
-				});
+		requestSender.on('@successresponse', response => {
+			this.emit('succeeded', {
+				originator: 'remote',
+				response,
+			});
+		});
 
-				requestSender.on('@dialogerror', () => {
-					this.emit('@dialogerror');
-				});
+		requestSender.on('@errorresponse', response => {
+			this.emit('failed', {
+				originator: 'remote',
+				response,
+			});
+		});
 
-				requestSender.send();
-			}
-		);
+		requestSender.on('@transporterror', () => {
+			this.emit('@transporterror');
+		});
+
+		requestSender.on('@requesttimeout', () => {
+			this.emit('@requesttimeout');
+		});
+
+		requestSender.on('@dialogerror', () => {
+			this.emit('@dialogerror');
+		});
+
+		requestSender.send();
 	}
 
 	/**
@@ -190,7 +231,7 @@ export class Info extends EnhancedEventEmitter<InfoEventMap> {
 	 *
 	 * @internal
 	 */
-	init_incoming(request: IncomingRequest): void {
+	initIncoming(request: IncomingRequest): void {
 		this.#direction = 'incoming';
 		this.request = request;
 
@@ -201,6 +242,6 @@ export class Info extends EnhancedEventEmitter<InfoEventMap> {
 			: undefined;
 		this.#body = request.body;
 
-		this.emit('@newinfo', 'remote', request);
+		this.emit('@newinfo', { originator: 'remote', request });
 	}
 }

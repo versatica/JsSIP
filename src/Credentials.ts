@@ -18,8 +18,8 @@ export type InitialCredentials = {
 };
 
 /**
- * The credentials of a running UA, which the application can replace at any
- * time and which a request sender updates with what a challenge taught.
+ * The credentials of a running UA. The application can replace them at any
+ * time, and a request sender updates them with what a challenge taught.
  *
  * @internal
  */
@@ -43,8 +43,8 @@ export class Credentials {
 	}
 
 	/**
-	 * Set the `HA1` hash, which drops the plain password: it is what the UA
-	 * authenticates with from then on.
+	 * Set the `HA1` hash. It drops the plain password, and the UA
+	 * authenticates with the hash from then on.
 	 */
 	set ha1(ha1: string | undefined) {
 		this.#ha1 = ha1;

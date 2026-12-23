@@ -3,6 +3,7 @@
 	"private": true,
 	"description": "Examples, each one run by a script of its own.",
 	"scripts": {
-		"call": "node call/serve.mjs"
+		"call": "node call/serve.mjs",
+		"call:check": "node call/check.mjs"
 	}
 }

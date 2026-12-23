@@ -1,52 +1,52 @@
-import type { Configuration } from './Configuration';
-import * as config from './Configuration';
-import { Method, SIPS } from './Constants';
-import type { Credentials } from './Credentials';
+import type { Configuration } from './Configuration.js';
+import * as config from './Configuration.js';
+import { Method, SIP } from './constants.js';
+import type { Credentials } from './Credentials.js';
 import {
 	Dialog,
 	DialogId,
 	type DialogType,
-	Status as DialogStatus,
-} from './Dialog';
-import { EnhancedEventEmitter } from './enhancedEvents';
-import { ConfigurationError } from './Exceptions';
-import { Logger } from './Logger';
-import { Message, type SendMessageOptions } from './Message';
-import { Notifier, type NotifierOptions } from './Notifier';
-import { Options, type SendOptionsOptions } from './Options';
-import { parseMessage } from './Parser';
+	type Status as DialogStatus,
+} from './Dialog.js';
+import { EnhancedEventEmitter } from './enhancedEvents.js';
+import { ConfigurationError } from './errors.js';
+import { Logger } from './Logger.js';
+import { Message, type SendMessageOptions } from './Message.js';
+import { Notifier, type NotifierOptions } from './Notifier.js';
+import { Options, type SendOptionsOptions } from './Options.js';
+import { parseMessage } from './parser.js';
 import {
 	type RegisteredEvent,
 	Registrator,
 	type UnregisteredEvent,
 	type UnregisterOptions,
-} from './Registrator';
+} from './Registrator.js';
 import {
 	type AnswerOptions,
 	RTCSession,
 	type RTCSessionEventHandlers,
 	type TerminateOptions,
-} from './RTCSession';
-import { sanityCheck } from './sanityCheck';
+} from './RTCSession.js';
+import { sanityCheck } from './sanityCheck.js';
 import {
 	type IncomingMessage,
 	IncomingRequest,
 	IncomingResponse,
 	type OutgoingRequest,
-} from './SIPMessage';
-import type { Socket, WeightedSocket } from './Socket';
-import { Subscriber, type SubscriberOptions } from './Subscriber';
-import * as Transactions from './Transactions';
+} from './SIPMessage.js';
+import type { SocketHandler, WeightedSocket } from './SocketHandler.js';
+import { Subscriber, type SubscriberOptions } from './Subscriber.js';
+import * as Transactions from './Transactions.js';
 import {
 	Transport,
 	type TransportConnectedEvent,
 	type TransportConnectingEvent,
 	type TransportDataEvent,
 	type TransportDisconnectedEvent,
-} from './Transport';
-import type { UACore } from './UACore';
-import { URI } from './URI';
-import { createRandomToken } from './Utils';
+} from './Transport.js';
+import type { UACore } from './UACore.js';
+import { URI } from './URI.js';
+import { createRandomToken } from './utils.js';
 
 const logger = new Logger('UA');
 
@@ -58,26 +58,16 @@ const logger = new Logger('UA');
 const CLOSE_TIMEOUT_MS = 2000;
 
 /**
- * What the UA is doing, which {@link UA.status} reports.
+ * State of the UA. {@link UA.status} reports it.
+ *
+ * @remarks
+ * - `init`: configured and not started, or stopped and started again.
+ * - `ready`: the transport is connected.
+ * - `userClosed`: `stop()` was called. Incoming requests are dropped from
+ *   here on.
+ * - `notReady`: the configuration was refused, or the transport is down.
  */
-export enum Status {
-	/**
-	 * Configured and not started, or stopped and started again.
-	 */
-	INIT = 0,
-	/**
-	 * The transport is connected.
-	 */
-	READY = 1,
-	/**
-	 * `stop()` was called. Incoming requests are dropped from here on.
-	 */
-	USER_CLOSED = 2,
-	/**
-	 * The configuration was refused, or the transport is down.
-	 */
-	NOT_READY = 3,
-}
+export type Status = 'init' | 'ready' | 'userClosed' | 'notReady';
 
 /**
  * Why a UA that is not ready got there.
@@ -105,120 +95,73 @@ export enum ErrorCode {
  * ```ts
  * const ua = new JsSIP.UA({
  *   uri: 'sip:alice@example.com',
- *   sockets: new JsSIP.WebSocketInterface('wss://sip.example.com'),
+ *   sockets: new JsSIP.WebSocketHandler('wss://sip.example.com'),
  *   password: 'secret',
  * });
  * ```
  */
 export type UAConfiguration = {
-	// Mandatory parameters.
+	// Mandatory.
 	/**
 	 * Transports the UA connects through. The only mandatory parameter
 	 * together with {@link UAConfiguration.uri}.
 	 *
 	 * @remarks
-	 * - A single {@link Socket}, an array of them, or an array of
+	 * - A single {@link SocketHandler}, an array of them, or an array of
 	 *   {@link WeightedSocket} to give each one a preference.
 	 */
-	sockets: Socket | Socket[] | WeightedSocket[];
+	sockets: SocketHandler | SocketHandler[] | WeightedSocket[];
 	/**
 	 * Address of record of the UA, so its SIP address. The only mandatory
 	 * parameter together with {@link UAConfiguration.sockets}.
 	 */
 	uri: string;
-	// Optional parameters.
-	/**
-	 * Token used as authentication credential. Every outgoing request carries
-	 * an Authorization header field with the Bearer scheme and this value.
-	 *
-	 * @defaultValue `null`
-	 */
-	authorization_jwt?: string;
-	/**
-	 * Username used to authenticate, when it differs from the user part of
-	 * {@link UAConfiguration.uri}.
-	 *
-	 * @defaultValue `null`
-	 */
-	authorization_user?: string;
-	/**
-	 * Maximum interval (in seconds) between transport reconnection attempts.
-	 *
-	 * @defaultValue `30`
-	 */
-	connection_recovery_max_interval?: number;
-	/**
-	 * Minimum interval (in seconds) between transport reconnection attempts.
-	 *
-	 * @defaultValue `2`
-	 */
-	connection_recovery_min_interval?: number;
-	/**
-	 * URI to be used in the Contact header field.
-	 *
-	 * @defaultValue `null`
-	 *
-	 * @remarks
-	 * - Its host is the one the UA announces in the `sent-by` of the Via
-	 *   header field. When it is not given, both are built out of a random
-	 *   `.invalid` host name.
-	 */
-	contact_uri?: string;
+	// Who the UA is.
 	/**
 	 * Descriptive name shown to the called party when calling or sending
 	 * messages.
 	 *
-	 * @defaultValue `null`
+	 * @defaultValue `undefined`
 	 *
 	 * @remarks
-	 * - It must NOT be enclosed between double quotes, even when it contains
+	 * - It must NOT be enclosed between double quotes, even if it contains
 	 *   multi-byte symbols. We always enclose it.
 	 */
-	display_name?: string;
+	displayName?: string;
 	/**
-	 * UUID identifying this UA instance when using GRUU, announced in the
+	 * URI to be used in the Contact header field.
+	 *
+	 * @defaultValue `undefined`
+	 *
+	 * @remarks
+	 * - Its host is the one the UA announces in the `sent-by` of the Via
+	 *   header field. If it is not given, both are built out of a random
+	 *   `.invalid` host name.
+	 */
+	contactUri?: string;
+	/**
+	 * UUID identifying this UA instance if GRUU is used, announced in the
 	 * `+sip.instance` Contact parameter.
 	 *
-	 * @defaultValue `null`
+	 * @defaultValue `undefined`
 	 *
 	 * @remarks
 	 * - Accepted with or without the `uuid:` prefix.
-	 * - A random UUID is used when it is not given.
+	 * - A random UUID is used if it is not given.
 	 */
-	instance_id?: string;
+	instanceId?: string;
+	// Credentials.
 	/**
-	 * Time (in seconds) after which an incoming call is rejected if not
-	 * answered.
+	 * Username used to authenticate, if it differs from the user part of
+	 * {@link UAConfiguration.uri}.
 	 *
-	 * @defaultValue `60`
+	 * @defaultValue `undefined`
 	 */
-	no_answer_timeout?: number;
-	/**
-	 * Whether to run the session timers of
-	 * [RFC 4028](https://datatracker.ietf.org/doc/html/rfc4028), which keep a
-	 * session alive by refreshing it.
-	 *
-	 * @defaultValue `true`
-	 */
-	session_timers?: boolean;
-	/**
-	 * Request method used to refresh a session, either `UPDATE` or `INVITE`.
-	 *
-	 * @defaultValue `'UPDATE'`
-	 */
-	session_timers_refresh_method?: string;
-	/**
-	 * Whether to force being the refresher of the session timers of outgoing
-	 * calls, which adds the `refresher=uac` parameter to the Session-Expires
-	 * header field of the initial INVITE.
-	 *
-	 * @defaultValue `false`
-	 */
-	session_timers_force_refresher?: boolean;
+	authorizationUser?: string;
 	/**
 	 * The plain SIP authentication password.
 	 *
-	 * @defaultValue `null`
+	 * @defaultValue `undefined`
 	 *
 	 * @remarks
 	 * - It is deleted from memory after the first successful authentication,
@@ -229,17 +172,17 @@ export type UAConfiguration = {
 	/**
 	 * SIP authentication realm.
 	 *
-	 * @defaultValue `null`
+	 * @defaultValue `undefined`
 	 *
 	 * @remarks
-	 * - Only useful when the plain {@link UAConfiguration.password} is not
-	 *   given, in which case {@link UAConfiguration.ha1} is required too.
+	 * - Only useful if the plain {@link UAConfiguration.password} is not
+	 *   given. {@link UAConfiguration.ha1} is then required too.
 	 */
 	realm?: string;
 	/**
 	 * `HA1` hash of the credentials, for Digest authentication.
 	 *
-	 * @defaultValue `null`
+	 * @defaultValue `undefined`
 	 *
 	 * @remarks
 	 * - When given, and the plain {@link UAConfiguration.password} is not,
@@ -247,6 +190,14 @@ export type UAConfiguration = {
 	 *   feasible otherwise.
 	 */
 	ha1?: string;
+	/**
+	 * Token used as authentication credential. Every outgoing request carries
+	 * an Authorization header field with the Bearer scheme and this value.
+	 *
+	 * @defaultValue `undefined`
+	 */
+	authorizationJwt?: string;
+	// Registration.
 	/**
 	 * Whether to register as soon as the UA starts.
 	 *
@@ -258,42 +209,86 @@ export type UAConfiguration = {
 	 *
 	 * @defaultValue `600`
 	 */
-	register_expires?: number;
+	registerExpires?: number;
+	/**
+	 * URI of the registrar. It must be a SIP URI without a user part.
+	 *
+	 * @defaultValue `undefined`
+	 *
+	 * @remarks
+	 * - When not given it is taken from {@link UAConfiguration.uri} by
+	 *   removing its username.
+	 */
+	registrarServer?: string;
 	/**
 	 * Trail added to the tag of the From header field of each REGISTER
 	 * request, either a static string or a function returning one.
 	 *
 	 * @defaultValue `''`
 	 */
-	register_from_tag_trail?: string | (() => string);
+	registerFromTagTrail?: string | (() => string);
+	// Session timers, RFC 4028.
 	/**
-	 * URI of the registrar, which must be a SIP URI without username.
+	 * Whether to run the session timers of
+	 * [RFC 4028](https://datatracker.ietf.org/doc/html/rfc4028). They keep a
+	 * session alive by refreshing it.
 	 *
-	 * @defaultValue `null`
-	 *
-	 * @remarks
-	 * - When not given it is taken from {@link UAConfiguration.uri} by
-	 *   removing its username.
+	 * @defaultValue `true`
 	 */
-	registrar_server?: string;
+	sessionTimers?: boolean;
+	/**
+	 * Request method used to refresh a session, either `UPDATE` or `INVITE`.
+	 *
+	 * @defaultValue `'UPDATE'`
+	 */
+	sessionTimersRefreshMethod?: string;
+	/**
+	 * Whether to force being the refresher of the session timers of outgoing
+	 * calls. It adds the `refresher=uac` parameter to the Session-Expires
+	 * header field of the initial INVITE.
+	 *
+	 * @defaultValue `false`
+	 */
+	sessionTimersForceRefresher?: boolean;
+	// Transport.
+	/**
+	 * Minimum interval (in seconds) between transport reconnection attempts.
+	 *
+	 * @defaultValue `2`
+	 */
+	connectionRecoveryMinInterval?: number;
+	/**
+	 * Maximum interval (in seconds) between transport reconnection attempts.
+	 *
+	 * @defaultValue `30`
+	 */
+	connectionRecoveryMaxInterval?: number;
+	// What the UA puts in its requests.
+	/**
+	 * Custom SIP header fields added to every request and response.
+	 *
+	 * @defaultValue `undefined`
+	 */
+	extraHeaders?: string[];
+	/**
+	 * Value of the User-Agent header field present in SIP messages. By
+	 * default `JsSIP` followed by our version.
+	 */
+	userAgent?: string;
 	/**
 	 * Whether every initial request carries a Route header field with the SIP
 	 * URI of the server. Some SIP outbound proxies require it.
 	 *
 	 * @defaultValue `false`
 	 */
-	use_preloaded_route?: boolean;
+	usePreloadedRoute?: boolean;
 	/**
-	 * Value of the User-Agent header field present in SIP messages. By
-	 * default `JsSIP` followed by our version.
-	 */
-	user_agent?: string;
-	/**
-	 * Custom SIP header fields added to every request and response.
+	 * Time (in seconds) after which an incoming call is rejected if not
+	 * answered.
 	 *
-	 * @defaultValue `null`
+	 * @defaultValue `60`
 	 */
-	extra_headers?: string[];
+	noAnswerTimeout?: number;
 };
 
 /**
@@ -301,15 +296,15 @@ export type UAConfiguration = {
  */
 export type UAContactOptions = {
 	/**
-	 * Whether to hide the identity, which uses the temporary GRUU, or
-	 * `sip:anonymous@anonymous.invalid` when there is none.
+	 * Whether to hide the identity. It uses the temporary GRUU, or
+	 * `sip:anonymous@anonymous.invalid` if there is none.
 	 */
 	anonymous?: boolean;
 	/**
 	 * Whether to add the `ob` parameter of
-	 * [RFC 5626](https://datatracker.ietf.org/doc/html/rfc5626), which asks
-	 * the edge proxy to keep the flow open. It is left out when a GRUU is
-	 * used, as that already identifies the instance.
+	 * [RFC 5626](https://datatracker.ietf.org/doc/html/rfc5626). It asks the
+	 * edge proxy to keep the flow open. It is left out if a GRUU is used, as
+	 * that already identifies the instance.
 	 */
 	outbound?: boolean;
 };
@@ -319,17 +314,17 @@ export type UAContactOptions = {
  */
 export type UAContact = {
 	/**
-	 * Public GRUU the registrar granted, if any.
-	 */
-	pub_gruu: string | null;
-	/**
-	 * Temporary GRUU the registrar granted, if any.
-	 */
-	temp_gruu: string | null;
-	/**
 	 * The address itself.
 	 */
 	uri: URI;
+	/**
+	 * Public GRUU the registrar granted, if any.
+	 */
+	pubGruu?: string;
+	/**
+	 * Temporary GRUU the registrar granted, if any.
+	 */
+	tempGruu?: string;
 	/**
 	 * The whole header field value, angle brackets included.
 	 */
@@ -337,16 +332,17 @@ export type UAContact = {
 };
 
 /**
- * Options accepted by `call()`.
+ * Options accepted when placing a call whose target is already known, such
+ * as the one a REFER asks for. {@link CallOptions} is this plus the target.
  */
-export type CallOptions = AnswerOptions & {
+export type OutgoingCallOptions = AnswerOptions & {
 	/**
 	 * Listeners registered before the INVITE is sent, so that no event is
 	 * missed.
 	 */
 	eventHandlers?: Partial<RTCSessionEventHandlers>;
 	/**
-	 * Whether to hide the identity, which sends the call from
+	 * Whether to hide the identity. The call is then sent from
 	 * `sip:anonymous@anonymous.invalid` with a Privacy header field.
 	 */
 	anonymous?: boolean;
@@ -361,6 +357,16 @@ export type CallOptions = AnswerOptions & {
 };
 
 /**
+ * Options accepted by `call()`.
+ */
+export type CallOptions = {
+	/**
+	 * Who to call.
+	 */
+	target: string | URI;
+} & OutgoingCallOptions;
+
+/**
  * Reported when a call comes in.
  */
 export type IncomingRTCSessionEvent = {
@@ -369,7 +375,7 @@ export type IncomingRTCSessionEvent = {
 	 */
 	originator: 'remote';
 	/**
-	 * The session, which has been neither answered nor rejected yet.
+	 * The session. It has been neither answered nor rejected yet.
 	 */
 	session: RTCSession;
 	/**
@@ -397,7 +403,7 @@ export type OutgoingRTCSessionEvent = {
 };
 
 /**
- * Reported for a call in either direction, which `originator` tells apart.
+ * Reported for a call in either direction. `originator` tells the two apart.
  */
 export type RTCSessionEvent = IncomingRTCSessionEvent | OutgoingRTCSessionEvent;
 
@@ -416,12 +422,7 @@ export type ConnectedEvent = TransportConnectedEvent;
  */
 export type DisconnectEvent = TransportDisconnectedEvent;
 
-export type { RegisteredEvent };
-
-/**
- * Reported when a binding is gone, or could not be made.
- */
-export type UnRegisteredEvent = UnregisteredEvent;
+export type { RegisteredEvent, UnregisteredEvent };
 
 /**
  * Reported when a MESSAGE comes in.
@@ -432,8 +433,8 @@ export type IncomingMessageEvent = {
 	 */
 	originator: 'remote';
 	/**
-	 * The message, which a listener may `accept()` or `reject()`. It is
-	 * answered 200 once every listener has run without replying.
+	 * The message. A listener may `accept()` or `reject()` it. It is answered
+	 * 200 once every listener has run without replying.
 	 */
 	message: Message;
 	/**
@@ -469,8 +470,8 @@ export type IncomingOptionsEvent = {
 	 */
 	originator: 'remote';
 	/**
-	 * The query, which a listener may `accept()` or `reject()`. It is
-	 * answered 200 once every listener has run without replying.
+	 * The query. A listener may `accept()` or `reject()` it. It is answered
+	 * 200 once every listener has run without replying.
 	 */
 	message: Options;
 	/**
@@ -516,7 +517,7 @@ export type SipEventEvent = {
 /**
  * The events a {@link UA} emits.
  */
-export type UAEventMap = {
+export type UAEvents = {
 	/**
 	 * A socket is being connected, once per attempt.
 	 */
@@ -542,11 +543,11 @@ export type UAEventMap = {
 	 * The binding is gone, either because `unregister()` removed it or
 	 * because refreshing it failed.
 	 */
-	unregistered: [event: UnRegisteredEvent];
+	unregistered: [event: UnregisteredEvent];
 	/**
 	 * The UA could not register.
 	 */
-	registrationFailed: [event: UnRegisteredEvent];
+	registrationFailed: [event: UnregisteredEvent];
 	/**
 	 * The registration is about to run out.
 	 *
@@ -558,15 +559,15 @@ export type UAEventMap = {
 	 */
 	registrationExpiring: [];
 	/**
-	 * A call was placed or received, which `originator` tells apart.
+	 * A call was placed or received. `originator` tells the two apart.
 	 */
 	newRTCSession: [event: RTCSessionEvent];
 	/**
-	 * A MESSAGE was sent or received, which `originator` tells apart.
+	 * A MESSAGE was sent or received. `originator` tells the two apart.
 	 */
 	newMessage: [event: IncomingMessageEvent | OutgoingMessageEvent];
 	/**
-	 * An OPTIONS was sent or received, which `originator` tells apart.
+	 * An OPTIONS was sent or received. `originator` tells the two apart.
 	 */
 	newOptions: [event: IncomingOptionsEvent | OutgoingOptionsEvent];
 	/**
@@ -577,23 +578,25 @@ export type UAEventMap = {
 	 * A SUBSCRIBE arrived that belongs to no notifier.
 	 *
 	 * @remarks
-	 * - A listener accepts it by calling `notify()` with the request, and
-	 *   declines it by doing nothing, which answers 405.
+	 * - A listener accepts it by calling `notify()` with the request. Doing
+	 *   nothing declines it and answers 405.
 	 */
 	newSubscribe: [event: SipEventEvent];
+	// Private events. Nothing in the library listens for the two below: they
+	// are present just for testing.
 	/**
 	 * @internal
 	 */
-	newTransaction: [event: { transaction: Transactions.Transaction }];
+	'@newtransaction': [event: { transaction: Transactions.Transaction }];
 	/**
 	 * @internal
 	 */
-	transactionDestroyed: [event: { transaction: Transactions.Transaction }];
+	'@transactiondestroyed': [event: { transaction: Transactions.Transaction }];
 };
 
 /**
- * The user agent: our entry point, which holds the transport, the
- * registration and everything running on top of them.
+ * The user agent: the entry point of the library. It holds the transport,
+ * the registration and everything running on top of them.
  *
  * @throws
  * - `TypeError` if no configuration is given.
@@ -604,7 +607,7 @@ export type UAEventMap = {
  * ```ts
  * const ua = new JsSIP.UA({
  *   uri: 'sip:alice@example.com',
- *   sockets: new JsSIP.WebSocketInterface('wss://sip.example.com'),
+ *   sockets: new JsSIP.WebSocketHandler('wss://sip.example.com'),
  *   password: 'secret',
  * });
  *
@@ -612,7 +615,7 @@ export type UAEventMap = {
  * ua.start();
  * ```
  */
-export class UA extends EnhancedEventEmitter<UAEventMap> implements UACore {
+export class UA extends EnhancedEventEmitter<UAEvents> implements UACore {
 	// The transaction tables, indexed by transaction id.
 	readonly #transactions: Transactions.TransactionRegistry = {
 		nist: new Map(),
@@ -622,28 +625,30 @@ export class UA extends EnhancedEventEmitter<UAEventMap> implements UACore {
 	};
 	/**
 	 * User actions outside any session or dialog, so the MESSAGE and OPTIONS
-	 * requests that have not finished yet.
+	 * requests that have not finished yet. Each one takes itself out once it
+	 * is done with.
 	 *
 	 * @internal
 	 */
 	readonly applicants: Set<Message | Options> = new Set();
-	#configuration: Configuration;
-	#credentials: Credentials;
+	readonly #configuration: Configuration;
+	readonly #credentials: Credentials;
 	// Values the UA derives from its configuration and keeps for itself.
-	#callIdPrefix = createRandomToken(5);
-	#hostPortParams: string;
-	// Whether to register as soon as the transport is up, which starts as the
-	// configured `register` and is what `register()` and `unregister()`
-	// really change. Unset until `start()` decides.
-	#autoRegister?: boolean;
-	#dialogs: Map<string, Dialog> = new Map();
-	#sessions: Map<string, RTCSession> = new Map();
+	readonly #callIdPrefix = createRandomToken(5);
+	readonly #hostPortParams: string;
+	readonly #dialogs: Map<string, Dialog> = new Map();
+	readonly #sessions: Map<string, RTCSession> = new Map();
 	// Subscriber instances with a subscription sent or established.
-	#subscribers: Set<Subscriber> = new Set();
-	#transport: Transport;
-	#contact: UAContact;
-	#status: Status = Status.INIT;
-	#registrator: Registrator;
+	readonly #subscribers: Set<Subscriber> = new Set();
+	readonly #notifiers: Set<Notifier> = new Set();
+	readonly #transport: Transport;
+	readonly #contact: UAContact;
+	readonly #registrator: Registrator;
+	// Whether to register as soon as the transport is up. It starts as the
+	// configured `register`, and `register()` and `unregister()` are what
+	// really change it. Unset until `start()` decides.
+	#autoRegister?: boolean;
+	#status: Status = 'init';
 	#closeTimer?: ReturnType<typeof setTimeout>;
 	#data: unknown = {};
 
@@ -654,7 +659,7 @@ export class UA extends EnhancedEventEmitter<UAEventMap> implements UACore {
 		}
 
 		// Hide sensitive information.
-		const sensitiveKeys = ['password', 'ha1', 'authorization_jwt'];
+		const sensitiveKeys = ['password', 'ha1', 'authorizationJwt'];
 
 		logger.debug(
 			'new() [configuration:%o]',
@@ -673,7 +678,7 @@ export class UA extends EnhancedEventEmitter<UAEventMap> implements UACore {
 			this.#credentials = loaded.credentials;
 			this.#transport = this.#createTransport(loaded.sockets);
 		} catch (error) {
-			this.#status = Status.NOT_READY;
+			this.#status = 'notReady';
 
 			throw error;
 		}
@@ -691,7 +696,7 @@ export class UA extends EnhancedEventEmitter<UAEventMap> implements UACore {
 	}
 
 	/**
-	 * What the UA is doing.
+	 * State of the UA.
 	 */
 	get status(): Status {
 		return this.#status;
@@ -714,8 +719,8 @@ export class UA extends EnhancedEventEmitter<UAEventMap> implements UACore {
 	}
 
 	/**
-	 * What the UA authenticates with, which a request sender reads to answer
-	 * a challenge and updates with what it taught.
+	 * What the UA authenticates with. A request sender reads it to answer a
+	 * challenge, and updates it with what the challenge taught.
 	 *
 	 * @internal
 	 */
@@ -725,7 +730,7 @@ export class UA extends EnhancedEventEmitter<UAEventMap> implements UACore {
 
 	/**
 	 * Random token every Call-ID the UA generates begins with, so that a
-	 * request it sent can be told apart from anyone else's when it comes
+	 * request it sent can be told apart from anyone else's once it comes
 	 * back.
 	 *
 	 * @internal
@@ -735,7 +740,7 @@ export class UA extends EnhancedEventEmitter<UAEventMap> implements UACore {
 	}
 
 	/**
-	 * Host the UA announces in the `sent-by` of the Via header field, which is
+	 * Host the UA announces in the `sent-by` of the Via header field. It is
 	 * the host of its Contact.
 	 *
 	 * @internal
@@ -776,11 +781,6 @@ export class UA extends EnhancedEventEmitter<UAEventMap> implements UACore {
 	set data(data: unknown) {
 		this.#data = data;
 	}
-
-	// =====================================
-	//  Configuration parameters the UA
-	//  accepts changes to while it runs.
-	// =====================================
 
 	/**
 	 * Username used to authenticate.
@@ -832,7 +832,7 @@ export class UA extends EnhancedEventEmitter<UAEventMap> implements UACore {
 	}
 
 	/**
-	 * Set the `HA1` hash, which drops the plain {@link UA.password}.
+	 * Set the `HA1` hash. It drops the plain {@link UA.password}.
 	 */
 	set ha1(ha1: string | undefined) {
 		this.#credentials.ha1 = ha1;
@@ -881,19 +881,15 @@ export class UA extends EnhancedEventEmitter<UAEventMap> implements UACore {
 		this.#configuration.extraHeaders = extraHeaders;
 	}
 
-	// =================
-	//  High Level API
-	// =================
-
 	/**
 	 * Connect to the server, or resume a UA that was stopped.
 	 */
 	start(): void {
 		logger.debug('start()');
 
-		if (this.#status === Status.INIT) {
+		if (this.#status === 'init') {
 			this.#transport.connect();
-		} else if (this.#status === Status.USER_CLOSED) {
+		} else if (this.#status === 'userClosed') {
 			logger.debug('restarting UA');
 
 			// Disconnect.
@@ -904,13 +900,13 @@ export class UA extends EnhancedEventEmitter<UAEventMap> implements UACore {
 			}
 
 			// Reconnect.
-			this.#status = Status.INIT;
+			this.#status = 'init';
 			this.#transport.connect();
-		} else if (this.#status === Status.READY) {
+		} else if (this.#status === 'ready') {
 			logger.debug('UA is in READY status, not restarted');
 		} else {
-			logger.debug(
-				'ERROR: connection is down, Auto-Recovery system is trying to reconnect'
+			logger.warn(
+				'connection is down, Auto-Recovery system is trying to reconnect'
 			);
 		}
 
@@ -938,7 +934,7 @@ export class UA extends EnhancedEventEmitter<UAEventMap> implements UACore {
 	}
 
 	/**
-	 * The registrator, which holds the state of the registration.
+	 * The registrator. It holds the state of the registration.
 	 */
 	registrator(): Registrator {
 		return this.#registrator;
@@ -964,13 +960,13 @@ export class UA extends EnhancedEventEmitter<UAEventMap> implements UACore {
 	 * @throws
 	 * - `TypeError` if the target is not a valid one.
 	 */
-	call(target: string | URI, options?: CallOptions): RTCSession {
+	call(options: CallOptions): RTCSession {
 		logger.debug('call()');
 
 		const session = new RTCSession(this);
 
 		this.#handleRTCSession(session);
-		session.connect(target, options);
+		session.connect(options);
 
 		return session;
 	}
@@ -981,17 +977,30 @@ export class UA extends EnhancedEventEmitter<UAEventMap> implements UACore {
 	 * @throws
 	 * - `TypeError` if the target is not a valid one.
 	 */
-	sendMessage(
-		target: string | URI,
-		body: string,
-		options?: SendMessageOptions
-	): Message {
+	sendMessage(options: SendMessageOptions): Message {
 		logger.debug('sendMessage()');
 
 		const message = new Message(this);
 
 		this.#handleMessage(message);
-		message.send(target, body, options);
+		message.send(options);
+
+		return message;
+	}
+
+	/**
+	 * Send a SIP OPTIONS.
+	 *
+	 * @throws
+	 * - `TypeError` if the target is not a valid one.
+	 */
+	sendOptions(options: SendOptionsOptions): Options {
+		logger.debug('sendOptions()');
+
+		const message = new Options(this);
+
+		this.#handleOptions(message);
+		message.send(options);
 
 		return message;
 	}
@@ -1000,27 +1009,16 @@ export class UA extends EnhancedEventEmitter<UAEventMap> implements UACore {
 	 * Subscribe to an event the peer reports. Nothing is sent until
 	 * `subscribe()` is called on the result.
 	 *
-	 * @param target - Who to subscribe to.
-	 * @param eventName - Value of the Event header field, so the event name
-	 *   optionally followed by `;id=xxx`.
-	 * @param accept - Value of the Accept header field.
-	 * @param options - What the subscriber sends the SUBSCRIBE with.
-	 *
 	 * @returns The subscriber, with no listener registered yet.
 	 *
 	 * @throws
-	 * - `TypeError` if an argument is missing or the target is not a valid
+	 * - `TypeError` if an option is missing or the target is not a valid
 	 *   one.
 	 */
-	subscribe(
-		target: string | URI,
-		eventName: string,
-		accept: string,
-		options?: SubscriberOptions
-	): Subscriber {
+	subscribe(options: SubscriberOptions): Subscriber {
 		logger.debug('subscribe()');
 
-		const subscriber = new Subscriber(this, target, eventName, accept, options);
+		const subscriber = new Subscriber(this, options);
 
 		this.#handleSubscriber(subscriber);
 
@@ -1031,47 +1029,20 @@ export class UA extends EnhancedEventEmitter<UAEventMap> implements UACore {
 	 * Accept a subscription the peer asked for. Nothing is sent until
 	 * `start()` is called on the result.
 	 *
-	 * @param subscribe - The SUBSCRIBE to accept, as the `newSubscribe` event
-	 *   reported it.
-	 * @param contentType - Value of the Content-Type header field of every
-	 *   NOTIFY that carries a body.
-	 * @param options - What the notifier answers the SUBSCRIBE with.
-	 *
 	 * @returns The notifier, with no listener registered yet.
 	 *
 	 * @throws
 	 * - `TypeError` if the content type is missing, or if the SUBSCRIBE does
-	 *   not pass {@link Notifier.checkSubscribe}.
+	 *   not pass {@link Notifier.assertSubscribe}.
 	 */
-	notify(
-		subscribe: IncomingRequest,
-		contentType: string,
-		options?: NotifierOptions
-	): Notifier {
+	notify(options: NotifierOptions): Notifier {
 		logger.debug('notify()');
 
-		return new Notifier(this, subscribe, contentType, options);
-	}
+		const notifier = new Notifier(this, options);
 
-	/**
-	 * Send a SIP OPTIONS.
-	 *
-	 * @throws
-	 * - `TypeError` if the target is not a valid one.
-	 */
-	sendOptions(
-		target: string | URI,
-		body?: string,
-		options?: SendOptionsOptions
-	): Options {
-		logger.debug('sendOptions()');
+		this.#handleNotifier(notifier);
 
-		const message = new Options(this);
-
-		this.#handleOptions(message);
-		message.send(target, body, options);
-
-		return message;
+		return notifier;
 	}
 
 	/**
@@ -1097,7 +1068,7 @@ export class UA extends EnhancedEventEmitter<UAEventMap> implements UACore {
 		// Remove dynamic settings.
 		this.#autoRegister = undefined;
 
-		if (this.#status === Status.USER_CLOSED) {
+		if (this.#status === 'userClosed') {
 			logger.debug('UA already closed');
 
 			return;
@@ -1126,19 +1097,23 @@ export class UA extends EnhancedEventEmitter<UAEventMap> implements UACore {
 			} catch (error) {}
 		}
 
-		// Close every applicant.
-		//
-		// NOTE: Neither `Message` nor `Options` exposes a `close()`, so every
-		// one of these throws into the empty catch and nothing is closed. Kept
-		// as it is until it is decided what stopping should do to a pending
-		// MESSAGE or OPTIONS.
-		for (const applicant of this.applicants) {
+		// End every subscription served from here. The final NOTIFY tells the
+		// subscriber, and terminating clears the expires timer, which would
+		// otherwise outlive the UA.
+		for (const notifier of this.#notifiers) {
+			logger.debug('closing notifier');
+
 			try {
-				(applicant as unknown as { close: () => void }).close();
+				notifier.terminate();
 			} catch (error) {}
 		}
 
-		this.#status = Status.USER_CLOSED;
+		// NOTE: Applicants are left alone. A MESSAGE or an OPTIONS in flight
+		// is a single transaction, and it ends on its own with the response
+		// or with its timeout. Closing it would only keep the answer from
+		// the application.
+
+		this.#status = 'userClosed';
 
 		// Give some time for the requests sent above to be answered.
 		// #mayClose() closes as soon as they are.
@@ -1148,121 +1123,12 @@ export class UA extends EnhancedEventEmitter<UAEventMap> implements UACore {
 	}
 
 	/**
-	 * Read back a configuration parameter.
-	 *
-	 * @deprecated Each parameter has an accessor of its own:
-	 *   {@link UA.authorizationUser}, {@link UA.realm}, {@link UA.ha1} and
-	 *   {@link UA.authorizationJwt}.
-	 *
-	 * @remarks
-	 * - Only those four can be read. Anything else logs a warning and gives
-	 *   `undefined`.
-	 */
-	get(parameter: string): string | undefined {
-		switch (parameter) {
-			case 'authorization_user': {
-				return this.authorizationUser;
-			}
-
-			case 'realm': {
-				return this.realm;
-			}
-
-			case 'ha1': {
-				return this.ha1;
-			}
-
-			case 'authorization_jwt': {
-				return this.authorizationJwt;
-			}
-
-			default: {
-				logger.warn('get() | cannot get "%s" parameter in runtime', parameter);
-
-				return undefined;
-			}
-		}
-	}
-
-	/**
-	 * Change a configuration parameter while the UA is running.
-	 *
-	 * @returns Whether the parameter is one that can be set.
-	 *
-	 * @deprecated Each parameter has an accessor of its own:
-	 *   {@link UA.authorizationUser}, {@link UA.password}, {@link UA.realm},
-	 *   {@link UA.ha1}, {@link UA.authorizationJwt}, {@link UA.displayName}
-	 *   and {@link UA.extraHeaders}.
-	 *
-	 * @remarks
-	 * - Only those seven can be set. Anything else logs a warning and gives
-	 *   `false`.
-	 */
-	set(parameter: string, value: unknown): boolean {
-		switch (parameter) {
-			case 'authorization_user': {
-				this.authorizationUser = String(value);
-
-				break;
-			}
-
-			case 'password': {
-				this.password = String(value);
-
-				break;
-			}
-
-			case 'realm': {
-				this.realm = String(value);
-
-				break;
-			}
-
-			case 'ha1': {
-				this.ha1 = String(value);
-
-				break;
-			}
-
-			case 'authorization_jwt': {
-				this.authorizationJwt = String(value);
-
-				break;
-			}
-
-			case 'display_name': {
-				this.displayName = value as string;
-
-				break;
-			}
-
-			case 'extra_headers': {
-				this.extraHeaders = value as string[];
-
-				break;
-			}
-
-			default: {
-				logger.warn('set() | cannot set "%s" parameter in runtime', parameter);
-
-				return false;
-			}
-		}
-
-		return true;
-	}
-
-	// ==========================
-	// Event Handlers.
-	// ==========================
-
-	/**
 	 * Build the transaction an outgoing request is sent over, and hold it
 	 * until it closes.
 	 *
 	 * @remarks
 	 * - What a request sender asks for. An ACK gets a transaction that is not
-	 *   a real one, which the UA does not hold.
+	 *   a real one, and the UA does not hold it.
 	 *
 	 * @internal
 	 */
@@ -1277,6 +1143,10 @@ export class UA extends EnhancedEventEmitter<UAEventMap> implements UACore {
 				);
 
 				this.#addTransaction(transaction);
+
+				// Only an INVITE can be cancelled, and `cancel()` goes through
+				// the transaction it was sent over.
+				request.transaction = transaction;
 
 				return transaction;
 			}
@@ -1323,106 +1193,78 @@ export class UA extends EnhancedEventEmitter<UAEventMap> implements UACore {
 		return dialog;
 	}
 
-	#addTransaction(transaction: Transactions.Transaction): void {
-		// Each transaction goes in the table its own `type` names, a pairing
-		// the union cannot express.
-		const table = this.#transactions[transaction.type] as Map<
-			string,
-			Transactions.Transaction
-		>;
+	/**
+	 * Route a message the transport received, once it has been parsed and
+	 * found sane.
+	 */
+	#receiveMessage(data: TransportDataEvent): void {
+		const message = parseMessage(data.message, this);
 
-		table.set(transaction.id, transaction);
+		if (!message) {
+			return;
+		}
 
-		// Typed down to what the table needs, since the four transaction
-		// classes report `@closed` through event maps of their own.
-		const registrable: Transactions.RegistrableTransaction = transaction;
+		// A stopping UA drops the requests it receives, but not an ACK: it
+		// answers an INVITE of ours, and a session that hung up before it
+		// arrived is holding a BYE back until it does. RFC 3261 section 15.
+		if (
+			this.#status === 'userClosed' &&
+			message instanceof IncomingRequest &&
+			message.method !== Method.ACK
+		) {
+			return;
+		}
 
-		registrable.on('@closed', () => {
-			this.#destroyTransaction(transaction);
-		});
+		// Do some sanity check.
+		if (
+			!sanityCheck(message, {
+				callIdPrefix: this.#callIdPrefix,
+				transactions: this.#transactions,
+			})
+		) {
+			return;
+		}
 
-		this.emit('newTransaction', {
-			transaction,
-		});
+		if (message instanceof IncomingRequest) {
+			this.#receiveRequest(message);
+		} else if (message instanceof IncomingResponse) {
+			// Unike stated in 18.1.2, if a response does not match
+			// any transaction, it is discarded here and no passed to the core
+			// in order to be discarded there.
+
+			switch (message.method) {
+				case Method.INVITE: {
+					const transaction = this.#transactions.ict.get(message.viaBranch!);
+
+					if (transaction) {
+						transaction.receiveResponse(message);
+					}
+
+					break;
+				}
+
+				case Method.ACK: {
+					// Just in case ;-).
+					break;
+				}
+
+				default: {
+					const transaction = this.#transactions.nict.get(message.viaBranch!);
+
+					if (transaction) {
+						transaction.receiveResponse(message);
+					}
+
+					break;
+				}
+			}
+		}
 	}
-
-	#destroyTransaction(transaction: Transactions.Transaction): void {
-		const table = this.#transactions[transaction.type] as Map<
-			string,
-			Transactions.Transaction
-		>;
-
-		table.delete(transaction.id);
-
-		this.emit('transactionDestroyed', {
-			transaction,
-		});
-
-		this.#mayClose();
-	}
-
-	#handleMessage(message: Message): void {
-		message.once('@new', data => {
-			this.applicants.add(message);
-
-			message.once('@closed', () => {
-				this.applicants.delete(message);
-			});
-
-			this.emit('newMessage', data as IncomingMessageEvent);
-		});
-	}
-
-	#handleOptions(message: Options): void {
-		message.once('@new', data => {
-			this.applicants.add(message);
-
-			message.once('@closed', () => {
-				this.applicants.delete(message);
-			});
-
-			this.emit('newOptions', data as IncomingOptionsEvent);
-		});
-	}
-
-	#handleSubscriber(subscriber: Subscriber): void {
-		subscriber.once('@new', () => {
-			this.#subscribers.add(subscriber);
-
-			subscriber.once('@closed', () => {
-				this.#subscribers.delete(subscriber);
-			});
-		});
-	}
-
-	#handleRTCSession(session: RTCSession): void {
-		session.on('@newsession', spawned => {
-			this.#handleRTCSession(spawned);
-		});
-
-		session.once('@new', data => {
-			this.#sessions.set(session.id!, session);
-
-			session.once('@closed', () => {
-				this.#sessions.delete(session.id!);
-
-				this.#mayClose();
-			});
-
-			this.emit('newRTCSession', data);
-		});
-	}
-
-	// =========================
-	// ReceiveRequest.
-	// =========================
 
 	/**
 	 * Take over a request the transport received.
-	 *
-	 * @internal
 	 */
-	receiveRequest(request: IncomingRequest): void {
+	#receiveRequest(request: IncomingRequest): void {
 		const method = request.method;
 
 		// Check that request URI points to us.
@@ -1430,15 +1272,15 @@ export class UA extends EnhancedEventEmitter<UAEventMap> implements UACore {
 			logger.debug('Request-URI does not point to us');
 
 			if (request.method !== Method.ACK) {
-				request.reply_sl(404);
+				request.replyStateless(404);
 			}
 
 			return;
 		}
 
-		// Check request URI scheme.
-		if (request.ruri.scheme === SIPS) {
-			request.reply_sl(416);
+		// Check request URI scheme. RFC 3261 8.2.2.1.
+		if (request.ruri.scheme !== SIP) {
+			request.replyStateless(416);
 
 			return;
 		}
@@ -1448,22 +1290,33 @@ export class UA extends EnhancedEventEmitter<UAEventMap> implements UACore {
 			return;
 		}
 
-		// Create the server transaction, which the constructor puts on the
-		// request.
+		// Create the server transaction and give it to the request, so that
+		// `reply()` answers through it.
 		if (method === Method.INVITE) {
-			this.#addTransaction(
-				new Transactions.InviteServerTransaction(this, request)
+			const transaction = new Transactions.InviteServerTransaction(
+				this,
+				request
 			);
+
+			this.#addTransaction(transaction);
+			request.serverTransaction = transaction;
+
+			// RFC 3261 section 17.2.1: an INVITE is answered 100 as soon as
+			// its transaction exists.
+			request.reply(100);
 		} else if (method !== Method.ACK && method !== Method.CANCEL) {
-			this.#addTransaction(
-				new Transactions.NonInviteServerTransaction(this, request)
+			const transaction = new Transactions.NonInviteServerTransaction(
+				this,
+				request
 			);
+
+			this.#addTransaction(transaction);
+			request.serverTransaction = transaction;
 		}
 
-		// RFC3261 12.2.2
-		// Requests that do not change in any way the state of a dialog may be
-		// received within a dialog (for example, an OPTIONS request).
-		// They are processed as if they had been received outside the dialog.
+		// RFC 3261 section 12.2.2: a request that changes nothing of the
+		// dialog, an OPTIONS for one, may arrive within it. It is handled as
+		// if it had arrived outside.
 		if (method === Method.OPTIONS) {
 			if (this.listeners('newOptions').length === 0) {
 				request.reply(200);
@@ -1474,10 +1327,12 @@ export class UA extends EnhancedEventEmitter<UAEventMap> implements UACore {
 			const message = new Options(this);
 
 			this.#handleOptions(message);
-			message.init_incoming(request);
+			message.initIncoming(request);
 		} else if (method === Method.MESSAGE) {
+			// Nobody reads these here. The method is supported, and the Allow
+			// header field of this very response says so.
 			if (this.listeners('newMessage').length === 0) {
-				request.reply(405);
+				request.reply(480);
 
 				return;
 			}
@@ -1485,17 +1340,23 @@ export class UA extends EnhancedEventEmitter<UAEventMap> implements UACore {
 			const message = new Message(this);
 
 			this.#handleMessage(message);
-			message.init_incoming(request);
+			message.initIncoming(request);
 		} else if (method === Method.SUBSCRIBE) {
+			// RFC 6665 section 4.2.1: a notifier that does not support the event
+			// package answers 489. An application with no listener supports
+			// none. The method itself is supported, and the Allow header field
+			// of this very response says so.
 			if (this.listeners('newSubscribe').length === 0) {
-				request.reply(405);
+				request.reply(489);
 
 				return;
 			}
 		} else if (method === Method.INVITE) {
-			// Initial INVITE.
-			if (!request.to_tag && this.listeners('newRTCSession').length === 0) {
-				request.reply(405);
+			// Initial INVITE. RFC 3261 section 21.4.18: we were reached and
+			// there is nobody here to take the call. A proxy that forked may
+			// still get an answer somewhere else.
+			if (!request.toTag && this.listeners('newRTCSession').length === 0) {
+				request.reply(480);
 
 				return;
 			}
@@ -1505,35 +1366,26 @@ export class UA extends EnhancedEventEmitter<UAEventMap> implements UACore {
 		let session;
 
 		// Initial Request.
-		if (!request.to_tag) {
+		if (!request.toTag) {
 			switch (method) {
 				case Method.INVITE: {
-					if (window.RTCPeerConnection) {
-						if (request.hasHeader('replaces')) {
-							const replaces = request.replaces!;
+					if (request.hasHeader('replaces')) {
+						const replaces = request.replaces!;
 
-							dialog = this.#findDialog(
-								replaces.call_id,
-								replaces.from_tag,
-								replaces.to_tag
-							);
+						dialog = this.#findDialog(replaces);
 
-							// The dialog the INVITE asks to replace is gone, or never
-							// was. RFC 3891 section 3.
-							if (dialog) {
-								dialog.receiveReplaces(request);
-							} else {
-								request.reply(481);
-							}
+						// The dialog the INVITE asks to replace is gone, or never
+						// was. RFC 3891 section 3.
+						if (dialog) {
+							dialog.receiveReplaces(request);
 						} else {
-							session = new RTCSession(this);
-
-							this.#handleRTCSession(session);
-							session.init_incoming(request);
+							request.reply(481);
 						}
 					} else {
-						logger.warn('INVITE received but WebRTC is not supported');
-						request.reply(488);
+						session = new RTCSession(this);
+
+						this.#handleRTCSession(session);
+						session.initIncoming(request);
 					}
 
 					break;
@@ -1577,11 +1429,21 @@ export class UA extends EnhancedEventEmitter<UAEventMap> implements UACore {
 				}
 
 				case Method.SUBSCRIBE: {
-					Notifier.init_incoming(request, () => {
-						this.emit('newSubscribe', {
-							event: request.event,
-							request,
-						});
+					try {
+						Notifier.assertSubscribe(request);
+					} catch (error) {
+						logger.warn(`invalid SUBSCRIBE: ${(error as Error).message}`);
+
+						// RFC 6665 section 8.2.1: a SUBSCRIBE no notifier can be
+						// built on is malformed.
+						request.reply(400);
+
+						break;
+					}
+
+					this.emit('newSubscribe', {
+						event: request.event,
+						request,
 					});
 
 					break;
@@ -1596,11 +1458,7 @@ export class UA extends EnhancedEventEmitter<UAEventMap> implements UACore {
 		}
 		// In-dialog request.
 		else {
-			dialog = this.#findDialog(
-				request.call_id,
-				request.from_tag,
-				request.to_tag
-			);
+			dialog = this.#findDialog(request);
 
 			if (dialog) {
 				dialog.receiveRequest(request);
@@ -1622,240 +1480,51 @@ export class UA extends EnhancedEventEmitter<UAEventMap> implements UACore {
 					}
 				}
 			} else if (method !== Method.ACK) {
-				// RFC3261 12.2.2
-				// Request with to tag, but no matching dialog found.
-				// Exception: ACK for an Invite request for which a dialog has not
-				// been created.
+				// The request carries a To tag and no dialog matches it. RFC 3261
+				// section 12.2.2. An ACK is the exception, since its INVITE may
+				// have created no dialog.
 				request.reply(481);
 			}
 		}
 	}
 
-	// =================
-	// Utils.
-	// =================
+	#addTransaction(transaction: Transactions.Transaction): void {
+		// Each transaction goes in the table its own `type` gives, a pairing
+		// the union cannot express.
+		const table = this.#transactions[transaction.type] as Map<
+			string,
+			Transactions.Transaction
+		>;
 
-	/**
-	 * Whether the UA has anything left to wait for.
-	 *
-	 * Sessions are looked at besides the transactions because a session sits
-	 * here with none of its own once its dialog is confirmed. Subscribers and
-	 * applicants are not: each is destroyed while handling the response to its
-	 * last request, a tick before the transaction that carried it.
-	 *
-	 * A transaction only counts while {@link Transactions.isPending} says it
-	 * is still waiting for its answer. A usage with something left to send
-	 * keeps itself registered instead, which the session check covers.
-	 */
-	#isIdle(): boolean {
-		if (this.#sessions.size !== 0) {
-			return false;
-		}
+		table.set(transaction.id, transaction);
 
-		for (const table of Object.values(this.#transactions)) {
-			for (const transaction of table.values()) {
-				if (Transactions.isPending(transaction)) {
-					return false;
-				}
-			}
-		}
+		// Typed down to what the table needs, since the four transaction
+		// classes report `@closed` through event maps of their own.
+		const registrable: Transactions.RegistrableTransaction = transaction;
 
-		return true;
+		registrable.on('@closed', () => {
+			this.#destroyTransaction(transaction);
+		});
+
+		this.emit('@newtransaction', {
+			transaction,
+		});
 	}
 
-	/**
-	 * Ends the shutdown begun by stop().
-	 */
-	#close(): void {
-		this.#closeTimer = undefined;
-		this.#transport.disconnect();
+	#destroyTransaction(transaction: Transactions.Transaction): void {
+		const table = this.#transactions[transaction.type] as Map<
+			string,
+			Transactions.Transaction
+		>;
+
+		table.delete(transaction.id);
+
+		this.emit('@transactiondestroyed', {
+			transaction,
+		});
+
+		this.#mayClose();
 	}
-
-	/**
-	 * Closes a stopping UA as soon as what was pending when it was stopped is
-	 * done with, instead of waiting for the whole CLOSE_TIMEOUT_MS.
-	 */
-	#mayClose(): void {
-		// A close timer is only pending while the UA is stopping.
-		if (!this.#closeTimer || !this.#isIdle()) {
-			return;
-		}
-
-		clearTimeout(this.#closeTimer);
-		this.#close();
-	}
-
-	/**
-	 * Whether the Request-URI of an incoming request addresses this UA.
-	 */
-	#doesRuriPointToUs(ruri: URI): boolean {
-		if (
-			ruri.user === this.configuration.uri.user ||
-			ruri.user === this.#contact.uri.user
-		) {
-			return true;
-		}
-
-		// The registrar is free to choose how the GRUUs it grants look (RFC
-		// 5627, Appendix A), and this UA advertises them in the Contact header
-		// of its outgoing requests, so requests targeted at them point to us.
-		for (const gruu of [this.#contact.pub_gruu, this.#contact.temp_gruu]) {
-			const uri = gruu ? URI.parse(gruu) : undefined;
-
-			if (!uri) {
-				continue;
-			}
-
-			// Compare AORs plus the 'gr' parameter, which is what identifies the
-			// instance (RFC 5627, Section 3.1). Any other parameter a proxy may
-			// have added on the way takes no part in the match.
-			if (
-				uri.toAor() === ruri.toAor() &&
-				uri.getParam('gr') === ruri.getParam('gr')
-			) {
-				return true;
-			}
-		}
-
-		return false;
-	}
-
-	/**
-	 * Get the session to which the request belongs to, if any.
-	 */
-	#findSession({
-		call_id,
-		from_tag,
-		to_tag,
-	}: {
-		call_id?: string;
-		from_tag?: string | null;
-		to_tag?: string | null;
-	}): RTCSession | undefined {
-		// A session is registered under its Call-ID and the tag of whichever
-		// side started it.
-		if (!call_id) {
-			return undefined;
-		}
-
-		const session = (tag: string | null | undefined): RTCSession | undefined =>
-			tag ? this.#sessions.get(`${call_id}${tag}`) : undefined;
-
-		return session(from_tag) ?? session(to_tag);
-	}
-
-	/**
-	 * Get the subscriber whose dialog is created by the given NOTIFY, if any.
-	 *
-	 * The first NOTIFY of a subscription may arrive before the 2xx response to
-	 * the initial SUBSCRIBE, so there is no dialog yet. Only a subscriber still
-	 * waiting for that first NOTIFY matches; any later NOTIFY is routed by
-	 * `#findDialog()`.
-	 *
-	 * @see
-	 * - [RFC 6665 section 4.1.2.4](https://datatracker.ietf.org/doc/html/rfc6665#section-4.1.2.4)
-	 */
-	#findEarlyNotifySubscriber({
-		call_id,
-		to_tag,
-	}: {
-		call_id?: string;
-		to_tag?: string | null;
-	}): Subscriber | undefined {
-		for (const subscriber of this.#subscribers) {
-			if (subscriber.matchEarlyNotify(call_id, to_tag)) {
-				return subscriber;
-			}
-		}
-
-		return undefined;
-	}
-
-	/**
-	 * Get the dialog the request belongs to, if any.
-	 *
-	 * @remarks
-	 * - The tags are nullable because an incoming message distinguishes a
-	 *   valueless `;tag` parameter from an absent one, while a Replaces header
-	 *   field only ever has the latter.
-	 */
-	#findDialog(
-		call_id: string | undefined,
-		from_tag: string | null | undefined,
-		to_tag: string | null | undefined
-	): Dialog | undefined {
-		// `Dialog.Create()` turns down anything without all three, so a message
-		// missing one belongs to no dialog and there is nothing to look up.
-		if (!call_id || !from_tag || !to_tag) {
-			return undefined;
-		}
-
-		// The two orderings are the dialog seen from either side, since a
-		// request carries the tags the way its sender sees them.
-		const dialog = (local: string, remote: string): Dialog | undefined =>
-			this.#dialogs.get(new DialogId(call_id, local, remote).toString());
-
-		return dialog(from_tag, to_tag) ?? dialog(to_tag, from_tag);
-	}
-
-	#loadConfig(given: UAConfiguration): {
-		configuration: Configuration;
-		credentials: Credentials;
-		sockets: WeightedSocket[];
-	} {
-		// These can throw. The sockets are checked first, so a configuration
-		// missing everything is turned down for them.
-		const sockets = config.loadSockets(given);
-		const configuration = config.load(given);
-		const credentials = config.loadCredentials(given, configuration.uri);
-
-		logger.debug('configuration parameters after validation:');
-
-		const shown = configuration as unknown as Record<string, unknown>;
-
-		// Named rather than left as plain text, so that a parameter that is
-		// renamed is reported here too.
-		const parameters = Object.keys(configuration) as (keyof Configuration)[];
-
-		for (const parameter of parameters) {
-			switch (parameter) {
-				case 'uri':
-				case 'contactUri':
-				case 'registrarServer': {
-					logger.debug(`- ${parameter}: ${shown[parameter]}`);
-
-					break;
-				}
-
-				default: {
-					logger.debug(`- ${parameter}: ${JSON.stringify(shown[parameter])}`);
-				}
-			}
-		}
-
-		logger.debug(`- authorizationUser: ${credentials.authorizationUser}`);
-		logger.debug('- password, ha1 and authorizationJwt: NOT SHOWN');
-
-		return { configuration, credentials, sockets };
-	}
-
-	#createTransport(sockets: WeightedSocket[]): Transport {
-		try {
-			return new Transport(sockets, {
-				// Recovery options.
-				max_interval: this.#configuration.connectionRecoveryMaxInterval,
-				min_interval: this.#configuration.connectionRecoveryMinInterval,
-			});
-		} catch (error) {
-			logger.warn(error);
-
-			throw new ConfigurationError('sockets', sockets);
-		}
-	}
-
-	// ==========================
-	// Transport event handlers.
-	// ==========================
 
 	#handleTransport(): void {
 		this.#transport.on('@connecting', data => {
@@ -1863,11 +1532,11 @@ export class UA extends EnhancedEventEmitter<UAEventMap> implements UACore {
 		});
 
 		this.#transport.on('@connect', data => {
-			if (this.#status === Status.USER_CLOSED) {
+			if (this.#status === 'userClosed') {
 				return;
 			}
 
-			this.#status = Status.READY;
+			this.#status = 'ready';
 
 			this.emit('connected', data);
 
@@ -1891,8 +1560,8 @@ export class UA extends EnhancedEventEmitter<UAEventMap> implements UACore {
 
 			this.#registrator.onTransportClosed();
 
-			if (this.#status !== Status.USER_CLOSED) {
-				this.#status = Status.NOT_READY;
+			if (this.#status !== 'userClosed') {
+				this.#status = 'notReady';
 			}
 		});
 
@@ -1900,77 +1569,6 @@ export class UA extends EnhancedEventEmitter<UAEventMap> implements UACore {
 			this.#receiveMessage(data);
 		});
 	}
-
-	/**
-	 * Route a message the transport received, once it has been parsed and
-	 * found sane.
-	 */
-	#receiveMessage(data: TransportDataEvent): void {
-		const transport = data.transport;
-
-		const message = parseMessage(data.message, this);
-
-		if (!message) {
-			return;
-		}
-
-		if (
-			this.#status === Status.USER_CLOSED &&
-			message instanceof IncomingRequest
-		) {
-			return;
-		}
-
-		// Do some sanity check.
-		if (
-			!sanityCheck(message, transport, {
-				callIdPrefix: this.#callIdPrefix,
-				transactions: this.#transactions,
-			})
-		) {
-			return;
-		}
-
-		if (message instanceof IncomingRequest) {
-			message.transport = transport;
-			this.receiveRequest(message);
-		} else if (message instanceof IncomingResponse) {
-			// Unike stated in 18.1.2, if a response does not match
-			// any transaction, it is discarded here and no passed to the core
-			// in order to be discarded there.
-
-			switch (message.method) {
-				case Method.INVITE: {
-					const transaction = this.#transactions.ict.get(message.via_branch!);
-
-					if (transaction) {
-						transaction.receiveResponse(message);
-					}
-
-					break;
-				}
-
-				case Method.ACK: {
-					// Just in case ;-).
-					break;
-				}
-
-				default: {
-					const transaction = this.#transactions.nict.get(message.via_branch!);
-
-					if (transaction) {
-						transaction.receiveResponse(message);
-					}
-
-					break;
-				}
-			}
-		}
-	}
-
-	// ============================
-	// Registrator event handlers.
-	// ============================
 
 	#handleRegistrator(): void {
 		this.#registrator.on('@registered', data => {
@@ -1999,30 +1597,310 @@ export class UA extends EnhancedEventEmitter<UAEventMap> implements UACore {
 			}
 		});
 	}
+
+	#handleRTCSession(session: RTCSession): void {
+		session.on('@newsession', spawned => {
+			this.#handleRTCSession(spawned);
+		});
+
+		session.once('@new', data => {
+			this.#sessions.set(session.id!, session);
+
+			session.once('@closed', () => {
+				this.#sessions.delete(session.id!);
+
+				this.#mayClose();
+			});
+
+			this.emit('newRTCSession', data);
+		});
+	}
+
+	#handleMessage(message: Message): void {
+		message.once('@new', data => {
+			this.applicants.add(message);
+
+			message.once('@closed', () => {
+				this.applicants.delete(message);
+			});
+
+			this.emit('newMessage', data as IncomingMessageEvent);
+		});
+	}
+
+	#handleOptions(message: Options): void {
+		message.once('@new', data => {
+			this.applicants.add(message);
+
+			message.once('@closed', () => {
+				this.applicants.delete(message);
+			});
+
+			this.emit('newOptions', data as IncomingOptionsEvent);
+		});
+	}
+
+	#handleSubscriber(subscriber: Subscriber): void {
+		subscriber.once('@new', () => {
+			this.#subscribers.add(subscriber);
+
+			subscriber.once('@closed', () => {
+				this.#subscribers.delete(subscriber);
+			});
+		});
+	}
+
+	#handleNotifier(notifier: Notifier): void {
+		this.#notifiers.add(notifier);
+
+		notifier.once('@closed', () => {
+			this.#notifiers.delete(notifier);
+		});
+	}
+
+	/**
+	 * Whether the UA has anything left to wait for.
+	 *
+	 * Sessions are looked at besides the transactions because a session sits
+	 * here with none of its own once its dialog is confirmed. Subscribers and
+	 * applicants are not: each is destroyed while handling the response to its
+	 * last request, a tick before the transaction that carried it.
+	 *
+	 * A transaction only counts while {@link Transactions.isPending} says it
+	 * is still waiting for its answer. A usage with something left to send
+	 * keeps itself registered instead, and the session check covers that.
+	 */
+	#isIdle(): boolean {
+		if (this.#sessions.size !== 0) {
+			return false;
+		}
+
+		for (const table of Object.values(this.#transactions)) {
+			for (const transaction of table.values()) {
+				if (Transactions.isPending(transaction)) {
+					return false;
+				}
+			}
+		}
+
+		return true;
+	}
+
+	/**
+	 * Ends the shutdown begun by stop().
+	 */
+	#close(): void {
+		this.#closeTimer = undefined;
+		this.#transport.disconnect();
+	}
+
+	/**
+	 * Close a stopping UA as soon as what was pending is done with, instead
+	 * of waiting for the whole CLOSE_TIMEOUT_MS.
+	 */
+	#mayClose(): void {
+		// A close timer is only pending while the UA is stopping.
+		if (!this.#closeTimer || !this.#isIdle()) {
+			return;
+		}
+
+		clearTimeout(this.#closeTimer);
+		this.#close();
+	}
+
+	/**
+	 * Whether the Request-URI of an incoming request addresses this UA.
+	 */
+	#doesRuriPointToUs(ruri: URI): boolean {
+		if (
+			ruri.user === this.configuration.uri.user ||
+			ruri.user === this.#contact.uri.user
+		) {
+			return true;
+		}
+
+		// The registrar is free to choose how the GRUUs it grants look (RFC
+		// 5627, Appendix A), and this UA advertises them in the Contact header
+		// of its outgoing requests, so requests targeted at them point to us.
+		for (const gruu of [this.#contact.pubGruu, this.#contact.tempGruu]) {
+			const uri = gruu ? URI.parse(gruu) : undefined;
+
+			if (!uri) {
+				continue;
+			}
+
+			// Compare AORs plus the 'gr' parameter. That parameter identifies
+			// the instance, RFC 5627 section 3.1. Any other parameter a proxy
+			// may have added on the way takes no part in the match.
+			if (
+				uri.toAor() === ruri.toAor() &&
+				uri.getParam('gr') === ruri.getParam('gr')
+			) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * Get the session the request belongs to, if any.
+	 */
+	#findSession({
+		callId,
+		fromTag,
+		toTag,
+	}: {
+		callId?: string;
+		fromTag?: string;
+		toTag?: string;
+	}): RTCSession | undefined {
+		// A session is registered under its Call-ID and the tag of whichever
+		// side started it.
+		if (!callId) {
+			return undefined;
+		}
+
+		const session = (tag: string | undefined): RTCSession | undefined =>
+			tag ? this.#sessions.get(`${callId}${tag}`) : undefined;
+
+		return session(fromTag) ?? session(toTag);
+	}
+
+	/**
+	 * Get the subscriber whose dialog is created by the given NOTIFY, if any.
+	 *
+	 * The first NOTIFY of a subscription may arrive before the 2xx response to
+	 * the initial SUBSCRIBE, so there is no dialog yet. Only a subscriber still
+	 * waiting for that first NOTIFY matches; any later NOTIFY is routed by
+	 * `#findDialog()`.
+	 *
+	 * @see
+	 * - [RFC 6665 section 4.1.2.4](https://datatracker.ietf.org/doc/html/rfc6665#section-4.1.2.4)
+	 */
+	#findEarlyNotifySubscriber({
+		callId,
+		toTag,
+	}: {
+		callId?: string;
+		toTag?: string;
+	}): Subscriber | undefined {
+		for (const subscriber of this.#subscribers) {
+			if (subscriber.matchEarlyNotify(callId, toTag)) {
+				return subscriber;
+			}
+		}
+
+		return undefined;
+	}
+
+	/**
+	 * Get the dialog the request belongs to, if any.
+	 *
+	 * @remarks
+	 * - Each one is optional because a message may carry no Call-ID and no
+	 *   tag at all.
+	 */
+	#findDialog({
+		callId,
+		fromTag,
+		toTag,
+	}: {
+		callId?: string;
+		fromTag?: string;
+		toTag?: string;
+	}): Dialog | undefined {
+		// `Dialog.Create()` turns down anything without all three, so a message
+		// missing one belongs to no dialog and there is nothing to look up.
+		if (!callId || !fromTag || !toTag) {
+			return undefined;
+		}
+
+		// The two orderings are the dialog seen from either side, since a
+		// request carries the tags the way its sender sees them.
+		const dialog = (local: string, remote: string): Dialog | undefined =>
+			this.#dialogs.get(new DialogId(callId, local, remote).toString());
+
+		return dialog(fromTag, toTag) ?? dialog(toTag, fromTag);
+	}
+
+	#loadConfig(given: UAConfiguration): {
+		configuration: Configuration;
+		credentials: Credentials;
+		sockets: WeightedSocket[];
+	} {
+		// These can throw. The sockets are checked first, so a configuration
+		// missing everything is turned down for them.
+		const sockets = config.loadSockets(given);
+		const configuration = config.load(given);
+		const credentials = config.loadCredentials(given, configuration.uri);
+
+		logger.debug('configuration parameters after validation:');
+
+		const shown = configuration as unknown as Record<string, unknown>;
+
+		// Taken from the object and not written out as text, so that a
+		// parameter that is renamed is reported here too.
+		const parameters = Object.keys(configuration) as (keyof Configuration)[];
+
+		for (const parameter of parameters) {
+			switch (parameter) {
+				case 'uri':
+				case 'contactUri':
+				case 'registrarServer': {
+					logger.debug(`- ${parameter}: ${shown[parameter]}`);
+
+					break;
+				}
+
+				default: {
+					logger.debug(`- ${parameter}: ${JSON.stringify(shown[parameter])}`);
+				}
+			}
+		}
+
+		logger.debug(`- authorizationUser: ${credentials.authorizationUser}`);
+		logger.debug('- password, ha1 and authorizationJwt: NOT SHOWN');
+
+		return { configuration, credentials, sockets };
+	}
+
+	#createTransport(sockets: WeightedSocket[]): Transport {
+		try {
+			return new Transport(sockets, {
+				// Recovery options.
+				maxInterval: this.#configuration.connectionRecoveryMaxInterval,
+				minInterval: this.#configuration.connectionRecoveryMinInterval,
+			});
+		} catch (error) {
+			logger.warn(error);
+
+			throw new ConfigurationError('sockets', sockets);
+		}
+	}
 }
 
 /**
- * The address the UA puts in the Contact header field of its requests, which
- * is the configured one until the registrar grants a GRUU.
+ * The address the UA puts in the Contact header field of its requests. It is
+ * the configured one until the registrar grants a GRUU.
  */
 function createContact(uri: URI): UAContact {
 	return {
-		pub_gruu: null,
-		temp_gruu: null,
 		uri,
+		pubGruu: undefined,
+		tempGruu: undefined,
 		toString(options: UAContactOptions = {}) {
-			const anonymous = options.anonymous || null;
-			const outbound = options.outbound || null;
+			const { anonymous, outbound } = options;
 			let contact = '<';
 
 			if (anonymous) {
 				contact +=
-					this.temp_gruu || 'sip:anonymous@anonymous.invalid;transport=ws';
+					this.tempGruu || 'sip:anonymous@anonymous.invalid;transport=ws';
 			} else {
-				contact += this.pub_gruu || this.uri.toString();
+				contact += this.pubGruu || this.uri.toString();
 			}
 
-			if (outbound && (anonymous ? !this.temp_gruu : !this.pub_gruu)) {
+			if (outbound && (anonymous ? !this.tempGruu : !this.pubGruu)) {
 				contact += ';ob';
 			}
 

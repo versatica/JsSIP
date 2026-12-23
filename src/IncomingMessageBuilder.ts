@@ -1,15 +1,15 @@
-import * as Grammar from './Grammar';
-import { Logger } from './Logger';
-import { NameAddrHeader } from './NameAddrHeader';
+import * as grammar from './grammar.js';
+import { Logger } from './Logger.js';
+import { NameAddrHeader } from './NameAddrHeader.js';
 import {
 	type IncomingHeaders,
 	IncomingMessage,
-	IncomingMessageParams,
+	type IncomingMessageParams,
 	IncomingRequest,
 	IncomingResponse,
-} from './SIPMessage';
-import type { UAContext } from './UACore';
-import { URI } from './URI';
+} from './SIPMessage.js';
+import type { UAContext } from './UACore.js';
+import { URI } from './URI.js';
 
 const logger = new Logger('IncomingMessageBuilder');
 
@@ -18,12 +18,12 @@ const logger = new Logger('IncomingMessageBuilder');
  * and, once the whole message has been read, builds the corresponding
  * `IncomingRequest` or `IncomingResponse`.
  *
- * It exists so that every mandatory field of an `IncomingMessage` is provided
- * at construction time, rather than assigned onto a half built instance.
+ * It exists so that every mandatory field of an `IncomingMessage` is given
+ * at construction time, and not assigned onto a half built instance.
  */
 export class IncomingMessageBuilder {
-	#headers: IncomingHeaders = {};
-	#via?: Grammar.ViaHeader;
+	readonly #headers: IncomingHeaders = {};
+	#via?: grammar.ViaHeader;
 	#viaBranch?: string;
 	#callId?: string;
 	#cseq?: number;
@@ -35,17 +35,17 @@ export class IncomingMessageBuilder {
 	#from?: NameAddrHeader;
 	#to?: NameAddrHeader;
 	/**
-	 * `null` when the tag parameter is present but valueless (`;tag`),
-	 * `undefined` when it is absent altogether.
+	 * `undefined` if the tag parameter is absent, and also if it is present
+	 * with no value (`;tag`).
 	 */
-	#fromTag?: string | null;
-	#toTag?: string | null;
-	// Only set when the corresponding header field is present.
+	#fromTag?: string;
+	#toTag?: string;
+	// Only set if the corresponding header field is present.
 	#sessionExpires?: number;
 	#sessionExpiresRefresher?: string;
-	#referTo?: Grammar.ReferToHeader;
-	#replaces?: Grammar.ReplacesHeader;
-	#event?: Grammar.EventHeader;
+	#referTo?: grammar.ReferToHeader;
+	#replaces?: grammar.ReplacesHeader;
+	#event?: grammar.EventHeader;
 
 	/**
 	 * Whether the given header field is present.
@@ -62,8 +62,8 @@ export class IncomingMessageBuilder {
 	}
 
 	/**
-	 * Interpret a single raw header field, storing it and, when it is a well
-	 * known one, extracting the message attributes it carries.
+	 * Interpret a single raw header field. It is stored, and a well known one
+	 * also sets the message attributes it carries.
 	 *
 	 * Returns false if the header field is present but cannot be parsed.
 	 */
@@ -77,10 +77,7 @@ export class IncomingMessageBuilder {
 				IncomingMessage.addHeader(this.#headers, 'via', value);
 
 				if (IncomingMessage.getHeaders(this.#headers, 'via').length === 1) {
-					parsed = IncomingMessage.parseHeader<Grammar.ViaHeader>(
-						this.#headers,
-						'Via'
-					);
+					parsed = IncomingMessage.parseHeader(this.#headers, 'Via');
 
 					if (parsed) {
 						this.#via = parsed;
@@ -96,14 +93,11 @@ export class IncomingMessageBuilder {
 			case 'from':
 			case 'f': {
 				IncomingMessage.setHeader(this.#headers, 'from', value);
-				parsed = IncomingMessage.parseHeader<NameAddrHeader>(
-					this.#headers,
-					'from'
-				);
+				parsed = IncomingMessage.parseHeader(this.#headers, 'from');
 
 				if (parsed) {
 					this.#from = parsed;
-					this.#fromTag = parsed.getParam('tag');
+					this.#fromTag = parsed.getParam('tag') ?? undefined;
 				}
 
 				break;
@@ -112,21 +106,18 @@ export class IncomingMessageBuilder {
 			case 'to':
 			case 't': {
 				IncomingMessage.setHeader(this.#headers, 'to', value);
-				parsed = IncomingMessage.parseHeader<NameAddrHeader>(
-					this.#headers,
-					'to'
-				);
+				parsed = IncomingMessage.parseHeader(this.#headers, 'to');
 
 				if (parsed) {
 					this.#to = parsed;
-					this.#toTag = parsed.getParam('tag');
+					this.#toTag = parsed.getParam('tag') ?? undefined;
 				}
 
 				break;
 			}
 
 			case 'record-route': {
-				parsed = Grammar.parse(value, 'Record_Route');
+				parsed = grammar.parse(value, 'Record_Route');
 
 				if (parsed === -1) {
 					parsed = undefined;
@@ -135,12 +126,28 @@ export class IncomingMessageBuilder {
 						IncomingMessage.addHeader(
 							this.#headers,
 							'record-route',
-							value.substring(header.possition, header.offset)
+							header.raw,
+							header.parsed
 						);
-						this.#headers['Record-Route']![
-							IncomingMessage.getHeaders(this.#headers, 'record-route').length -
-								1
-						]!.parsed = header.parsed;
+					}
+				}
+
+				break;
+			}
+
+			case 'route': {
+				parsed = grammar.parse(value, 'Route');
+
+				if (parsed === -1) {
+					parsed = undefined;
+				} else {
+					for (const header of parsed) {
+						IncomingMessage.addHeader(
+							this.#headers,
+							'route',
+							header.raw,
+							header.parsed
+						);
 					}
 				}
 
@@ -161,7 +168,7 @@ export class IncomingMessageBuilder {
 
 			case 'contact':
 			case 'm': {
-				parsed = Grammar.parse(value, 'Contact');
+				parsed = grammar.parse(value, 'Contact');
 
 				if (parsed === -1) {
 					parsed = undefined;
@@ -170,11 +177,9 @@ export class IncomingMessageBuilder {
 						IncomingMessage.addHeader(
 							this.#headers,
 							'contact',
-							value.substring(header.possition, header.offset)
+							header.raw,
+							header.parsed
 						);
-						this.#headers['Contact']![
-							IncomingMessage.getHeaders(this.#headers, 'contact').length - 1
-						]!.parsed = header.parsed;
 					}
 				}
 
@@ -199,10 +204,7 @@ export class IncomingMessageBuilder {
 
 			case 'cseq': {
 				IncomingMessage.setHeader(this.#headers, 'cseq', value);
-				parsed = IncomingMessage.parseHeader<Grammar.CSeqHeader>(
-					this.#headers,
-					'cseq'
-				);
+				parsed = IncomingMessage.parseHeader(this.#headers, 'cseq');
 
 				if (parsed) {
 					this.#cseq = parsed.value;
@@ -243,10 +245,7 @@ export class IncomingMessageBuilder {
 			case 'session-expires':
 			case 'x': {
 				IncomingMessage.setHeader(this.#headers, 'session-expires', value);
-				parsed = IncomingMessage.parseHeader<Grammar.SessionExpiresHeader>(
-					this.#headers,
-					'session-expires'
-				);
+				parsed = IncomingMessage.parseHeader(this.#headers, 'session-expires');
 
 				if (parsed) {
 					this.#sessionExpires = parsed.expires;
@@ -259,10 +258,7 @@ export class IncomingMessageBuilder {
 			case 'refer-to':
 			case 'r': {
 				IncomingMessage.setHeader(this.#headers, 'refer-to', value);
-				parsed = IncomingMessage.parseHeader<Grammar.ReferToHeader>(
-					this.#headers,
-					'refer-to'
-				);
+				parsed = IncomingMessage.parseHeader(this.#headers, 'refer-to');
 
 				if (parsed) {
 					this.#referTo = parsed;
@@ -273,10 +269,7 @@ export class IncomingMessageBuilder {
 
 			case 'replaces': {
 				IncomingMessage.setHeader(this.#headers, 'replaces', value);
-				parsed = IncomingMessage.parseHeader<Grammar.ReplacesHeader>(
-					this.#headers,
-					'replaces'
-				);
+				parsed = IncomingMessage.parseHeader(this.#headers, 'replaces');
 
 				if (parsed) {
 					this.#replaces = parsed;
@@ -288,10 +281,7 @@ export class IncomingMessageBuilder {
 			case 'event':
 			case 'o': {
 				IncomingMessage.setHeader(this.#headers, 'event', value);
-				parsed = IncomingMessage.parseHeader<Grammar.EventHeader>(
-					this.#headers,
-					'event'
-				);
+				parsed = IncomingMessage.parseHeader(this.#headers, 'event');
 
 				if (parsed) {
 					this.#event = parsed;
@@ -336,8 +326,8 @@ export class IncomingMessageBuilder {
 	 */
 	buildResponse(
 		data: string,
-		status_code: number,
-		reason_phrase: string,
+		statusCode: number,
+		reasonPhrase: string,
 		body: string
 	): IncomingResponse | undefined {
 		// RFC 3261 8.1.3.3. A response takes its method from its CSeq.
@@ -353,7 +343,7 @@ export class IncomingMessageBuilder {
 			return undefined;
 		}
 
-		return new IncomingResponse({ ...params, status_code, reason_phrase });
+		return new IncomingResponse({ ...params, statusCode, reasonPhrase });
 	}
 
 	#params(
@@ -379,17 +369,17 @@ export class IncomingMessageBuilder {
 			headers: this.#headers,
 			method,
 			via: this.#via,
-			via_branch: this.#viaBranch,
-			call_id: this.#callId,
+			viaBranch: this.#viaBranch,
+			callId: this.#callId,
 			cseq: this.#cseq,
 			from: this.#from,
-			from_tag: this.#fromTag,
+			fromTag: this.#fromTag,
 			to: this.#to,
-			to_tag: this.#toTag,
+			toTag: this.#toTag,
 			body,
-			session_expires: this.#sessionExpires,
-			session_expires_refresher: this.#sessionExpiresRefresher,
-			refer_to: this.#referTo,
+			sessionExpires: this.#sessionExpires,
+			sessionExpiresRefresher: this.#sessionExpiresRefresher,
+			referTo: this.#referTo,
 			replaces: this.#replaces,
 			event: this.#event,
 		};

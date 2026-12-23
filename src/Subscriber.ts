@@ -4,25 +4,24 @@
  * @module Subscriber
  */
 
-import { Method } from './Constants';
-import { Dialog, type DialogId } from './Dialog';
-import { EnhancedEventEmitter } from './enhancedEvents';
-import { InvalidStateError } from './Exceptions';
-import * as Grammar from './Grammar';
-import { Logger } from './Logger';
-import { RequestSender } from './RequestSender';
+import { Method } from './constants.js';
+import { Dialog, type DialogId } from './Dialog.js';
+import { EnhancedEventEmitter } from './enhancedEvents.js';
+import { InvalidStateError } from './errors.js';
+import * as grammar from './grammar.js';
+import { Logger } from './Logger.js';
+import { RequestSender } from './RequestSender.js';
 import {
 	type IncomingRequest,
 	type IncomingResponse,
 	OutgoingRequest,
 	type OutgoingRequestParams,
-} from './SIPMessage';
-import { Status as UAStatus } from './UA';
-import type { UACore } from './UACore';
-import { URI } from './URI';
-import * as Utils from './Utils';
+} from './SIPMessage.js';
+import type { UACore } from './UACore.js';
+import { URI } from './URI.js';
+import * as utils from './utils.js';
 
-export type { DialogId } from './Dialog';
+export type { DialogId } from './Dialog.js';
 
 const logger = new Logger('Subscriber');
 
@@ -43,8 +42,8 @@ export enum TerminationCode {
 	 */
 	SUBSCRIBE_NON_OK_RESPONSE = 2,
 	/**
-	 * A SUBSCRIBE was accepted with a 2xx carrying no Contact header field,
-	 * which leaves no dialog to run the subscription in.
+	 * A SUBSCRIBE was accepted with a 2xx carrying no Contact header field.
+	 * There is no dialog to run the subscription in.
 	 */
 	SUBSCRIBE_WRONG_OK_RESPONSE = 3,
 	/**
@@ -69,8 +68,8 @@ export enum TerminationCode {
 	 */
 	WRONG_NOTIFY_RECEIVED = 7,
 	/**
-	 * The UA was stopped while the un-SUBSCRIBE waited for its final NOTIFY,
-	 * which a stopped UA would drop.
+	 * The UA was stopped while the un-SUBSCRIBE waited for its final NOTIFY.
+	 * A stopped UA would drop that NOTIFY.
 	 */
 	UA_STOPPED = 8,
 }
@@ -79,33 +78,18 @@ export enum TerminationCode {
  * State of the subscription.
  *
  * @remarks
- * - `INIT` until `subscribe()` sends the initial SUBSCRIBE, then
- *   `WAITING_NOTIFY` until the first NOTIFY says whether it is `PENDING` or
- *   `ACTIVE`.
+ * - `init`: built, with nothing sent yet.
+ * - `waitingNotify`: the initial SUBSCRIBE went out and the first NOTIFY,
+ *   the one saying whether the subscription is pending or active, has not
+ *   arrived.
+ * - `pending`: the notifier took the subscription but is not reporting the
+ *   event yet.
+ * - `active`: the notifier is reporting the event.
+ * - `terminated`: the subscription is over and the subscriber is of no
+ *   further use.
  */
-export enum State {
-	/**
-	 * The notifier took the subscription but is not reporting the event yet.
-	 */
-	PENDING = 0,
-	/**
-	 * The notifier is reporting the event.
-	 */
-	ACTIVE = 1,
-	/**
-	 * The subscription is over and the subscriber is of no further use.
-	 */
-	TERMINATED = 2,
-	/**
-	 * Built, with nothing sent yet.
-	 */
-	INIT = 3,
-	/**
-	 * The initial SUBSCRIBE went out and the first NOTIFY, the one saying
-	 * whether the subscription is pending or active, has not arrived.
-	 */
-	WAITING_NOTIFY = 4,
-}
+export type State =
+	'init' | 'waitingNotify' | 'pending' | 'active' | 'terminated';
 
 // RFC 6665 3.1.1, default expires value.
 const DEFAULT_EXPIRES_SEC = 900;
@@ -114,9 +98,54 @@ const DEFAULT_EXPIRES_SEC = 900;
 const FINAL_NOTIFY_TIMEOUT_SEC = 32;
 
 /**
+ * Reported when the subscription ends, for whatever reason.
+ */
+export type SubscriberTerminatedEvent = {
+	/**
+	 * Why the subscription ended.
+	 */
+	terminationCode: TerminationCode;
+	/**
+	 * Reason parameter of the Subscription-State header field of the final
+	 * NOTIFY, if it carried one.
+	 */
+	reason?: string;
+	/**
+	 * Its `retry-after` parameter, in seconds.
+	 */
+	retryAfter?: number;
+	/**
+	 * The negative response that ended the subscription, if one did.
+	 */
+	response?: IncomingResponse;
+};
+
+/**
+ * Reported for each NOTIFY carrying a body.
+ */
+export type SubscriberNotifyEvent = {
+	/**
+	 * Whether this is the last NOTIFY of the subscription.
+	 */
+	isFinal: boolean;
+	/**
+	 * The NOTIFY request itself.
+	 */
+	request: IncomingRequest;
+	/**
+	 * Body of the NOTIFY.
+	 */
+	body: string;
+	/**
+	 * Value of its Content-Type header field.
+	 */
+	contentType?: string;
+};
+
+/**
  * The events a {@link Subscriber} emits.
  */
-export type SubscriberEventMap = {
+export type SubscriberEvents = {
 	/**
 	 * The notifier has not accepted the subscription yet.
 	 */
@@ -130,25 +159,13 @@ export type SubscriberEventMap = {
 	 */
 	active: [];
 	/**
-	 * The subscription ended, for whatever reason. `reason`, `retryAfter`
-	 * and `response` are only set by the terminations that have them.
+	 * The subscription ended, for whatever reason.
 	 */
-	terminated: [
-		terminationCode: TerminationCode,
-		reason: string | undefined,
-		retryAfter: number | undefined,
-		response: IncomingResponse | undefined,
-	];
+	terminated: [event: SubscriberTerminatedEvent];
 	/**
-	 * A NOTIFY carrying a body arrived. `isFinal` marks the last one of the
-	 * subscription.
+	 * A NOTIFY carrying a body arrived.
 	 */
-	notify: [
-		isFinal: boolean,
-		request: IncomingRequest,
-		body: string,
-		contentType: string | undefined,
-	];
+	notify: [event: SubscriberNotifyEvent];
 	// Private events.
 	/**
 	 * @internal
@@ -165,6 +182,19 @@ export type SubscriberEventMap = {
  */
 export type SubscriberOptions = {
 	/**
+	 * Who to subscribe to.
+	 */
+	target: string | URI;
+	/**
+	 * Value of the Event header field, so the event name optionally followed
+	 * by `;id=xxx`.
+	 */
+	eventName: string;
+	/**
+	 * Value of the Accept header field.
+	 */
+	accept: string;
+	/**
 	 * How long (in seconds) to ask the subscription to last.
 	 *
 	 * @defaultValue `900`
@@ -180,24 +210,24 @@ export type SubscriberOptions = {
 	 */
 	allowEvents?: string;
 	/**
-	 * Parameters of the initial SUBSCRIBE, which take priority over the ones
+	 * Parameters of the initial SUBSCRIBE. They take priority over the ones
 	 * the UA is configured with.
 	 *
 	 * @remarks
-	 * - `from_tag`, `to_tag` and `call_id` are always the subscriber's own.
+	 * - `fromTag`, `toTag` and `callId` are always the subscriber's own.
 	 */
-	params?: OutgoingRequestParams | null;
+	params?: OutgoingRequestParams;
 	/**
 	 * Whole `Name: value` header field lines to add to every SUBSCRIBE. A
 	 * `Contact` among them replaces the one the UA would use.
 	 */
-	extraHeaders?: string[] | null;
+	extraHeaders?: string[];
 };
 
 // A SUBSCRIBE held back until the dialog exists.
 type QueuedSubscribe = {
-	body: string | null;
 	headers: string[];
+	body?: string;
 };
 
 /**
@@ -211,23 +241,23 @@ type QueuedSubscribe = {
  *
  * @example
  * ```ts
- * const subscriber = ua.subscribe(
- *   'sip:bob@example.com',
- *   'presence',
- *   'application/pidf+xml'
- * );
+ * const subscriber = ua.subscribe({
+ *   target: 'sip:bob@example.com',
+ *   eventName: 'presence',
+ *   accept: 'application/pidf+xml',
+ * });
  *
- * subscriber.on('notify', (isFinal, request, body) => console.log(body));
+ * subscriber.on('notify', ({ body }) => console.log(body));
  * subscriber.subscribe();
  * ```
  */
-export class Subscriber extends EnhancedEventEmitter<SubscriberEventMap> {
-	#ua: UACore;
-	#target: URI;
-	#expires: number;
-	#contentType?: string;
-	#params: OutgoingRequestParams;
-	#state: State = State.INIT;
+export class Subscriber extends EnhancedEventEmitter<SubscriberEvents> {
+	readonly #ua: UACore;
+	readonly #target: URI;
+	readonly #expires: number;
+	readonly #contentType?: string;
+	readonly #params: OutgoingRequestParams;
+	#state: State = 'init';
 	#dialog?: Dialog;
 	// Whether the 2xx response to the initial SUBSCRIBE was already processed.
 	#accepted = false;
@@ -239,9 +269,9 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEventMap> {
 	#expiresTimestamp?: number;
 	// To prevent duplicate terminated call.
 	#terminated = false;
-	#eventName: string;
-	#eventId?: string;
-	#headers: string[];
+	readonly #eventName: string;
+	readonly #eventId?: string;
+	readonly #headers: string[];
 	// To enqueue SUBSCRIBE requests created before the reception of the
 	// initial subscribe OK response.
 	#queue: QueuedSubscribe[] = [];
@@ -265,19 +295,21 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEventMap> {
 	 *
 	 * @internal
 	 */
-	constructor(
-		ua: UACore,
-		target: string | URI,
-		eventName: string,
-		accept: string,
-		options: SubscriberOptions = {}
-	) {
+	constructor(ua: UACore, options: SubscriberOptions) {
 		logger.debug('new');
 
 		super();
 
 		let { expires } = options;
-		const { contentType, allowEvents, params, extraHeaders } = options;
+		const {
+			target,
+			eventName,
+			accept,
+			contentType,
+			allowEvents,
+			params,
+			extraHeaders,
+		} = options;
 
 		// Check that arguments are defined.
 		if (!target) {
@@ -292,10 +324,7 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEventMap> {
 			throw new TypeError('Not enough arguments: Missing accept');
 		}
 
-		const eventHeader: Grammar.EventHeader | -1 = Grammar.parse(
-			eventName,
-			'Event'
-		);
+		const eventHeader = grammar.parse(eventName, 'Event');
 
 		if (eventHeader === -1) {
 			throw new TypeError('Missing Event header field');
@@ -303,7 +332,7 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEventMap> {
 
 		this.#ua = ua;
 
-		const normalized = Utils.normalizeTarget(target, this.#ua.hostPortParams);
+		const normalized = utils.normalizeTarget(target, this.#ua.hostPortParams);
 
 		if (!normalized) {
 			throw new TypeError(`Invalid target: ${target.toString()}`);
@@ -311,7 +340,7 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEventMap> {
 
 		this.#target = normalized;
 
-		if (expires === undefined || !Utils.isDecimal(expires) || expires <= 0) {
+		if (expires === undefined || !utils.isDecimal(expires) || expires <= 0) {
 			expires = DEFAULT_EXPIRES_SEC;
 		}
 
@@ -321,15 +350,15 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEventMap> {
 		this.#contentType = contentType;
 
 		// Set initial subscribe parameters.
-		this.#params = Utils.cloneObject(params);
+		this.#params = utils.cloneObject(params);
 
-		if (!this.#params.from_uri) {
-			this.#params.from_uri = this.#ua.configuration.uri;
+		if (!this.#params.fromUri) {
+			this.#params.fromUri = this.#ua.configuration.uri;
 		}
 
-		this.#params.from_tag = Utils.newTag();
-		this.#params.to_tag = undefined;
-		this.#params.call_id = Utils.createRandomToken(20);
+		this.#params.fromTag = utils.newTag();
+		this.#params.toTag = undefined;
+		this.#params.callId = utils.createRandomToken(20);
 
 		// Create subscribe cseq if not defined custom cseq.
 		if (this.#params.cseq === undefined) {
@@ -345,7 +374,7 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEventMap> {
 			eventValue += `;id=${this.#eventId}`;
 		}
 
-		this.#headers = Utils.cloneArray(extraHeaders);
+		this.#headers = utils.cloneArray(extraHeaders);
 		this.#headers = this.#headers.concat([
 			`Event: ${eventValue}`,
 			`Expires: ${this.#expires}`,
@@ -371,11 +400,11 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEventMap> {
 	}
 
 	/**
-	 * Id of the dialog the subscription runs in, or `null` until the
+	 * Id of the dialog the subscription runs in, or `undefined` until the
 	 * notifier answers the initial SUBSCRIBE.
 	 */
-	get id(): DialogId | null {
-		return this.#dialog ? this.#dialog.id : null;
+	get id(): DialogId | undefined {
+		return this.#dialog ? this.#dialog.id : undefined;
 	}
 
 	/**
@@ -396,14 +425,18 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEventMap> {
 	 * @internal
 	 */
 	onRequestTimeout(): void {
-		this.#terminateDialog(TerminationCode.SUBSCRIBE_RESPONSE_TIMEOUT);
+		this.#terminateDialog({
+			terminationCode: TerminationCode.SUBSCRIBE_RESPONSE_TIMEOUT,
+		});
 	}
 
 	/**
 	 * @internal
 	 */
 	onTransportError(): void {
-		this.#terminateDialog(TerminationCode.SUBSCRIBE_TRANSPORT_ERROR);
+		this.#terminateDialog({
+			terminationCode: TerminationCode.SUBSCRIBE_TRANSPORT_ERROR,
+		});
 	}
 
 	/**
@@ -411,32 +444,29 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEventMap> {
 	 * the subscription dialog and the given NOTIFY belongs to its initial
 	 * SUBSCRIBE.
 	 *
-	 * @param call_id - Call-ID of the received NOTIFY.
-	 * @param to_tag - To tag of the received NOTIFY.
+	 * @param callId - Call-ID of the received NOTIFY.
+	 * @param toTag - To tag of the received NOTIFY.
 	 *
 	 * @remarks
 	 * - Called by the `UA`. The application must not call it.
-	 * - [RFC 6665 Section 4.1.2.4](https://datatracker.ietf.org/doc/html/rfc6665#section-4.1.2.4):
+	 * - [RFC 6665 section 4.1.2.4](https://datatracker.ietf.org/doc/html/rfc6665#section-4.1.2.4):
 	 *   the first NOTIFY may arrive before the 2xx response to the initial
-	 *   SUBSCRIBE, in which case it is the one creating the dialog.
+	 *   SUBSCRIBE. Then it is the NOTIFY that creates the dialog.
 	 *
 	 * @internal
 	 */
-	matchEarlyNotify(
-		call_id: string | undefined,
-		to_tag: string | null | undefined
-	): boolean {
+	matchEarlyNotify(callId?: string, toTag?: string): boolean {
 		return (
 			this.#dialog === undefined &&
-			this.#state === State.WAITING_NOTIFY &&
-			call_id === this.#params.call_id &&
-			to_tag === this.#params.from_tag
+			this.#state === 'waitingNotify' &&
+			callId === this.#params.callId &&
+			toTag === this.#params.fromTag
 		);
 	}
 
 	/**
 	 * Take over the NOTIFY that arrived before the 2xx response to the
-	 * initial SUBSCRIBE, which creates the subscription dialog.
+	 * initial SUBSCRIBE. It creates the subscription dialog.
 	 *
 	 * @remarks
 	 * - Called by the `UA`. The application must not call it.
@@ -458,7 +488,7 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEventMap> {
 		// The dialog is created by an incoming request, so it has no local
 		// sequence number yet. Continue the sequence of the initial SUBSCRIBE,
 		// otherwise the refresh would use a random (possibly lower) CSeq.
-		dialog.local_seqnum = this.#initialCseq;
+		dialog.localSeqnum = this.#initialCseq;
 
 		dialog.on('@request', received => {
 			this.receiveRequest(received);
@@ -489,12 +519,14 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEventMap> {
 		}
 
 		// RFC 6665 8.2.1. Check if event header matches.
-		const eventHeader = request.parseHeader<Grammar.EventHeader>('Event');
+		const eventHeader = request.parseHeader('Event');
 
 		if (!eventHeader) {
 			logger.warn('missing Event header');
 			request.reply(400);
-			this.#terminateDialog(TerminationCode.WRONG_NOTIFY_RECEIVED);
+			this.#terminateDialog({
+				terminationCode: TerminationCode.WRONG_NOTIFY_RECEIVED,
+			});
 
 			return;
 		}
@@ -505,21 +537,22 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEventMap> {
 		if (eventName !== this.#eventName || eventId !== this.#eventId) {
 			logger.warn('Event header does not match the one in SUBSCRIBE request');
 			request.reply(489);
-			this.#terminateDialog(TerminationCode.WRONG_NOTIFY_RECEIVED);
+			this.#terminateDialog({
+				terminationCode: TerminationCode.WRONG_NOTIFY_RECEIVED,
+			});
 
 			return;
 		}
 
 		// Process Subscription-State header.
-		const subsState =
-			request.parseHeader<Grammar.SubscriptionStateHeader>(
-				'subscription-state'
-			);
+		const subsState = request.parseHeader('subscription-state');
 
 		if (!subsState) {
 			logger.warn('missing Subscription-State header');
 			request.reply(400);
-			this.#terminateDialog(TerminationCode.WRONG_NOTIFY_RECEIVED);
+			this.#terminateDialog({
+				terminationCode: TerminationCode.WRONG_NOTIFY_RECEIVED,
+			});
 
 			return;
 		}
@@ -531,7 +564,9 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEventMap> {
 				`Invalid Subscription-State header value: ${subsState.state}`
 			);
 			request.reply(400);
-			this.#terminateDialog(TerminationCode.WRONG_NOTIFY_RECEIVED);
+			this.#terminateDialog({
+				terminationCode: TerminationCode.WRONG_NOTIFY_RECEIVED,
+			});
 
 			return;
 		}
@@ -540,7 +575,7 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEventMap> {
 
 		const prevState = this.#state;
 
-		if (prevState !== State.TERMINATED && newState !== State.TERMINATED) {
+		if (prevState !== 'terminated' && newState !== 'terminated') {
 			this.#state = newState;
 
 			if (subsState.expires !== undefined) {
@@ -562,38 +597,30 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEventMap> {
 			}
 		}
 
-		if (prevState !== State.PENDING && newState === State.PENDING) {
+		if (prevState !== 'pending' && newState === 'pending') {
 			this.emit('pending');
-		} else if (prevState !== State.ACTIVE && newState === State.ACTIVE) {
+		} else if (prevState !== 'active' && newState === 'active') {
 			this.emit('active');
 		}
 
 		const body = request.body;
 
 		// Check if the notify is final.
-		const isFinal = newState === State.TERMINATED;
+		const isFinal = newState === 'terminated';
 
 		// Notify event fired only for notify with body.
 		if (body) {
 			const contentType = request.getHeader('content-type');
 
-			this.emit('notify', isFinal, request, body, contentType);
+			this.emit('notify', { isFinal, request, body, contentType });
 		}
 
 		if (isFinal) {
-			const reason = subsState.reason;
-			let retryAfter = undefined;
-			const retryAfterParam = subsState.params?.get('retry-after');
-
-			if (typeof retryAfterParam === 'string') {
-				retryAfter = parseInt(retryAfterParam);
-			}
-
-			this.#terminateDialog(
-				TerminationCode.FINAL_NOTIFY_RECEIVED,
-				reason,
-				retryAfter
-			);
+			this.#terminateDialog({
+				terminationCode: TerminationCode.FINAL_NOTIFY_RECEIVED,
+				reason: subsState.reason,
+				retryAfter: subsState.retryAfter,
+			});
 		}
 	}
 
@@ -610,13 +637,13 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEventMap> {
 	 * - Refreshes are sent on their own, so calling this once is enough to
 	 *   keep the subscription alive.
 	 */
-	subscribe(body: string | null = null): void {
+	subscribe(body?: string): void {
 		logger.debug('subscribe()');
 
-		if (this.#state === State.INIT) {
-			this.#sendInitialSubscribe(body, this.#headers);
+		if (this.#state === 'init') {
+			this.#sendInitialSubscribe({ headers: this.#headers, body });
 		} else {
-			this.#sendSubsequentSubscribe(body, this.#headers);
+			this.#sendSubsequentSubscribe({ headers: this.#headers, body });
 		}
 	}
 
@@ -634,11 +661,11 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEventMap> {
 	 *   32 seconds if it never does.
 	 * - Calling it again while that is pending does nothing.
 	 */
-	terminate(body: string | null = null): void {
+	terminate(body?: string): void {
 		logger.debug('terminate()');
 
-		if (this.#state === State.INIT) {
-			throw new InvalidStateError(this.#state);
+		if (this.#state === 'init') {
+			throw new InvalidStateError('nothing has been subscribed to yet');
 		}
 
 		// Prevent duplication un-subscribe sending.
@@ -657,21 +684,16 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEventMap> {
 			return header.startsWith('Expires') ? 'Expires: 0' : header;
 		});
 
-		this.#sendSubsequentSubscribe(body, headers);
+		this.#sendSubsequentSubscribe({ headers, body });
 	}
 
-	#terminateDialog(
-		terminationCode: TerminationCode,
-		reason: string | undefined = undefined,
-		retryAfter: number | undefined = undefined,
-		response: IncomingResponse | undefined = undefined
-	): void {
+	#terminateDialog(event: SubscriberTerminatedEvent): void {
 		// To prevent duplicate emit terminated event.
-		if (this.#state === State.TERMINATED) {
+		if (this.#state === 'terminated') {
 			return;
 		}
 
-		this.#state = State.TERMINATED;
+		this.#state = 'terminated';
 
 		// Clear timers.
 		clearTimeout(this.#expiresTimer);
@@ -683,22 +705,22 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEventMap> {
 
 		this.emit('@closed');
 
-		logger.debug(`emit "terminated" code=${terminationCode}`);
+		logger.debug(`emit "terminated" code=${event.terminationCode}`);
 
-		this.emit('terminated', terminationCode, reason, retryAfter, response);
+		this.emit('terminated', event);
 	}
 
-	#sendInitialSubscribe(body: string | null, headers: string[]): void {
+	#sendInitialSubscribe({ headers, body }: QueuedSubscribe): void {
 		if (body) {
 			if (!this.#contentType) {
-				throw new TypeError('content_type is undefined');
+				throw new TypeError('contentType is undefined');
 			}
 
-			headers = Utils.cloneArray(headers);
+			headers = utils.cloneArray(headers);
 			headers.push(`Content-Type: ${this.#contentType}`);
 		}
 
-		this.#state = State.WAITING_NOTIFY;
+		this.#state = 'waitingNotify';
 
 		this.emit('@new');
 
@@ -708,9 +730,7 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEventMap> {
 			this.#ua,
 			this.#params,
 			headers,
-			// A request carries no body either way, but the field is typed as
-			// optional rather than nullable.
-			body ?? undefined
+			body
 		);
 
 		this.#initialCseq = request.cseq;
@@ -725,12 +745,12 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEventMap> {
 			this.onTransportError();
 		});
 
-		requestSender.on('@authenticated', authenticated_request => {
+		requestSender.on('@authenticated', authenticatedRequest => {
 			// The SUBSCRIBE is re-sent with an increased CSeq.
-			this.#initialCseq = authenticated_request.cseq;
+			this.#initialCseq = authenticatedRequest.cseq;
 
 			if (this.#dialog) {
-				this.#dialog.local_seqnum = this.#initialCseq;
+				this.#dialog.localSeqnum = this.#initialCseq;
 			}
 		});
 
@@ -741,25 +761,25 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEventMap> {
 		requestSender.send();
 	}
 
-	#sendSubsequentSubscribe(body: string | null, headers: string[]): void {
-		if (this.#state === State.TERMINATED) {
+	#sendSubsequentSubscribe({ headers, body }: QueuedSubscribe): void {
+		if (this.#state === 'terminated') {
 			return;
 		}
 
 		if (!this.#dialog) {
 			logger.debug('enqueue subscribe');
 
-			this.#queue.push({ body, headers: Utils.cloneArray(headers) });
+			this.#queue.push({ body, headers: utils.cloneArray(headers) });
 
 			return;
 		}
 
 		if (body) {
 			if (!this.#contentType) {
-				throw new TypeError('content_type is undefined');
+				throw new TypeError('contentType is undefined');
 			}
 
-			headers = Utils.cloneArray(headers);
+			headers = utils.cloneArray(headers);
 			headers.push(`Content-Type: ${this.#contentType}`);
 		}
 
@@ -792,11 +812,11 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEventMap> {
 	}
 
 	#receiveSubscribeResponse(response: IncomingResponse): void {
-		if (this.#state === State.TERMINATED) {
+		if (this.#state === 'terminated') {
 			return;
 		}
 
-		if (response.status_code >= 200 && response.status_code < 300) {
+		if (response.statusCode >= 200 && response.statusCode < 300) {
 			// Create dialog, unless an early NOTIFY already created it.
 			if (this.#dialog === undefined) {
 				let dialog;
@@ -805,12 +825,10 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEventMap> {
 					dialog = this.#ua.createDialog(response, 'UAC');
 				} catch {
 					// OK response without Contact.
-					this.#terminateDialog(
-						TerminationCode.SUBSCRIBE_WRONG_OK_RESPONSE,
-						undefined,
-						undefined,
-						response
-					);
+					this.#terminateDialog({
+						terminationCode: TerminationCode.SUBSCRIBE_WRONG_OK_RESPONSE,
+						response,
+					});
 
 					return;
 				}
@@ -836,7 +854,7 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEventMap> {
 				for (const subscribe of queue) {
 					logger.debug('dequeue subscribe');
 
-					this.#sendSubsequentSubscribe(subscribe.body, subscribe.headers);
+					this.#sendSubsequentSubscribe(subscribe);
 				}
 			}
 
@@ -844,13 +862,11 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEventMap> {
 			// (RFC 6665 4.1.2.3).
 			if (this.#terminated) {
 				// A stopped UA drops every incoming request, the final NOTIFY too.
-				if (this.#ua.status === UAStatus.USER_CLOSED) {
-					this.#terminateDialog(
-						TerminationCode.UA_STOPPED,
-						undefined,
-						undefined,
-						response
-					);
+				if (this.#ua.status === 'userClosed') {
+					this.#terminateDialog({
+						terminationCode: TerminationCode.UA_STOPPED,
+						response,
+					});
 				} else {
 					this.#scheduleFinalNotifyTimeout();
 				}
@@ -863,7 +879,7 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEventMap> {
 
 			let expires = Number(expiresValue);
 
-			if (!Utils.isDecimal(expiresValue) || expires <= 0) {
+			if (!utils.isDecimal(expiresValue) || expires <= 0) {
 				logger.warn(
 					`response with no usable Expires header field, setting a default value of ${DEFAULT_EXPIRES_SEC}`
 				);
@@ -876,20 +892,16 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEventMap> {
 			if (expires > 0) {
 				this.#scheduleSubscribe(expires);
 			}
-		} else if (response.status_code === 401 || response.status_code === 407) {
-			this.#terminateDialog(
-				TerminationCode.SUBSCRIBE_AUTHENTICATION_FAILED,
-				undefined,
-				undefined,
-				response
-			);
-		} else if (response.status_code >= 300) {
-			this.#terminateDialog(
-				TerminationCode.SUBSCRIBE_NON_OK_RESPONSE,
-				undefined,
-				undefined,
-				response
-			);
+		} else if (response.statusCode === 401 || response.statusCode === 407) {
+			this.#terminateDialog({
+				terminationCode: TerminationCode.SUBSCRIBE_AUTHENTICATION_FAILED,
+				response,
+			});
+		} else if (response.statusCode >= 300) {
+			this.#terminateDialog({
+				terminationCode: TerminationCode.SUBSCRIBE_NON_OK_RESPONSE,
+				response,
+			});
 		}
 	}
 
@@ -924,7 +936,7 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEventMap> {
 		clearTimeout(this.#expiresTimer);
 		this.#expiresTimer = setTimeout(() => {
 			this.#expiresTimer = undefined;
-			this.#sendSubsequentSubscribe(null, this.#headers);
+			this.#sendSubsequentSubscribe({ headers: this.#headers });
 		}, timeout);
 	}
 
@@ -933,32 +945,29 @@ export class Subscriber extends EnhancedEventEmitter<SubscriberEventMap> {
 		this.#expiresTimer = setTimeout(() => {
 			this.#expiresTimer = undefined;
 			logger.debug('no final NOTIFY received after un-SUBSCRIBE');
-			this.#terminateDialog(TerminationCode.UNSUBSCRIBE_TIMEOUT);
+			this.#terminateDialog({
+				terminationCode: TerminationCode.UNSUBSCRIBE_TIMEOUT,
+			});
 		}, FINAL_NOTIFY_TIMEOUT_SEC * 1000);
 	}
 
 	#parseSubscriptionState(strState: string): State | undefined {
 		switch (strState) {
 			case 'pending': {
-				return State.PENDING;
+				return 'pending';
 			}
 
 			case 'active': {
-				return State.ACTIVE;
+				return 'active';
 			}
 
 			case 'terminated': {
-				return State.TERMINATED;
+				return 'terminated';
 			}
 
-			case 'init': {
-				return State.INIT;
-			}
-
-			case 'notify_wait': {
-				return State.WAITING_NOTIFY;
-			}
-
+			// NOTE: `'init'` and `'waitingNotify'` are states of the
+			// subscriber itself. RFC 6665 section 4.1.3 does not define them,
+			// so a notifier cannot put the subscription into one.
 			default: {
 				return undefined;
 			}

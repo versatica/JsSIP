@@ -1,22 +1,18 @@
 /**
- * The causes reported in the `failed` and `ended` events, plus the values the
- * other events and the options are typed with.
+ * The SIP constants the library works with. None of them is public. The
+ * names an application reads are in `common.ts`.
  *
- * @remarks
- * - Reachable as `JsSIP.C` at runtime, which also carries the SIP constants we
- *   work with internally.
- *
- * @module Constants
+ * @module constants
  */
 
 /**
  * Value of the User-Agent header field of outgoing requests, unless the
- * `user_agent` configuration parameter overrides it.
+ * `userAgent` configuration parameter overrides it.
  *
  * @remarks
  * - The two placeholders are rewritten in `lib/` by `npm-scripts.mjs` with
  *   what `package.json` holds, so that nothing has to read the manifest at
- *   run time. See the note in `src/JsSIP.ts`.
+ *   run time. See the note in `src/index.ts`.
  *
  * @internal
  */
@@ -28,155 +24,7 @@ export const USER_AGENT: string = '__JSSIP_NAME__ __JSSIP_VERSION__';
 export const SIP = 'sip';
 
 /**
- * The `sips` URI scheme, which asks for the request to travel over TLS.
- *
- * @internal
- */
-export const SIPS = 'sips';
-
-/**
- * Which side caused what an event reports.
- *
- * @remarks
- * - `system` is us, for instance when a request times out.
- */
-export type Originator = 'local' | 'remote' | 'system';
-
-/**
- * Whether a session or a message was received or sent.
- */
-export type Direction = 'incoming' | 'outgoing';
-
-/**
- * Why a session, a registration or a message ended or failed.
- *
- * Reported in the `cause` field of the `failed` and `ended` events, together
- * with the `originator` telling which side caused it.
- *
- * @example
- * ```ts
- * session.on('failed', ({ cause }) => {
- *   if (cause === JsSIP.C.causes.BUSY) {
- *     console.log('the callee is busy');
- *   }
- * });
- * ```
- */
-export enum causes {
-	/**
-	 * The transport could not be established or was lost.
-	 */
-	CONNECTION_ERROR = 'Connection Error',
-	/**
-	 * No response arrived before the transaction timed out.
-	 */
-	REQUEST_TIMEOUT = 'Request Timeout',
-	/**
-	 * A SIP failure response arrived that maps to no more specific cause.
-	 */
-	SIP_FAILURE_CODE = 'SIP Failure Code',
-	/**
-	 * We failed to carry the operation out.
-	 */
-	INTERNAL_ERROR = 'Internal Error',
-
-	/**
-	 * The callee is busy. Reported for a 486 or 600 response.
-	 */
-	BUSY = 'Busy',
-	/**
-	 * The request was declined. Reported for a 403 or 603 response.
-	 */
-	REJECTED = 'Rejected',
-	/**
-	 * The callee moved. Reported for a 300, 301, 302, 305 or 380 response.
-	 */
-	REDIRECTED = 'Redirected',
-	/**
-	 * The callee is temporarily unreachable. Reported for a 408, 410, 430 or
-	 * 480 response.
-	 */
-	UNAVAILABLE = 'Unavailable',
-	/**
-	 * The callee does not exist. Reported for a 404 or 604 response.
-	 */
-	NOT_FOUND = 'Not Found',
-	/**
-	 * The address is incomplete. Reported for a 424 or 484 response.
-	 */
-	ADDRESS_INCOMPLETE = 'Address Incomplete',
-	/**
-	 * The peers found no common media. Reported for a 488 or 606 response.
-	 */
-	INCOMPATIBLE_SDP = 'Incompatible SDP',
-	/**
-	 * A session description was expected in the message and it carried none.
-	 */
-	MISSING_SDP = 'Missing SDP',
-	/**
-	 * The credentials were rejected, or none were configured for a 401 or 407
-	 * response.
-	 */
-	AUTHENTICATION_ERROR = 'Authentication Error',
-
-	/**
-	 * The session was ended with a BYE.
-	 */
-	BYE = 'Terminated',
-	/**
-	 * The WebRTC stack failed, for instance while negotiating or while
-	 * applying a session description.
-	 */
-	WEBRTC_ERROR = 'WebRTC Error',
-	/**
-	 * The session was cancelled by the local or the remote peer.
-	 */
-	CANCELED = 'Canceled',
-	/**
-	 * The incoming call was not answered within the time given by the
-	 * `no_answer_timeout` configuration parameter.
-	 */
-	NO_ANSWER = 'No Answer',
-	/**
-	 * The incoming call carried an Expires header field and the local user did
-	 * not answer within the time it gave.
-	 */
-	EXPIRES = 'Expires',
-	/**
-	 * The ACK to the 2xx response to the INVITE never arrived.
-	 */
-	NO_ACK = 'No ACK',
-	/**
-	 * An in-dialog request failed in a way that ends the dialog, so a 408 or
-	 * 481 response to it.
-	 */
-	DIALOG_ERROR = 'Dialog Error',
-	/**
-	 * The user refused to grant access to the camera or the microphone.
-	 */
-	USER_DENIED_MEDIA_ACCESS = 'User Denied Media Access',
-	/**
-	 * The session description could not be parsed or applied.
-	 */
-	BAD_MEDIA_DESCRIPTION = 'Bad Media Description',
-	/**
-	 * The session ended due to loss of RTP.
-	 */
-	RTP_TIMEOUT = 'RTP Timeout',
-}
-
-/**
- * {@link causes} under the name used internally, singular since each value is
- * one cause, and named after the `cause` field it is read from.
- *
- * @remarks
- * - The same enum, so a value of either is a value of the other. The one an
- *   application reaches through `JsSIP.C` is `causes`.
- */
-export { causes as Cause };
-
-/**
- * The SIP response codes each {@link causes} member is reported for, indexed
+ * The SIP response codes each {@link Cause} member is reported for, indexed
  * by the name of the cause.
  *
  * @internal
@@ -218,26 +66,6 @@ export const Method = {
  * @internal
  */
 export type Method = (typeof Method)[keyof typeof Method];
-
-/**
- * How DTMF tones are sent within a session.
- *
- * @example
- * ```ts
- * session.sendDTMF('1234', { transportType: JsSIP.C.DTMF_TRANSPORT.RFC2833 });
- * ```
- */
-export enum DTMF_TRANSPORT {
-	/**
-	 * In an INFO request carrying an `application/dtmf-relay` body.
-	 */
-	INFO = 'INFO',
-	/**
-	 * In the media stream, as the RTP payload defined by
-	 * [RFC 2833](https://datatracker.ietf.org/doc/html/rfc2833).
-	 */
-	RFC2833 = 'RFC2833',
-}
 
 /**
  * The reason phrase we put in a response, indexed by status code.
@@ -364,7 +192,7 @@ export const MIN_SESSION_EXPIRES_SEC = 60;
 
 /**
  * Longest the UA waits before retrying a lost transport, unless the
- * `connection_recovery_max_interval` configuration parameter overrides it.
+ * `connectionRecoveryMaxInterval` configuration parameter overrides it.
  *
  * @internal
  */
@@ -372,7 +200,7 @@ export const CONNECTION_RECOVERY_MAX_INTERVAL_SEC = 30;
 
 /**
  * Shortest the UA waits before retrying a lost transport, unless the
- * `connection_recovery_min_interval` configuration parameter overrides it.
+ * `connectionRecoveryMinInterval` configuration parameter overrides it.
  *
  * @internal
  */

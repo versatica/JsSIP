@@ -1,22 +1,22 @@
-import { causes } from '../../Constants';
+import { Cause } from '../../common.js';
 import type {
 	DialogRequestSender,
 	DialogRequestSenderEvents,
-} from '../../Dialog/RequestSender';
-import { EnhancedEventEmitter } from '../../enhancedEvents';
+} from '../../Dialog/RequestSender.js';
+import { EnhancedEventEmitter } from '../../enhancedEvents.js';
 import {
 	type ReferNotifyEvent,
 	ReferSubscriber,
 	type ReplacedSession,
-} from '../../RTCSession/ReferSubscriber';
+} from '../../RTCSession/ReferSubscriber.js';
 import type {
 	IncomingRequest,
 	IncomingResponse,
 	OutgoingRequest,
-} from '../../SIPMessage';
-import { URI } from '../../URI';
+} from '../../SIPMessage.js';
+import { URI } from '../../URI.js';
 
-import '../include/common';
+import '../include/common.js';
 
 const TARGET = 'sip:bob@example.com';
 const CALL_ID = 'a84b4c76e66710';
@@ -39,12 +39,12 @@ function createReplacedSession(
 	const outgoing = direction === 'outgoing';
 
 	return {
-		request: { call_id: CALL_ID },
+		request: { callId: CALL_ID },
 		// Tags of the From and To header fields of the initial INVITE.
-		from_tag: outgoing ? LOCAL_TAG : REMOTE_TAG,
-		to_tag: outgoing ? REMOTE_TAG : LOCAL_TAG,
+		fromTag: outgoing ? LOCAL_TAG : REMOTE_TAG,
+		toTag: outgoing ? REMOTE_TAG : LOCAL_TAG,
 		dialog: {
-			id: { call_id: CALL_ID, local_tag: LOCAL_TAG, remote_tag: REMOTE_TAG },
+			id: { callId: CALL_ID, localTag: LOCAL_TAG, remoteTag: REMOTE_TAG },
 		},
 	};
 }
@@ -66,15 +66,17 @@ function sendRefer(options: {
 }): string[] {
 	let extraHeaders: string[] = [];
 
-	const subscriber = new ReferSubscriber(LOCAL_AOR, CONTACT);
+	const subscriber = new ReferSubscriber({
+		localUri: LOCAL_AOR,
+		createRequestSender: (_method, sent) => {
+			extraHeaders = sent.extraHeaders ?? [];
 
-	subscriber.on('@getrequestsender', (_method, sent, callback) => {
-		extraHeaders = sent.extraHeaders ?? [];
-
-		callback(new FakeRequestSender() as unknown as DialogRequestSender);
+			return new FakeRequestSender() as unknown as DialogRequestSender;
+		},
+		contact: CONTACT,
 	});
 
-	subscriber.sendRefer(TARGET, options);
+	subscriber.sendRefer({ ...options, target: TARGET });
 
 	return extraHeaders;
 }
@@ -88,20 +90,21 @@ function referOutcome(
 	respond: (sender: FakeRequestSender) => void
 ): [string, unknown][] {
 	const sender = new FakeRequestSender();
-	const subscriber = new ReferSubscriber(LOCAL_AOR, CONTACT);
-
-	subscriber.on('@getrequestsender', (_method, _options, callback) => {
-		callback(sender as unknown as DialogRequestSender);
+	const subscriber = new ReferSubscriber({
+		localUri: LOCAL_AOR,
+		createRequestSender: () => sender as unknown as DialogRequestSender,
+		contact: CONTACT,
 	});
 
 	const reported: [string, unknown][] = [];
 
-	subscriber.sendRefer(TARGET, {
+	subscriber.sendRefer({
+		target: TARGET,
 		eventHandlers: {
 			requestSucceeded: event => reported.push(['requestSucceeded', event]),
 			requestFailed: event => reported.push(['requestFailed', event]),
-			// The subscriber is indexed by its id, so what matters about this
-			// event is the id the session can read when it fires.
+			// The subscriber is indexed by its id. What matters about this
+			// event is the id the session can read once it fires.
 			authenticated: () => reported.push(['authenticated', subscriber.id]),
 		},
 	});
@@ -138,7 +141,7 @@ describe('ReferSubscriber.sendRefer()', () => {
 	test('Replaces of a session without dialog', () => {
 		const replaces = {
 			...createReplacedSession('outgoing'),
-			dialog: null,
+			dialog: undefined,
 		};
 
 		expect(field(sendRefer({ replaces }), 'Refer-To')).toBe(
@@ -188,12 +191,12 @@ describe('the outcome of the REFER', () => {
 		});
 
 		expect(reported).toEqual([
-			['requestFailed', { response: RESPONSE, cause: causes.REJECTED }],
-			['requestFailed', { response: null, cause: causes.CONNECTION_ERROR }],
-			['requestFailed', { response: null, cause: causes.REQUEST_TIMEOUT }],
+			['requestFailed', { response: RESPONSE, cause: Cause.REJECTED }],
+			['requestFailed', { response: undefined, cause: Cause.CONNECTION_ERROR }],
+			['requestFailed', { response: undefined, cause: Cause.REQUEST_TIMEOUT }],
 			// Only a response the peer sent is reported, so a dialog error
 			// carries none even though one went into it.
-			['requestFailed', { response: null, cause: causes.DIALOG_ERROR }],
+			['requestFailed', { response: undefined, cause: Cause.DIALOG_ERROR }],
 		]);
 	});
 
@@ -206,7 +209,7 @@ describe('the outcome of the REFER', () => {
 	});
 });
 
-// A NOTIFY as the peer sends it, of which only the body is read.
+// A NOTIFY as the peer sends it. Only its body is read.
 function notify(body: string): IncomingRequest {
 	return { body } as IncomingRequest;
 }
@@ -216,13 +219,18 @@ function notify(body: string): IncomingRequest {
  * reported, as `[name, status code]` pairs.
  */
 function receiveNotify(...bodies: string[]): [string, number][] {
-	const subscriber = new ReferSubscriber(LOCAL_AOR, CONTACT);
+	const subscriber = new ReferSubscriber({
+		localUri: LOCAL_AOR,
+		// This subscriber never sends. It only receives NOTIFY requests.
+		createRequestSender: () => undefined,
+		contact: CONTACT,
+	});
 
 	const reported: [string, number][] = [];
 
 	for (const name of ['trying', 'progress', 'accepted', 'failed'] as const) {
-		subscriber.on(name, ({ status_line }: ReferNotifyEvent) =>
-			reported.push([name, status_line.status_code])
+		subscriber.on(name, ({ statusLine }: ReferNotifyEvent) =>
+			reported.push([name, statusLine.statusCode])
 		);
 	}
 

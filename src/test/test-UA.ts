@@ -1,25 +1,32 @@
 import { setTimeout as delay } from 'timers/promises';
-import { C, Exceptions, UA, WebSocketInterface } from '../JsSIP';
-import type { UAContactOptions } from '../UA';
-import * as consts from './include/consts';
-import RegistrarSocket from './include/RegistrarSocket';
-import { buildRequest, buildResponse, status } from './include/sipMessage';
-import TestSocket from './include/TestSocket';
-import { startUA, stopUA, untilRegistered } from './include/ua';
+import * as common from '../common.js';
+import * as errors from '../errors.js';
+import { UA, type UAContactOptions } from '../UA.js';
+import { WebSocketHandler } from '../WebSocketHandler.js';
+import * as consts from './include/consts.js';
+import RegistrarSocket from './include/RegistrarSocket.js';
+import {
+	buildRequest,
+	buildResponse,
+	header,
+	status,
+} from './include/sipMessage.js';
+import TestSocket from './include/TestSocket.js';
+import { startUA, stopUA, untilRegistered } from './include/ua.js';
 
-import './include/common';
+import './include/common.js';
 
 describe('UA', () => {
 	test('UA wrong configuration', () => {
 		expect(() => new UA({ lalala: 'lololo' } as never)).toThrow(
-			Exceptions.ConfigurationError
+			errors.ConfigurationError
 		);
 	});
 
 	test('UA no WS connection', () => {
 		const ua = new UA(
 			consts.uaConfiguration({
-				sockets: new WebSocketInterface(consts.SOCKET_DESCRIPTION.url),
+				sockets: new WebSocketHandler(consts.SOCKET_DESCRIPTION.url),
 			})
 		);
 
@@ -65,25 +72,30 @@ describe('UA', () => {
 		expect({
 			sockets: transport.sockets.map(({ socket, weight }) => ({
 				socket: {
-					via_transport: socket.via_transport,
-					sip_uri: socket.sip_uri,
+					viaTransport: socket.viaTransport,
+					sipUri: socket.sipUri,
 					url: socket.url,
 				},
 				weight,
 			})),
-			recovery_options: transport.recovery_options,
+			recoveryOptions: transport.recoveryOptions,
 		}).toEqual(consts.UA_TRANSPORT_AFTER_START);
 
-		ua.sendMessage('test', 'FAIL WITH CONNECTION_ERROR PLEASE', {
+		ua.sendMessage({
+			target: 'test',
+			body: 'FAIL WITH CONNECTION_ERROR PLEASE',
 			eventHandlers: {
 				failed: e => {
-					expect(e.cause).toEqual(C.causes.CONNECTION_ERROR);
+					expect(e.cause).toEqual(common.Cause.CONNECTION_ERROR);
 				},
 			},
 		});
 
 		expect(() =>
-			ua.sendMessage('sip:ibc@iñaki.ðđß', 'FAIL WITH INVALID_TARGET PLEASE')
+			ua.sendMessage({
+				target: 'sip:ibc@iñaki.ðđß',
+				body: 'FAIL WITH INVALID_TARGET PLEASE',
+			})
 		).toThrow();
 
 		ua.stop();
@@ -145,9 +157,9 @@ async function runByes(
 }
 
 describe('UA Request-URI check', () => {
-	// 481 means the request got past the Request-URI check and was rejected for
-	// having no matching dialog, which is all this UA can say about a BYE it
-	// never had a session for.
+	// 481 means the request got past the Request-URI check and was rejected
+	// for having no matching dialog. That is all this UA can say about a BYE
+	// it never had a session for.
 	test('accepts requests addressed to a granted GRUU', async () => {
 		await expect(
 			runByes({
@@ -177,6 +189,62 @@ describe('UA Request-URI check', () => {
 
 // A socket that only records what the UA writes.
 class PlainSocket extends TestSocket {}
+
+/**
+ * Feeds the UA one request and returns the response it is answered with.
+ */
+async function answerTo(request: string): Promise<string | undefined> {
+	const socket = new PlainSocket();
+	const ua = new UA({ sockets: socket, uri: AOR, register: false });
+
+	await startUA(ua);
+
+	socket.receive(request);
+
+	await delay(50);
+	await stopUA(ua);
+
+	return socket.responses()[0];
+}
+
+// These answers are sent straight over the transport, before the request
+// reaches a transaction of its own.
+describe('a request that fails the sanity check', () => {
+	// RFC 3261 8.2.2.1.
+	test('answers 416 to a To URI whose scheme we do not support', async () => {
+		const answer = await answerTo(
+			buildRequest('OPTIONS', AOR, {
+				from: '<sip:bob@example.com>;tag=remotetag',
+				to: '<sips:alice@example.com>',
+				callId: 'sips-to',
+				cseq: 1,
+			})
+		);
+
+		expect(status(answer!)).toBe(416);
+		// Built by `replyStateless()`, as every answer sent without a
+		// transaction is.
+		expect(header(answer!, 'Content-Length')).toBe('0');
+	});
+
+	// RFC 3261 18.3: a body shorter than the Content-Length says means the
+	// message was cut short on the way.
+	test('answers 400 to a body shorter than its Content-Length', async () => {
+		const request = buildRequest('OPTIONS', AOR, {
+			from: '<sip:bob@example.com>;tag=remotetag',
+			to: `<${AOR}>`,
+			callId: 'short-body',
+			cseq: 1,
+			contentType: 'text/plain',
+			body: 'hi',
+		}).replace('Content-Length: 2', 'Content-Length: 200');
+
+		const answer = await answerTo(request);
+
+		expect(status(answer!)).toBe(400);
+		expect(header(answer!, 'Content-Length')).toBe('0');
+	});
+});
 
 describe('configuration parameters', () => {
 	const build = (): UA => new UA({ sockets: new PlainSocket(), uri: AOR });
@@ -218,18 +286,6 @@ describe('configuration parameters', () => {
 		expect(ua.password).toBeUndefined();
 	});
 
-	test('the deprecated get() and set() reach the same ones', () => {
-		const ua = build();
-
-		expect(ua.set('realm', 'example.com')).toBe(true);
-		expect(ua.realm).toBe('example.com');
-		expect(ua.get('realm')).toBe('example.com');
-
-		// A parameter that cannot be changed while the UA runs.
-		expect(ua.set('register', false)).toBe(false);
-		expect(ua.get('register')).toBeUndefined();
-	});
-
 	test('the rest are sealed', () => {
 		const ua = build();
 
@@ -263,13 +319,66 @@ async function feed(
 }
 
 /**
- * The tables a message is routed through are keyed by what it carries, so a
- * key naming something `Object.prototype` holds must not pass for an entry
+ * Every method the UA lists in its Allow header field is one it carries. What
+ * it has no listener for is a request the application does not serve, which
+ * is not the same as a method the UA does not know.
+ */
+describe('a request the application does not listen for', () => {
+	const REMOTE = '<sip:bob@example.com>;tag=remotetag';
+
+	function request(name: string, extraHeaders: string[] = []): string {
+		return buildRequest(name, AOR, {
+			from: REMOTE,
+			to: `<${AOR}>`,
+			callId: 'a-call-of-its-own',
+			cseq: 1,
+			extraHeaders,
+		});
+	}
+
+	// RFC 3261 section 21.4.18: the callee was reached and is not available.
+	// 100 is the Trying the INVITE server transaction sends on its own.
+	test('an INVITE nobody takes is answered 480', async () => {
+		await expect(feed(request('INVITE'))).resolves.toEqual({
+			statuses: [100, 480],
+			thrown: [],
+		});
+	});
+
+	test('a MESSAGE nobody reads is answered 480', async () => {
+		await expect(feed(request('MESSAGE'))).resolves.toEqual({
+			statuses: [480],
+			thrown: [],
+		});
+	});
+
+	// RFC 6665 section 4.2.1: no listener means no event package is served.
+	test('a SUBSCRIBE nobody serves is answered 489', async () => {
+		await expect(
+			feed(
+				request('SUBSCRIBE', ['Event: weather', 'Contact: <sip:bob@b.invalid>'])
+			)
+		).resolves.toEqual({ statuses: [489], thrown: [] });
+	});
+
+	// An OPTIONS is answered by the UA itself, since it asks about the UA and
+	// not about the application.
+	test('an OPTIONS nobody listens for is answered 200', async () => {
+		await expect(feed(request('OPTIONS'))).resolves.toEqual({
+			statuses: [200],
+			thrown: [],
+		});
+	});
+});
+
+/**
+ * The tables a message is routed through are keyed by what it carries. A key
+ * that spells something `Object.prototype` holds must not pass for an entry
  * of ours.
  */
 describe('a message naming a property of Object.prototype', () => {
 	// 481 means the request was routed, found to belong to nothing, and
-	// answered for it, which is all these can amount to.
+	// answered for it. That is all these can amount to.
 	test('a BYE whose dialog id spells one is answered like any other', async () => {
 		// 'constr' + 'uct' + 'or'.
 		const crafted = buildRequest('BYE', AOR, {
@@ -333,9 +442,9 @@ describe('a message naming a property of Object.prototype', () => {
 		await expect(feed(crafted)).resolves.toEqual({ statuses: [], thrown: [] });
 	});
 
-	// The URI headers and parameters a message carries are named by whoever
-	// sent it, so the two names that are already lowercase, `__proto__` and
-	// `constructor`, reach the maps the grammar fills in.
+	// Whoever sent the message chose its URI headers and parameters. The two
+	// names that are already lowercase, `__proto__` and `constructor`, reach
+	// the maps the grammar fills in.
 	test.each(['__proto__', 'constructor'])(
 		'a URI header named %s is parsed like any other',
 		async name => {
@@ -346,10 +455,10 @@ describe('a message naming a property of Object.prototype', () => {
 				cseq: 1,
 			});
 
-			// 405 is what a UA with no 'newMessage' listener answers, so the
-			// message was read and routed rather than throwing on the way in.
+			// A UA with no 'newMessage' listener answers 480, so the message
+			// was read and routed and did not throw on the way in.
 			await expect(feed(crafted)).resolves.toEqual({
-				statuses: [405],
+				statuses: [480],
 				thrown: [],
 			});
 		}
@@ -365,14 +474,14 @@ describe('a message naming a property of Object.prototype', () => {
 		});
 
 		await expect(feed(crafted)).resolves.toEqual({
-			statuses: [405],
+			statuses: [480],
 			thrown: [],
 		});
 	});
 });
 
 describe('the transaction table', () => {
-	// Answers every request the UA sends with a 200, which closes a non-INVITE
+	// Answers every request the UA sends with a 200. That closes a non-INVITE
 	// client transaction on the next tick, since Timer K is zero over a
 	// reliable transport.
 	class AnsweringSocket extends TestSocket {
@@ -388,22 +497,22 @@ describe('the transaction table', () => {
 		await startUA(ua);
 
 		// What the UA reports of the transaction it is holding. The table
-		// itself is private, and `transactionDestroyed` is emitted by the very
+		// itself is private, and `@transactiondestroyed` is emitted by the very
 		// code that gives the transaction up.
 		const held: string[] = [];
 
-		ua.on('newTransaction', ({ transaction }) =>
+		ua.on('@newtransaction', ({ transaction }) =>
 			held.push(`took ${transaction.type}`)
 		);
-		ua.on('transactionDestroyed', ({ transaction }) =>
+		ua.on('@transactiondestroyed', ({ transaction }) =>
 			held.push(`gave up ${transaction.type}`)
 		);
 
 		const closed: Promise<void> = new Promise(resolve => {
-			ua.on('transactionDestroyed', () => resolve());
+			ua.on('@transactiondestroyed', () => resolve());
 		});
 
-		ua.sendMessage('sip:bob@example.com', 'Hello there');
+		ua.sendMessage({ target: 'sip:bob@example.com', body: 'Hello there' });
 
 		await closed;
 

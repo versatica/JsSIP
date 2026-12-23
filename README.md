@@ -38,10 +38,10 @@ $ npm install jssip
   is given:
 
   ```ts
-  import { UA, WebSocketInterface } from 'jssip';
+  import { UA, WebSocketHandler } from 'jssip';
 
   const ua = new UA({
-    sockets: [new WebSocketInterface('wss://sip.example.com')],
+    sockets: [new WebSocketHandler('wss://sip.example.com')],
     uri: 'sip:alice@example.com',
     password: 'superpassword',
   });
@@ -49,11 +49,27 @@ $ npm install jssip
   ua.start();
   ```
 
+- The media of a call is a handler the application builds and gives to the
+  session. `WebRTCMediaHandler` is the one that ships, and an application that
+  carries its media another way writes its own.
+
+  ```ts
+  import { WebRTCMediaHandler } from 'jssip/RTCSession/WebRTCMediaHandler';
+
+  const stream = await navigator.mediaDevices.getUserMedia({
+    audio: true,
+    video: true,
+  });
+
+  const mediaHandler = new WebRTCMediaHandler({ tracks: stream.getTracks() });
+  ```
+
 - A call is placed with `call()`, which returns the session it runs in.
 
   ```ts
-  const session = ua.call('sip:bob@example.com', {
-    mediaConstraints: { audio: true, video: true },
+  const session = ua.call({
+    target: 'sip:bob@example.com',
+    mediaHandler,
     eventHandlers: {
       progress: () => console.log('ringing'),
       confirmed: () => console.log('answered'),
@@ -69,7 +85,7 @@ $ npm install jssip
   ```ts
   ua.on('newRTCSession', ({ originator, session }) => {
     if (originator === 'remote') {
-      session.answer({ mediaConstraints: { audio: true, video: true } });
+      session.answer({ mediaHandler });
     }
   });
   ```
@@ -77,7 +93,7 @@ $ npm install jssip
 - Instant messages are sent out of dialog, and reported the same way:
 
   ```ts
-  ua.sendMessage('sip:bob@example.com', 'hello');
+  ua.sendMessage({ target: 'sip:bob@example.com', body: 'hello' });
 
   ua.on('newMessage', ({ originator, request }) => {
     if (originator === 'remote') {
@@ -104,8 +120,6 @@ import type { EndEvent } from 'jssip/RTCSession';
 TypeScript projects importing them must have `moduleResolution` set to
 "node16", "nodenext" or "bundler". `import ... from 'jssip'` works whatever
 it is set to.
-
-The `jssip/lib/RTCSession` form still works and is deprecated.
 
 ## Support
 

@@ -4,20 +4,21 @@
  * @module Options
  */
 
-import { Cause, type Direction, Method, type Originator } from './Constants';
-import { EnhancedEventEmitter } from './enhancedEvents';
-import { NotSupportedError } from './Exceptions';
-import { Logger } from './Logger';
-import { NameAddrHeader } from './NameAddrHeader';
-import { RequestSender } from './RequestSender';
+import { Cause, type Direction, type Originator } from './common.js';
+import { Method } from './constants.js';
+import { EnhancedEventEmitter } from './enhancedEvents.js';
+import { UnsupportedError } from './errors.js';
+import { Logger } from './Logger.js';
+import { NameAddrHeader } from './NameAddrHeader.js';
+import { RequestSender } from './RequestSender.js';
 import {
 	type IncomingRequest,
 	type IncomingResponse,
 	OutgoingRequest,
-} from './SIPMessage';
-import type { UACore } from './UACore';
-import { URI } from './URI';
-import * as Utils from './Utils';
+} from './SIPMessage.js';
+import type { UACore } from './UACore.js';
+import { URI } from './URI.js';
+import * as utils from './utils.js';
 
 const logger = new Logger('Options');
 
@@ -41,24 +42,24 @@ export type OptionsSucceededEvent = {
  */
 export type OptionsFailedEvent = {
 	/**
-	 * `'remote'` when the peer answered with a negative response, `'system'`
-	 * when the request timed out or the transport failed.
+	 * `'remote'` if the peer answered with a negative response, `'system'` if
+	 * the request timed out or the transport failed.
 	 */
 	originator: Originator;
-	/**
-	 * The negative response, and `null` when the originator is `'system'`.
-	 */
-	response: IncomingResponse | null;
 	/**
 	 * Why the OPTIONS was not answered.
 	 */
 	cause: Cause;
+	/**
+	 * The negative response. `undefined` if the originator is `'system'`.
+	 */
+	response?: IncomingResponse;
 };
 
 /**
  * The events an {@link Options} emits.
  */
-export type OptionsEventMap = {
+export type OptionsEvents = {
 	/**
 	 * The OPTIONS got a final positive response.
 	 */
@@ -95,7 +96,7 @@ export type NewOptionsData = {
  * of `send()`.
  */
 export type OptionsEventHandlers = {
-	[K in keyof OptionsEventMap]: (...args: OptionsEventMap[K]) => void;
+	[K in keyof OptionsEvents]: (...args: OptionsEvents[K]) => void;
 };
 
 /**
@@ -103,9 +104,17 @@ export type OptionsEventHandlers = {
  */
 export type SendOptionsOptions = {
 	/**
+	 * Who to send the OPTIONS to.
+	 */
+	target: string | URI;
+	/**
+	 * Body of the OPTIONS.
+	 */
+	body?: string;
+	/**
 	 * Whole `Name: value` header field lines to add to the OPTIONS.
 	 */
-	extraHeaders?: string[] | null;
+	extraHeaders?: string[];
 	/**
 	 * Value of the Content-Type header field.
 	 *
@@ -116,7 +125,7 @@ export type SendOptionsOptions = {
 	 * Listeners registered before the OPTIONS is sent, so that no event is
 	 * missed.
 	 */
-	eventHandlers?: Partial<OptionsEventHandlers> | null;
+	eventHandlers?: Partial<OptionsEventHandlers>;
 };
 
 /**
@@ -126,7 +135,7 @@ export type AcceptOptions = {
 	/**
 	 * Whole `Name: value` header field lines to add to the response.
 	 */
-	extraHeaders?: string[] | null;
+	extraHeaders?: string[];
 	/**
 	 * Body of the response.
 	 *
@@ -144,7 +153,7 @@ export type RejectOptions = {
 	/**
 	 * Whole `Name: value` header field lines to add to the response.
 	 */
-	extraHeaders?: string[] | null;
+	extraHeaders?: string[];
 	/**
 	 * Body of the response.
 	 *
@@ -158,11 +167,11 @@ export type RejectOptions = {
 	 *
 	 * @defaultValue `480`
 	 */
-	status_code?: number;
+	statusCode?: number;
 	/**
 	 * Reason phrase of the response.
 	 */
-	reason_phrase?: string;
+	reasonPhrase?: string;
 };
 
 /**
@@ -170,7 +179,8 @@ export type RejectOptions = {
  *
  * @example
  * ```ts
- * const options = ua.sendOptions('sip:bob@example.com', undefined, {
+ * const options = ua.sendOptions({
+ *   target: 'sip:bob@example.com',
  *   eventHandlers: {
  *     succeeded: ({ response }) => console.log(response.getHeader('Allow')),
  *     failed: ({ cause }) => console.log('not answered', cause),
@@ -180,8 +190,8 @@ export type RejectOptions = {
  * options.data = { probe: 'keepalive' };
  * ```
  */
-export class Options extends EnhancedEventEmitter<OptionsEventMap> {
-	#ua: UACore;
+export class Options extends EnhancedEventEmitter<OptionsEvents> {
+	readonly #ua: UACore;
 	#request?: OutgoingRequest | IncomingRequest;
 	#closed = false;
 	#direction?: Direction;
@@ -209,11 +219,11 @@ export class Options extends EnhancedEventEmitter<OptionsEventMap> {
 	}
 
 	/**
-	 * Who sent the OPTIONS: `outgoing` when the local user did, `incoming`
-	 * when the remote peer did.
+	 * Who sent the OPTIONS: `outgoing` if the local user did, `incoming` if
+	 * the remote peer did.
 	 */
-	get direction(): Direction | null {
-		return this.#direction ?? null;
+	get direction(): Direction | undefined {
+		return this.#direction;
 	}
 
 	/**
@@ -233,38 +243,30 @@ export class Options extends EnhancedEventEmitter<OptionsEventMap> {
 	}
 
 	/**
-	 * Local identity. The From header field value when the direction is
-	 * `outgoing`, the To header field value when it is `incoming`.
+	 * Local identity. The From header field value if the direction is
+	 * `outgoing`, the To header field value if it is `incoming`.
 	 */
-	get local_identity(): NameAddrHeader | null {
-		return this.#localIdentity ?? null;
+	get localIdentity(): NameAddrHeader | undefined {
+		return this.#localIdentity;
 	}
 
 	/**
-	 * Remote identity. The To header field value when the direction is
-	 * `outgoing`, the From header field value when it is `incoming`.
+	 * Remote identity. The To header field value if the direction is
+	 * `outgoing`, the From header field value if it is `incoming`.
 	 */
-	get remote_identity(): NameAddrHeader | null {
-		return this.#remoteIdentity ?? null;
+	get remoteIdentity(): NameAddrHeader | undefined {
+		return this.#remoteIdentity;
 	}
 
 	/**
 	 * Send an OPTIONS request to the given target.
 	 *
-	 * @param target - Address of the remote peer.
-	 * @param body - Content of the request, if any.
-	 * @param options - Content type and extra header fields of the OPTIONS,
-	 *   plus the listeners to register before it goes out.
-	 *
 	 * @throws
 	 * - `TypeError` if `target` is not given, or if it cannot be turned into a
 	 *   valid SIP URI.
 	 */
-	send(
-		target: string | URI,
-		body?: string,
-		options: SendOptionsOptions = {}
-	): void {
+	send(options: SendOptionsOptions): void {
+		const { target, body } = options;
 		const originalTarget = target;
 
 		if (target === undefined) {
@@ -272,20 +274,20 @@ export class Options extends EnhancedEventEmitter<OptionsEventMap> {
 		}
 
 		// Check target validity.
-		const uri = Utils.normalizeTarget(target, this.#ua.hostPortParams);
+		const uri = utils.normalizeTarget(target, this.#ua.hostPortParams);
 
 		if (!uri) {
 			throw new TypeError(`Invalid target: ${originalTarget.toString()}`);
 		}
 
 		// Get call options.
-		const extraHeaders = Utils.cloneArray(options.extraHeaders);
-		const eventHandlers = Utils.cloneObject(options.eventHandlers);
+		const extraHeaders = utils.cloneArray(options.extraHeaders);
+		const eventHandlers = utils.cloneObject(options.eventHandlers);
 		const contentType = options.contentType || 'application/sdp';
 
-		// Set event handlers. They are registered one by one, rather than by
-		// iterating the object, so that each listener keeps the signature of the
-		// event it is registered for.
+		// Set event handlers. They are registered one by one, and not by
+		// iterating the object, so that each listener keeps the signature of its
+		// own event.
 		if (eventHandlers.succeeded) {
 			this.on('succeeded', eventHandlers.succeeded);
 		}
@@ -300,7 +302,7 @@ export class Options extends EnhancedEventEmitter<OptionsEventMap> {
 			Method.OPTIONS,
 			uri,
 			this.#ua,
-			null,
+			undefined,
 			extraHeaders
 		);
 
@@ -337,7 +339,7 @@ export class Options extends EnhancedEventEmitter<OptionsEventMap> {
 	 *
 	 * @internal
 	 */
-	init_incoming(request: IncomingRequest): void {
+	initIncoming(request: IncomingRequest): void {
 		this.#request = request;
 
 		this.#newOptions('remote', request);
@@ -357,25 +359,23 @@ export class Options extends EnhancedEventEmitter<OptionsEventMap> {
 	 * @param options - Body and extra header fields of the response.
 	 *
 	 * @throws
-	 * - {@link NotSupportedError} if the OPTIONS is outgoing.
+	 * - {@link UnsupportedError} if the OPTIONS is outgoing.
 	 * - `Error` if the OPTIONS was already replied.
 	 */
 	accept(options: AcceptOptions = {}): void {
 		if (this.#direction !== 'incoming') {
-			throw new NotSupportedError(
-				'"accept" not supported for outgoing Options'
-			);
+			throw new UnsupportedError('"accept" not supported for outgoing Options');
 		}
 
 		if (this.#isReplied) {
 			throw new Error('incoming Options already replied');
 		}
 
-		const extraHeaders = Utils.cloneArray(options.extraHeaders);
+		const extraHeaders = utils.cloneArray(options.extraHeaders);
 		const body = options.body;
 
 		this.#isReplied = true;
-		this.#incomingRequest().reply(200, null, extraHeaders, body);
+		this.#incomingRequest().reply(200, undefined, extraHeaders, body);
 	}
 
 	/**
@@ -385,29 +385,27 @@ export class Options extends EnhancedEventEmitter<OptionsEventMap> {
 	 *   fields of the response.
 	 *
 	 * @throws
-	 * - {@link NotSupportedError} if the OPTIONS is outgoing.
+	 * - {@link UnsupportedError} if the OPTIONS is outgoing.
 	 * - `Error` if the OPTIONS was already replied.
-	 * - `TypeError` if `status_code` is not between 300 and 699.
+	 * - `TypeError` if `statusCode` is not between 300 and 699.
 	 */
 	reject(options: RejectOptions = {}): void {
 		if (this.#direction !== 'incoming') {
-			throw new NotSupportedError(
-				'"reject" not supported for outgoing Options'
-			);
+			throw new UnsupportedError('"reject" not supported for outgoing Options');
 		}
 
 		if (this.#isReplied) {
 			throw new Error('incoming Options already replied');
 		}
 
-		const statusCode = options.status_code || 480;
+		const statusCode = options.statusCode || 480;
 
 		if (statusCode < 300 || statusCode >= 700) {
-			throw new TypeError(`Invalid status_code: ${statusCode}`);
+			throw new TypeError(`Invalid statusCode: ${statusCode}`);
 		}
 
-		const reasonPhrase = options.reason_phrase;
-		const extraHeaders = Utils.cloneArray(options.extraHeaders);
+		const reasonPhrase = options.reasonPhrase;
+		const extraHeaders = utils.cloneArray(options.extraHeaders);
 		const body = options.body;
 
 		this.#isReplied = true;
@@ -415,7 +413,7 @@ export class Options extends EnhancedEventEmitter<OptionsEventMap> {
 	}
 
 	/**
-	 * The received request, which `accept()` and `reject()` reply to once they
+	 * The received request. `accept()` and `reject()` reply to it once they
 	 * have checked that the OPTIONS is an incoming one.
 	 */
 	#incomingRequest(): IncomingRequest {
@@ -427,25 +425,14 @@ export class Options extends EnhancedEventEmitter<OptionsEventMap> {
 			return;
 		}
 
-		switch (true) {
-			case /^1[0-9]{2}$/.test(String(response.status_code)): {
-				// Ignore provisional responses.
-				break;
-			}
+		if (response.statusCode < 200) {
+			// Ignore provisional responses.
+		} else if (response.statusCode < 300) {
+			this.#succeeded({ originator: 'remote', response });
+		} else {
+			const cause = utils.sipErrorCause(response.statusCode);
 
-			case /^2[0-9]{2}$/.test(String(response.status_code)): {
-				this.#succeeded('remote', response);
-
-				break;
-			}
-
-			default: {
-				const cause = Utils.sipErrorCause(response.status_code);
-
-				this.#failed('remote', response, cause);
-
-				break;
-			}
+			this.#failed({ originator: 'remote', cause, response });
 		}
 	}
 
@@ -454,7 +441,7 @@ export class Options extends EnhancedEventEmitter<OptionsEventMap> {
 			return;
 		}
 
-		this.#failed('system', null, Cause.REQUEST_TIMEOUT);
+		this.#failed({ originator: 'system', cause: Cause.REQUEST_TIMEOUT });
 	}
 
 	#onTransportError(): void {
@@ -462,7 +449,7 @@ export class Options extends EnhancedEventEmitter<OptionsEventMap> {
 			return;
 		}
 
-		this.#failed('system', null, Cause.CONNECTION_ERROR);
+		this.#failed({ originator: 'system', cause: Cause.CONNECTION_ERROR });
 	}
 
 	#close(): void {
@@ -493,30 +480,19 @@ export class Options extends EnhancedEventEmitter<OptionsEventMap> {
 		});
 	}
 
-	#failed(
-		originator: Originator,
-		response: IncomingResponse | null,
-		cause: Cause
-	): void {
+	#failed(event: OptionsFailedEvent): void {
 		logger.debug('OPTIONS failed');
 
 		this.#close();
 
-		this.emit('failed', {
-			originator,
-			response: response || null,
-			cause,
-		});
+		this.emit('failed', event);
 	}
 
-	#succeeded(originator: Originator, response: IncomingResponse): void {
+	#succeeded(event: OptionsSucceededEvent): void {
 		logger.debug('OPTIONS succeeded');
 
 		this.#close();
 
-		this.emit('succeeded', {
-			originator,
-			response,
-		});
+		this.emit('succeeded', event);
 	}
 }

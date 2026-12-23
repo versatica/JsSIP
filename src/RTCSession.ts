@@ -4,25 +4,34 @@
  * @module RTCSession
  */
 
-import * as sdpTransform from 'sdp-transform';
-import * as JsSIP_C from './Constants';
-import { Cause, type Direction, Method, type Originator } from './Constants';
+import { AwaitQueue } from 'awaitqueue';
+import { Cause, type Direction, type Originator } from './common.js';
+import {
+	Method,
+	MIN_SESSION_EXPIRES_SEC,
+	REASON_PHRASE,
+	SESSION_EXPIRES_SEC,
+	SIP,
+} from './constants.js';
 import {
 	Dialog,
 	DialogId,
 	type DialogRequestOptions,
 	type DialogType,
-	Status as DialogStatus,
-} from './Dialog';
+} from './Dialog.js';
 import type {
+	CreateRequestSender,
 	DialogRequestSender,
-	GetRequestSender,
-} from './Dialog/RequestSender';
-import { EnhancedEventEmitter } from './enhancedEvents';
-import { InvalidStateError, NotSupportedError } from './Exceptions';
-import { Logger } from './Logger';
-import { NameAddrHeader } from './NameAddrHeader';
-import { RequestSender } from './RequestSender';
+} from './Dialog/RequestSender.js';
+import { EnhancedEventEmitter } from './enhancedEvents.js';
+import {
+	captureStackTrace,
+	InvalidStateError,
+	UnsupportedError,
+} from './errors.js';
+import { Logger } from './Logger.js';
+import { NameAddrHeader } from './NameAddrHeader.js';
+import { RequestSender } from './RequestSender.js';
 import {
 	DEFAULT_DURATION_MS as DTMF_DEFAULT_DURATION_MS,
 	DEFAULT_INTER_TONE_GAP_MS as DTMF_DEFAULT_INTER_TONE_GAP_MS,
@@ -30,13 +39,24 @@ import {
 	MAX_DURATION_MS as DTMF_MAX_DURATION_MS,
 	MIN_DURATION_MS as DTMF_MIN_DURATION_MS,
 	MIN_INTER_TONE_GAP_MS as DTMF_MIN_INTER_TONE_GAP_MS,
-} from './RTCSession/DTMF';
-import { Info as RTCSession_Info } from './RTCSession/Info';
-import { ReferNotifier as RTCSession_ReferNotifier } from './RTCSession/ReferNotifier';
+} from './RTCSession/DTMF.js';
+import {
+	Info as RTCSession_Info,
+	type SendInfoOptions,
+} from './RTCSession/Info.js';
+import {
+	type MediaDirection,
+	type MediaDirections,
+	type MediaHandler,
+	type MediaKind,
+	type MediaKinds,
+	readDirections,
+} from './RTCSession/MediaHandler.js';
+import { ReferNotifier as RTCSession_ReferNotifier } from './RTCSession/ReferNotifier.js';
 import {
 	ReferSubscriber as RTCSession_ReferSubscriber,
 	type SendReferOptions,
-} from './RTCSession/ReferSubscriber';
+} from './RTCSession/ReferSubscriber.js';
 import {
 	type IncomingMessage,
 	type IncomingRequest,
@@ -44,44 +64,45 @@ import {
 	InitialOutgoingInviteRequest,
 	type OutgoingRequest,
 	type OutgoingRequestParams,
-} from './SIPMessage';
-import * as Timers from './Timers';
-import { Status as TransactionStatus } from './Transactions';
-import type { CallOptions, RTCSessionEvent } from './UA';
-import type { UACore } from './UACore';
-import { URI } from './URI';
-import * as Utils from './Utils';
+} from './SIPMessage.js';
+import * as timers from './timers.js';
+import type {
+	CallOptions,
+	OutgoingCallOptions,
+	RTCSessionEvent,
+} from './UA.js';
+import type { UACore } from './UACore.js';
+import { URI } from './URI.js';
+import * as utils from './utils.js';
 
 const logger = new Logger('RTCSession');
 
 /**
  * @internal
  */
-export enum Status {
-	INIT = 0,
-	INVITE_SENT = 1,
-	PROVISIONAL_RESPONSE_RECEIVED = 2,
-	INVITE_RECEIVED = 3,
-	WAITING_FOR_ANSWER = 4,
-	ANSWERED = 5,
-	WAITING_FOR_ACK = 6,
-	CANCELED = 7,
-	TERMINATED = 8,
-	CONFIRMED = 9,
-}
+export type Status =
+	| 'init'
+	| 'inviteSent'
+	| 'provisionalResponseReceived'
+	| 'inviteReceived'
+	| 'waitingForAnswer'
+	| 'answered'
+	| 'waitingForAck'
+	| 'canceled'
+	| 'terminated'
+	| 'confirmed';
 
 /**
  * Whether the call was placed or received.
  *
  * @remarks
- * - An alias of {@link Constants.Direction}.
+ * - An alias of {@link common.Direction}.
  */
 export type SessionDirection = Direction;
 
 /**
  * The media kinds a session can mute and put on hold.
  */
-const holdMediaTypes: string[] = ['audio', 'video'];
 
 /**
  * A sequence of tones, the comma being a pause. The tones themselves are the
@@ -104,38 +125,14 @@ export type ExtraHeaders = {
  */
 export type AnswerOptions = ExtraHeaders & {
 	/**
-	 * Anything the application wants to keep along with the session, which
+	 * The media of the call.
+	 */
+	mediaHandler: MediaHandler;
+	/**
+	 * Anything the application wants to keep along with the session. It
 	 * becomes its `data`.
 	 */
 	data?: unknown;
-	/**
-	 * MediaStream constraints.
-	 *
-	 * @defaultValue What the received offer asks for.
-	 */
-	mediaConstraints?: MediaStreamConstraints;
-	/**
-	 * Stream to send to the peer, instead of the one `getUserMedia()` would
-	 * be asked for.
-	 */
-	mediaStream?: MediaStream;
-	/**
-	 * Configuration of the underlying `RTCPeerConnection`.
-	 */
-	pcConfig?: RTCConfiguration;
-	/**
-	 * Constraints of the underlying `RTCPeerConnection`.
-	 */
-	rtcConstraints?: object;
-	/**
-	 * Constraints for `RTCPeerConnection.createAnswer()`.
-	 */
-	rtcAnswerConstraints?: RTCOfferOptions;
-	/**
-	 * Constraints for `RTCPeerConnection.createOffer()`, used by a later
-	 * re-INVITE that arrives without an offer of its own.
-	 */
-	rtcOfferConstraints?: RTCOfferOptions;
 	/**
 	 * How long (in seconds) the session timer interval lasts. Not to be set
 	 * any lower than its default.
@@ -152,11 +149,11 @@ export type RejectOptions = ExtraHeaders & {
 	/**
 	 * Status code of the response, between 300 and 699.
 	 */
-	status_code?: number;
+	statusCode?: number;
 	/**
 	 * Reason phrase of the response.
 	 */
-	reason_phrase?: string;
+	reasonPhrase?: string;
 };
 
 /**
@@ -164,14 +161,14 @@ export type RejectOptions = ExtraHeaders & {
  */
 export type TerminateOptions = RejectOptions & {
 	/**
-	 * Body of the request or response, which needs a Content-Type header
-	 * field line among `extraHeaders`.
+	 * Body of the request or response. It needs a Content-Type header field
+	 * line among `extraHeaders`.
 	 */
 	body?: string;
 	/**
 	 * Why the call is being ended, as the `ended` event reports it.
 	 *
-	 * @defaultValue {@link Constants.causes.BYE}
+	 * @defaultValue {@link common.Cause.TERMINATED}
 	 */
 	cause?: Cause | string;
 };
@@ -181,12 +178,17 @@ export type TerminateOptions = RejectOptions & {
  */
 export type ReferOptions = ExtraHeaders & {
 	/**
+	 * Who to transfer the call to.
+	 */
+	target: string | URI;
+	/**
 	 * Listeners registered on the {@link RTCSession_ReferSubscriber} before
 	 * the REFER is sent, so that no event is missed.
 	 */
 	eventHandlers?: SendReferOptions['eventHandlers'];
 	/**
-	 * Session the transfer is to replace, which makes it an attended one.
+	 * Session the transfer is to replace. Giving one makes the transfer an
+	 * attended one.
 	 */
 	replaces?: RTCSession;
 };
@@ -206,9 +208,36 @@ export type OnHoldResult = {
 };
 
 /**
+ * How DTMF tones are sent within a session.
+ *
+ * @example
+ * ```ts
+ * session.sendDTMF({
+ *   tones: '1234',
+ *   transportType: DTMF_TRANSPORT.RFC2833,
+ * });
+ * ```
+ */
+export enum DTMF_TRANSPORT {
+	/**
+	 * In an INFO request carrying an `application/dtmf-relay` body.
+	 */
+	INFO = 'INFO',
+	/**
+	 * In the media stream, as the RTP payload defined by
+	 * [RFC 2833](https://datatracker.ietf.org/doc/html/rfc2833).
+	 */
+	RFC2833 = 'RFC2833',
+}
+
+/**
  * Options accepted by `sendDTMF()`.
  */
 export type DTMFOptions = ExtraHeaders & {
+	/**
+	 * One or more of `0` to `9`, `A` to `D`, `R`, `#` and `*`.
+	 */
+	tones: string | number;
 	/**
 	 * How long (in milliseconds) each tone lasts.
 	 *
@@ -224,54 +253,74 @@ export type DTMFOptions = ExtraHeaders & {
 	/**
 	 * How the tones travel.
 	 *
-	 * @defaultValue {@link Constants.DTMF_TRANSPORT.INFO}
+	 * @defaultValue {@link DTMF_TRANSPORT.INFO}
 	 */
-	transportType?: JsSIP_C.DTMF_TRANSPORT;
+	transportType?: DTMF_TRANSPORT;
 };
 
 /**
- * Options accepted by `hold()` and `unhold()`.
+ * Options accepted by `renegotiate()`, and by `hold()` and `unhold()`,
+ * which renegotiate too.
  */
-export type HoldOptions = ExtraHeaders & {
+export type RenegotiateOptions = ExtraHeaders & {
 	/**
-	 * Whether to re-offer with an UPDATE rather than a re-INVITE.
+	 * Whether to re-offer with an UPDATE instead of a re-INVITE.
 	 */
 	useUpdate?: boolean;
 };
 
 /**
- * Options accepted by `renegotiate()`.
+ * Options accepted by `hold()` and `unhold()`.
  */
-export type RenegotiateOptions = HoldOptions & {
-	/**
-	 * Constraints for `RTCPeerConnection.createOffer()`.
-	 */
-	rtcOfferConstraints?: RTCOfferOptions;
-};
+export type HoldOptions = RenegotiateOptions;
 
 /**
- * The media kinds an operation applies to.
+ * The peer did not accept a renegotiation of the call.
+ *
+ * @remarks
+ * - Thrown by {@link RTCSession.hold}, {@link RTCSession.unhold} and {@link
+ *   RTCSession.renegotiate}. The call carries on as it was, unless the peer
+ *   answered the offer and the answer could not be applied. Then the call
+ *   ends, RFC 3261 section 14.1.
  */
-export type MediaStreamTypes = {
+export class RenegotiationError extends Error {
 	/**
-	 * Whether it applies to the audio.
+	 * The response that refused the offer. Not given if none arrived, so on
+	 * a request timeout and on a transport error.
 	 */
-	audio?: boolean;
-	/**
-	 * Whether it applies to the video.
-	 */
-	video?: boolean;
-};
+	readonly response?: IncomingResponse;
+
+	constructor(response?: IncomingResponse) {
+		super(
+			response
+				? `The peer answered ${response.statusCode} ${response.reasonPhrase}`
+				: 'The offer got no answer'
+		);
+
+		this.name = 'RenegotiationError';
+		this.response = response;
+
+		captureStackTrace(this, RenegotiationError);
+	}
+}
+
+export type { MediaDirection, MediaDirections, MediaKind, MediaKinds };
 
 /**
- * Reported once the peer connection exists, before it is used.
+ * Whether what the peer carries means it is holding us. It holds us by
+ * sending us nothing, on every kind of the call. One kind still live is not
+ * a hold.
  */
-export type PeerConnectionEvent = {
-	/**
-	 * The peer connection the session runs its media over.
-	 */
-	peerconnection: RTCPeerConnection;
-};
+function isHold(directions: MediaDirections): boolean {
+	const carried = Object.values(directions);
+
+	return (
+		carried.length > 0 &&
+		carried.every(
+			direction => direction === 'sendonly' || direction === 'inactive'
+		)
+	);
+}
 
 /**
  * Reported while the call is being set up.
@@ -288,7 +337,7 @@ export type ConnectingEvent = {
  */
 export type SendingEvent = {
 	/**
-	 * The INVITE about to go out, which can still be mangled.
+	 * The INVITE about to go out. It can still be mangled.
 	 */
 	request: OutgoingRequest;
 };
@@ -303,17 +352,17 @@ export type SendingEvent = {
 export type ProgressEvent =
 	| {
 			/**
-			 * The call is an incoming one, which we are ringing ourselves.
+			 * The call is an incoming one, and we are ringing it ourselves.
 			 */
 			originator: 'local';
 			/**
 			 * Nothing to report, since the 180 is ours.
 			 */
-			response: null;
+			response: undefined;
 	  }
 	| {
 			/**
-			 * The call is an outgoing one, which the peer is ringing.
+			 * The call is an outgoing one, and the peer is ringing it.
 			 */
 			originator: 'remote';
 			/**
@@ -332,17 +381,17 @@ export type ProgressEvent =
 export type AcceptedEvent =
 	| {
 			/**
-			 * The call is an incoming one, which we answered.
+			 * The call is an incoming one, and we answered it.
 			 */
 			originator: 'local';
 			/**
 			 * Nothing to report, since the 2xx is ours.
 			 */
-			response: null;
+			response: undefined;
 	  }
 	| {
 			/**
-			 * The call is an outgoing one, which the peer answered.
+			 * The call is an outgoing one, and the peer answered it.
 			 */
 			originator: 'remote';
 			/**
@@ -367,11 +416,11 @@ export type ConfirmedEvent =
 			/**
 			 * Nothing to report, since the ACK is ours.
 			 */
-			ack: null;
+			ack: undefined;
 	  }
 	| {
 			/**
-			 * The call is an incoming one, which the peer acknowledged.
+			 * The call is an incoming one, and the peer acknowledged it.
 			 */
 			originator: 'remote';
 			/**
@@ -389,13 +438,14 @@ export type EndEvent = {
 	 */
 	originator: Originator;
 	/**
-	 * The message that ended the call, `null` when nothing on the wire did.
-	 */
-	message: IncomingRequest | IncomingResponse | null;
-	/**
 	 * Why the call ended or failed.
 	 */
 	cause: Cause | string;
+	/**
+	 * The message that ended the call, `undefined` when nothing on the wire
+	 * did.
+	 */
+	message?: IncomingRequest | IncomingResponse;
 };
 
 /**
@@ -413,7 +463,7 @@ export type DTMFEvent = {
 	/**
 	 * The INFO request carrying the tone.
 	 */
-	request: IncomingRequest | OutgoingRequest | null;
+	request?: IncomingRequest | OutgoingRequest;
 };
 
 /**
@@ -431,7 +481,7 @@ export type InfoEvent = {
 	/**
 	 * The INFO request.
 	 */
-	request: IncomingRequest | OutgoingRequest | undefined;
+	request?: IncomingRequest | OutgoingRequest;
 };
 
 /**
@@ -454,13 +504,19 @@ export type ReInviteEvent = {
 	 */
 	request: IncomingRequest;
 	/**
-	 * Called once the request has been answered, if the application sets it.
-	 */
-	callback?: VoidFunction;
-	/**
 	 * Turns the request down, with a 403 unless told otherwise.
 	 */
 	reject: (options?: RejectOptions) => void;
+	/**
+	 * Called once the request has been answered, if the application sets it.
+	 *
+	 * @remarks
+	 * - This is the moment the call can be re-offered again. While the peer
+	 *   waits for its answer, {@link RTCSession.hold}, {@link RTCSession.unhold}
+	 *   and {@link RTCSession.renegotiate} return `false`. RFC 3261 section
+	 *   14.2: a UAS with a pending INVITE does not send one of its own.
+	 */
+	callback?: VoidFunction;
 };
 
 /**
@@ -468,15 +524,15 @@ export type ReInviteEvent = {
  */
 export type ReferEvent = {
 	/**
-	 * The REFER that arrived, whose `refer_to` holds the target.
+	 * The REFER that arrived, whose `referTo` holds the target.
 	 */
 	request: IncomingRequest;
 	/**
-	 * Takes the transfer on, which places a call to the target.
+	 * Accept the transfer. It places a call to the target of the REFER.
 	 */
-	accept: (initCallback?: InitCallback, options?: AnswerOptions) => void;
+	accept: (options: OutgoingCallOptions, initCallback?: InitCallback) => void;
 	/**
-	 * Turns the transfer down.
+	 * Turn the transfer down.
 	 */
 	reject: VoidFunction;
 };
@@ -490,48 +546,14 @@ export type ReplacesEvent = {
 	 */
 	request: IncomingRequest;
 	/**
-	 * Takes the replacing call on, which ends this one once the new call is
+	 * Accept the replacing call. It ends this one once the new call is
 	 * confirmed.
 	 */
 	accept: (initCallback?: InitCallback) => void;
 	/**
-	 * Turns the replacing call down.
+	 * Turn the replacing call down.
 	 */
 	reject: VoidFunction;
-};
-
-/**
- * Reported for each session description the call produces or takes in, so
- * that it can be looked at and mangled before it is used.
- */
-export type SDPEvent = {
-	/**
-	 * Which side the description comes from.
-	 */
-	originator: Originator;
-	/**
-	 * Whether the description is an `offer` or an `answer`.
-	 */
-	type: string;
-	/**
-	 * The description itself. Mangling it here is what gets used.
-	 */
-	sdp: string;
-};
-
-/**
- * Reported for each ICE candidate gathered. Calling `ready` stops the
- * gathering and sends the description built so far.
- */
-export type IceCandidateEvent = {
-	/**
-	 * The candidate that was gathered.
-	 */
-	candidate: RTCIceCandidate;
-	/**
-	 * Stops the gathering and sends the description built so far.
-	 */
-	ready: VoidFunction;
 };
 
 /**
@@ -542,26 +564,34 @@ export type InitCallback = (session: RTCSession) => void;
 // What the two re-offer helpers take. The methods built on them are the
 // public surface; this is only how they talk to each other.
 type ReofferOptions = {
-	extraHeaders?: string[] | null;
-	onSucceeded?: (response?: IncomingResponse) => void;
-	onFailed?: (response?: IncomingResponse) => void;
-	rtcOfferConstraints?: RTCOfferOptions | null;
+	extraHeaders?: string[];
 	/**
 	 * Whether the UPDATE carries an offer of its own. Only `#sendUpdate()`
 	 * looks at it.
 	 */
 	sdpOffer?: boolean;
+	/**
+	 * How many times this re-offer has been sent. A 491 sends it again.
+	 */
+	attempt?: number;
 };
+
+// How many times a re-offer is sent before it is given up on. RFC 3261
+// section 14.1 asks for a retry on a 491 and does not say how many.
+const REOFFER_ATTEMPTS = 3;
+
+// How long to wait before offering again after a 491, in milliseconds. RFC
+// 3261 section 14.1: the side that owns the Call-ID waits between 2.1 and 4
+// seconds, the other side up to 2. The two waits do not overlap, so the next
+// pair of offers does not collide again.
+const REOFFER_OWNER_WAIT_MIN_MS = 2100;
+const REOFFER_OWNER_WAIT_MAX_MS = 4000;
+const REOFFER_NON_OWNER_WAIT_MAX_MS = 2000;
 
 /**
  * The events a {@link RTCSession} emits.
  */
-export type RTCSessionEventMap = {
-	/**
-	 * The peer connection was created, and is there to be set up before it is
-	 * used.
-	 */
-	peerconnection: [event: PeerConnectionEvent];
+export type RTCSessionEvents = {
 	/**
 	 * The local media is in and the ICE gathering is about to start, so just
 	 * before the initial INVITE or its 2xx goes out.
@@ -611,11 +641,11 @@ export type RTCSessionEventMap = {
 	/**
 	 * The local media was muted.
 	 */
-	muted: [event: MediaStreamTypes];
+	muted: [event: MediaKinds];
 	/**
 	 * The local media was unmuted.
 	 */
-	unmuted: [event: MediaStreamTypes];
+	unmuted: [event: MediaKinds];
 	/**
 	 * A re-INVITE arrived.
 	 */
@@ -625,43 +655,15 @@ export type RTCSessionEventMap = {
 	 */
 	update: [event: ReInviteEvent];
 	/**
-	 * The peer asked for the call to be transferred, which taking on places
-	 * a call to the target.
+	 * The peer asked for the call to be transferred. Accepting places a call
+	 * to the target.
 	 */
 	refer: [event: ReferEvent];
 	/**
-	 * A call arrived asking to take this one over, which taking on ends this
-	 * call once the new one is established.
+	 * A call arrived asking to take this one over. Accepting ends this call
+	 * once the new one is established.
 	 */
 	replaces: [event: ReplacesEvent];
-	/**
-	 * A session description is about to be used, and can still be mangled.
-	 */
-	sdp: [event: SDPEvent];
-	/**
-	 * A local ICE candidate was gathered.
-	 */
-	icecandidate: [event: IceCandidateEvent];
-	/**
-	 * `getUserMedia()` failed, and the call is given up.
-	 */
-	getusermediafailed: [error: unknown];
-	/**
-	 * `RTCPeerConnection.createOffer()` failed.
-	 */
-	'peerconnection:createofferfailed': [error: unknown];
-	/**
-	 * `RTCPeerConnection.createAnswer()` failed.
-	 */
-	'peerconnection:createanswerfailed': [error: unknown];
-	/**
-	 * `RTCPeerConnection.setLocalDescription()` failed.
-	 */
-	'peerconnection:setlocaldescriptionfailed': [error: unknown];
-	/**
-	 * `RTCPeerConnection.setRemoteDescription()` failed.
-	 */
-	'peerconnection:setremotedescriptionfailed': [error: unknown];
 	// Private events.
 	/**
 	 * @internal
@@ -692,7 +694,7 @@ export type RTCSessionEventMap = {
  * of `UA.call()`.
  */
 export type RTCSessionEventHandlers = {
-	[K in keyof RTCSessionEventMap]: (...args: RTCSessionEventMap[K]) => void;
+	[K in keyof RTCSessionEvents]: (...args: RTCSessionEvents[K]) => void;
 };
 
 /**
@@ -700,35 +702,40 @@ export type RTCSessionEventHandlers = {
  *
  * @remarks
  * - Applications get one from `UA.call()`, and from the UA's `newRTCSession`
- *   event when the peer is the one calling.
+ *   event if the peer is the one calling.
  *
  * @example
  * ```ts
- * const session = ua.call('sip:bob@example.com', {
- *   mediaConstraints: { audio: true, video: false },
- * });
+ * const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+ * const mediaHandler = new WebRTCMediaHandler({ tracks: stream.getTracks() });
+ * const session = ua.call({ target: 'sip:bob@example.com', mediaHandler });
  *
  * session.on('confirmed', () => console.log('call established'));
  * session.on('ended', ({ cause }) => console.log('call ended', cause));
  * ```
  */
-export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
-	#ua: UACore;
+export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
+	readonly #ua: UACore;
 	#id?: string;
-	#status = Status.INIT;
+	#status: Status = 'init';
 	#dialog?: Dialog;
 	// Whether `terminate()` is holding the BYE back until the ACK of a 2xx
-	// arrives, which is the only time the dialog outlives the session.
+	// arrives. That is the only time the dialog outlives the session.
 	// RFC 3261 section 15.
 	#byeDeferred = false;
-	#earlyDialogs: Record<string, Dialog> = {};
+	readonly #earlyDialogs: Record<string, Dialog> = {};
 	#contact?: string;
 	#fromTag?: string;
 	#toTag?: string;
-	// The RTCPeerConnection instance.
-	#connection?: RTCPeerConnection;
-	// Prevent races on serial PeerConnction operations.
-	#connectionPromiseQueue: Promise<unknown> = Promise.resolve();
+	// Media of the call. The application built it.
+	#mediaHandler?: MediaHandler;
+	// The media handler is asked one thing at a time. A description takes a
+	// while to build, and the one before it has to be finished first.
+	//
+	// NOTE: Only media goes in here. A task may touch the media as often as
+	// it needs, but it may never wait for the peer, or the answer that would
+	// let it go would be queued behind it.
+	readonly #mediaAwaitQueue = new AwaitQueue();
 	// Incoming/Outgoing request being currently processed.
 	#request?: IncomingRequest | OutgoingRequest;
 	// Cancel state for initial outgoing request.
@@ -738,28 +745,15 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 	#isConfirmed = false;
 	// Is late SDP being negotiated.
 	#lateSdp = false;
-	// Default rtcOfferConstraints and rtcAnswerConstrainsts (passed in connect() or answer()).
-	#rtcOfferConstraints?: RTCOfferOptions;
-	#rtcAnswerConstraints?: RTCOfferOptions;
-	// Local MediaStream.
-	#localMediaStream?: MediaStream;
-	#localMediaStreamLocallyGenerated = false;
-	// Flag to indicate PeerConnection ready for new actions.
-	#rtcReady = true;
-	// Flag to indicate ICE candidate gathering is finished even if iceGatheringState is not yet 'complete'.
-	#iceReady = false;
-	// SIP Timers.
-	#timers: {
-		ackTimer: ReturnType<typeof setTimeout> | undefined;
-		expiresTimer: ReturnType<typeof setTimeout> | undefined;
-		invite2xxTimer: ReturnType<typeof setTimeout> | undefined;
-		userNoAnswerTimer: ReturnType<typeof setTimeout> | undefined;
-	} = {
-		ackTimer: undefined,
-		expiresTimer: undefined,
-		invite2xxTimer: undefined,
-		userNoAnswerTimer: undefined,
-	};
+	// Whether a session description has answered our initial offer already.
+	#answered = false;
+	// SIP timers.
+	readonly #timers: {
+		ackTimer?: ReturnType<typeof setTimeout>;
+		expiresTimer?: ReturnType<typeof setTimeout>;
+		invite2xxTimer?: ReturnType<typeof setTimeout>;
+		userNoAnswerTimer?: ReturnType<typeof setTimeout>;
+	} = {};
 	// Session info.
 	#direction?: SessionDirection;
 	#localIdentity?: NameAddrHeader;
@@ -767,24 +761,33 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 	#startTime?: Date;
 	#endTime?: Date;
 	#tones?: string;
-	// Mute/Hold state.
-	#audioMuted = false;
-	#videoMuted = false;
+	// Which side holds the call. The media handler applies the hold. The
+	// session only remembers who asked for it.
 	#localHold = false;
 	#remoteHold = false;
-	// Session timers (RFC 4028), which the constructor fills in from the UA
+	// Media kinds the call starts muted on. The application asked for the
+	// mute before there was any media.
+	readonly #startMuted: Required<MediaKinds> = {
+		audio: false,
+		video: false,
+	};
+	// Session timers (RFC 4028). The constructor fills them in from the UA
 	// configuration.
-	#sessionTimers: {
+	readonly #sessionTimers: {
 		enabled: boolean;
 		refreshMethod: string;
 		defaultExpires: number;
-		currentExpires: number | null;
+		currentExpires?: number;
 		running: boolean;
 		refresher: boolean;
-		timer: ReturnType<typeof setTimeout> | undefined;
+		timer?: ReturnType<typeof setTimeout>;
 	};
 	// Map of ReferSubscriber instances indexed by the REFER's CSeq number.
-	#referSubscribers: Record<number, RTCSession_ReferSubscriber> = {};
+	readonly #referSubscribers: Record<number, RTCSession_ReferSubscriber> = {};
+	// The factory each child is built with. The sender it returns belongs to
+	// the current dialog.
+	readonly #createRequestSender: CreateRequestSender = (method, options) =>
+		this.createRequestSender(method, options);
 	// Custom session empty object for high level use.
 	#data: unknown = {};
 
@@ -803,8 +806,8 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		this.#sessionTimers = {
 			enabled: this.#ua.configuration.sessionTimers,
 			refreshMethod: this.#ua.configuration.sessionTimersRefreshMethod,
-			defaultExpires: JsSIP_C.SESSION_EXPIRES_SEC,
-			currentExpires: null,
+			defaultExpires: SESSION_EXPIRES_SEC,
+			currentExpires: undefined,
 			running: false,
 			refresher: false,
 			timer: undefined, // A setTimeout.
@@ -815,75 +818,55 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 	 * User API
 	 */
 
-	// Expose session failed/ended causes as a property of the RTCSession instance.
-	//
-	// NOTE: Typed with the public name rather than `Cause`, so that it
-	// reads the same way in the declarations as in the documentation.
-	get causes(): typeof JsSIP_C.causes {
-		return JsSIP_C.causes;
-	}
-
 	/**
-	 * Identifier of the call, which is its Call-ID and its local tag.
+	 * Identifier of the call: its Call-ID and its local tag.
 	 */
-	get id(): string | null {
-		return this.#id ?? null;
-	}
-
-	/**
-	 * The peer connection the call runs its media over, there to be set up
-	 * and read.
-	 *
-	 * @remarks
-	 * - It exists from `UA.call()` on an outgoing call, and from
-	 *   {@link RTCSession.answer} on an incoming one.
-	 */
-	get connection(): RTCPeerConnection | null {
-		return this.#connection ?? null;
+	get id(): string | undefined {
+		return this.#id;
 	}
 
 	/**
 	 * The address we put in the Contact header field of the call's requests.
 	 */
-	get contact(): string | null {
-		return this.#contact ?? null;
+	get contact(): string | undefined {
+		return this.#contact;
 	}
 
 	/**
 	 * Which side placed the call.
 	 */
-	get direction(): SessionDirection | null {
-		return this.#direction ?? null;
+	get direction(): SessionDirection | undefined {
+		return this.#direction;
 	}
 
 	/**
 	 * Our own identity, so the From of an outgoing call and the To of an
 	 * incoming one.
 	 */
-	get local_identity(): NameAddrHeader | null {
-		return this.#localIdentity ?? null;
+	get localIdentity(): NameAddrHeader | undefined {
+		return this.#localIdentity;
 	}
 
 	/**
 	 * The peer's identity, so the To of an outgoing call and the From of an
 	 * incoming one.
 	 */
-	get remote_identity(): NameAddrHeader | null {
-		return this.#remoteIdentity ?? null;
+	get remoteIdentity(): NameAddrHeader | undefined {
+		return this.#remoteIdentity;
 	}
 
 	/**
 	 * When the call was answered, taken at the `accepted` event.
 	 */
-	get start_time(): Date | null {
-		return this.#startTime ?? null;
+	get startTime(): Date | undefined {
+		return this.#startTime;
 	}
 
 	/**
 	 * When the call ended, taken at the `ended` event.
 	 */
-	get end_time(): Date | null {
-		return this.#endTime ?? null;
+	get endTime(): Date | undefined {
+		return this.#endTime;
 	}
 
 	/**
@@ -912,11 +895,11 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 	 */
 	isInProgress(): boolean {
 		switch (this.#status) {
-			case Status.INIT:
-			case Status.INVITE_SENT:
-			case Status.PROVISIONAL_RESPONSE_RECEIVED:
-			case Status.INVITE_RECEIVED:
-			case Status.WAITING_FOR_ANSWER: {
+			case 'init':
+			case 'inviteSent':
+			case 'provisionalResponseReceived':
+			case 'inviteReceived':
+			case 'waitingForAnswer': {
 				return true;
 			}
 
@@ -931,9 +914,9 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 	 */
 	isEstablished(): boolean {
 		switch (this.#status) {
-			case Status.ANSWERED:
-			case Status.WAITING_FOR_ACK:
-			case Status.CONFIRMED: {
+			case 'answered':
+			case 'waitingForAck':
+			case 'confirmed': {
 				return true;
 			}
 
@@ -948,8 +931,8 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 	 */
 	isEnded(): boolean {
 		switch (this.#status) {
-			case Status.CANCELED:
-			case Status.TERMINATED: {
+			case 'canceled':
+			case 'terminated': {
 				return true;
 			}
 
@@ -962,11 +945,8 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 	/**
 	 * Whether the local audio and video are muted.
 	 */
-	isMuted(): MediaStreamTypes {
-		return {
-			audio: this.#audioMuted,
-			video: this.#videoMuted,
-		};
+	isMuted(): Required<MediaKinds> {
+		return this.#mediaHandler?.isMuted() ?? { ...this.#startMuted };
 	}
 
 	/**
@@ -980,16 +960,14 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 	}
 
 	/**
-	 * Place the call, which is what `UA.call()` does.
+	 * Place the call. `UA.call()` calls this.
 	 *
 	 * @internal
 	 */
-	connect(
-		target: string | URI,
-		options: CallOptions = {},
-		initCallback?: InitCallback
-	): void {
+	connect(options: CallOptions, initCallback?: InitCallback): void {
 		logger.debug('connect()');
+
+		const { target } = options;
 
 		// Check target.
 		if (target === undefined) {
@@ -997,53 +975,39 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		}
 
 		// Check Session Status.
-		if (this.#status !== Status.INIT) {
-			throw new InvalidStateError(this.#status);
+		if (this.#status !== 'init') {
+			throw new InvalidStateError('the call has been placed already');
 		}
 
 		const originalTarget = target;
-		const eventHandlers = Utils.cloneObject(options.eventHandlers);
-		const extraHeaders = Utils.cloneArray(options.extraHeaders);
-		const mediaConstraints = Utils.cloneObject(options.mediaConstraints, {
-			audio: true,
-			video: true,
-		});
-		const mediaStream = options.mediaStream || null;
-		const pcConfig = Utils.cloneObject(options.pcConfig, { iceServers: [] });
-		const rtcConstraints = options.rtcConstraints || null;
-		const rtcOfferConstraints = options.rtcOfferConstraints;
+		const eventHandlers = utils.cloneObject(options.eventHandlers);
+		const extraHeaders = utils.cloneArray(options.extraHeaders);
 
-		this.#rtcOfferConstraints = rtcOfferConstraints;
-		this.#rtcAnswerConstraints = options.rtcAnswerConstraints ?? undefined;
+		this.#mediaHandler = options.mediaHandler;
+		this.#handleMediaHandler(options.mediaHandler);
 
 		this.#data = options.data || this.#data;
 
-		// Check WebRTC support.
-
-		if (!window.RTCPeerConnection) {
-			throw new NotSupportedError('WebRTC not supported');
-		}
-
 		// Check target validity.
-		const targetUri = Utils.normalizeTarget(target, this.#ua.hostPortParams);
+		const targetUri = utils.normalizeTarget(target, this.#ua.hostPortParams);
 
 		if (!targetUri) {
 			throw new TypeError(`Invalid target: ${originalTarget}`);
 		}
 
-		// Session Timers.
+		// Session timers.
 		if (this.#sessionTimers.enabled) {
-			if (Utils.isDecimal(options.sessionTimersExpires)) {
-				if (options.sessionTimersExpires! >= JsSIP_C.MIN_SESSION_EXPIRES_SEC) {
+			if (utils.isDecimal(options.sessionTimersExpires)) {
+				if (options.sessionTimersExpires! >= MIN_SESSION_EXPIRES_SEC) {
 					this.#sessionTimers.defaultExpires = options.sessionTimersExpires!;
 				} else {
-					this.#sessionTimers.defaultExpires = JsSIP_C.SESSION_EXPIRES_SEC;
+					this.#sessionTimers.defaultExpires = SESSION_EXPIRES_SEC;
 				}
 			}
 		}
 
 		// Set event handlers. The map pairs each name with the listener of
-		// that event, which the loop cannot express on its own.
+		// that event. The loop below cannot say so on its own.
 		const emitter = this as unknown as EnhancedEventEmitter;
 
 		for (const [event, handler] of Object.entries(eventHandlers)) {
@@ -1051,13 +1015,13 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		}
 
 		// Session parameter initialization.
-		this.#fromTag = Utils.newTag();
+		this.#fromTag = utils.newTag();
 
 		// Set anonymous property.
 		const anonymous = options.anonymous || false;
 
 		const requestParams: OutgoingRequestParams = {
-			from_tag: this.#fromTag,
+			fromTag: this.#fromTag,
 		};
 
 		this.#contact = this.#ua.contact.toString({
@@ -1066,15 +1030,15 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		});
 
 		if (anonymous) {
-			requestParams.from_display_name = 'Anonymous';
-			requestParams.from_uri = new URI('sip', 'anonymous', 'anonymous.invalid');
+			requestParams.fromDisplayName = 'Anonymous';
+			requestParams.fromUri = new URI('sip', 'anonymous', 'anonymous.invalid');
 
 			extraHeaders.push(
 				`P-Preferred-Identity: ${this.#ua.configuration.uri.toString()}`
 			);
 			extraHeaders.push('Privacy: id');
 		} else if (options.fromUserName) {
-			requestParams.from_uri = new URI(
+			requestParams.fromUri = new URI(
 				'sip',
 				options.fromUserName,
 				this.#ua.configuration.uri.host
@@ -1086,7 +1050,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		}
 
 		if (options.fromDisplayName) {
-			requestParams.from_display_name = options.fromDisplayName;
+			requestParams.fromDisplayName = options.fromDisplayName;
 		}
 
 		extraHeaders.push(`Contact: ${this.#contact}`);
@@ -1105,10 +1069,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 			extraHeaders
 		);
 
-		this.#id = `${this.#request.call_id}${this.#fromTag}`;
-
-		// Create a new RTCPeerConnection instance.
-		this.#createRTCConnection(pcConfig, rtcConstraints);
+		this.#id = `${this.#request.callId}${this.#fromTag}`;
 
 		// Set internal properties.
 		this.#direction = 'outgoing';
@@ -1122,21 +1083,17 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 
 		this.#newRTCSession('local', this.#request);
 
-		this.#sendInitialRequest(
-			mediaConstraints,
-			rtcOfferConstraints,
-			mediaStream
-		);
+		void this.#sendInitialRequest();
 	}
 
 	/**
-	 * Take on an incoming call, which is what the UA does with an INVITE
-	 * that starts one.
+	 * Take an incoming call. The UA calls this for an INVITE that starts
+	 * one.
 	 *
 	 * @internal
 	 */
-	init_incoming(request: IncomingRequest, initCallback?: InitCallback): void {
-		logger.debug('init_incoming()');
+	initIncoming(request: IncomingRequest, initCallback?: InitCallback): void {
+		logger.debug('initIncoming()');
 
 		let expires;
 		const contentType = request.hasHeader('Content-Type')
@@ -1151,7 +1108,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		}
 
 		// The From tag is mandatory to create a dialog.
-		if (!request.from_tag) {
+		if (!request.fromTag) {
 			logger.debug('invalid INVITE, no From tag');
 
 			request.reply(400, 'Missing From tag');
@@ -1160,9 +1117,9 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		}
 
 		// Session parameter initialization.
-		this.#status = Status.INVITE_RECEIVED;
-		this.#fromTag = request.from_tag;
-		this.#id = `${request.call_id}${request.from_tag}`;
+		this.#status = 'inviteReceived';
+		this.#fromTag = request.fromTag;
+		this.#id = `${request.callId}${request.fromTag}`;
 		this.#request = request;
 		this.#contact = this.#ua.contact.toString();
 
@@ -1171,16 +1128,13 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 			expires = Number(request.getHeader('expires')) * 1000;
 		}
 
-		// Set the to_tag before
-		// replying a response code that will create a dialog.
-		request.to_tag = Utils.newTag();
+		// A reply that creates the dialog carries the To tag, so it goes on
+		// before any reply is sent.
+		request.toTag = utils.newTag();
 
-		/**
-		 * A dialog creation error can only be caused by the received request,
-		 * since the To tag is set above.
-		 *
-		 * NOTE: `_createDialog()` reports it through the 'failed' event.
-		 */
+		// NOTE: The request is refused and nothing is reported. The
+		// application has not seen this call yet, so a 'failed' event would
+		// reach nobody.
 		if (!this.#createDialog(request, 'UAS', true)) {
 			request.reply(400, 'Error creating dialog');
 
@@ -1193,21 +1147,21 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 			this.#lateSdp = true;
 		}
 
-		this.#status = Status.WAITING_FOR_ANSWER;
+		this.#status = 'waitingForAnswer';
 
 		// Set userNoAnswerTimer.
 		this.#timers.userNoAnswerTimer = setTimeout(() => {
 			request.reply(408);
-			this.#failed('local', null, Cause.NO_ANSWER);
+			this.#failed({ originator: 'local', cause: Cause.NO_ANSWER });
 		}, this.#ua.configuration.noAnswerTimeout * 1000);
 
-		// Set expiresTimer
-		// RFC3261 13.3.1
+		// RFC 3261 section 13.3.1: an Expires header field on the INVITE says
+		// how long the caller waits for an answer.
 		if (expires) {
 			this.#timers.expiresTimer = setTimeout(() => {
-				if (this.#status === Status.WAITING_FOR_ANSWER) {
+				if (this.#status === 'waitingForAnswer') {
 					request.reply(487);
-					this.#failed('system', null, Cause.EXPIRES);
+					this.#failed({ originator: 'system', cause: Cause.EXPIRES });
 				}
 			}, expires);
 		}
@@ -1226,12 +1180,12 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		this.#newRTCSession('remote', request);
 
 		// The user may have rejected the call in the 'newRTCSession' event.
-		if ((this.#status as Status) === Status.TERMINATED) {
+		if ((this.#status as Status) === 'terminated') {
 			return;
 		}
 
 		// Reply 180.
-		request.reply(180, null, [`Contact: ${this.#contact}`]);
+		request.reply(180, undefined, [`Contact: ${this.#contact}`]);
 
 		// Fire 'progress' event.
 		this.#progress('local');
@@ -1240,62 +1194,52 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 	/**
 	 * Answer the call.
 	 */
-	answer(options: AnswerOptions = {}): void {
+	answer(options: AnswerOptions): void {
 		logger.debug('answer()');
 
 		// Check Session Direction and Status.
 		if (this.#direction !== 'incoming') {
-			throw new NotSupportedError(
+			throw new UnsupportedError(
 				'"answer" not supported for outgoing RTCSession'
 			);
 		}
 
 		// Check Session status.
-		if (this.#status !== Status.WAITING_FOR_ANSWER) {
-			throw new InvalidStateError(this.#status);
+		if (this.#status !== 'waitingForAnswer') {
+			throw new InvalidStateError('the call is not waiting to be answered');
 		}
 
 		const request = this.#incoming;
-		const extraHeaders = Utils.cloneArray(options.extraHeaders);
-		const mediaConstraints = Utils.cloneObject(options.mediaConstraints);
-		const mediaStream = options.mediaStream || null;
-		const pcConfig = Utils.cloneObject(options.pcConfig, { iceServers: [] });
-		const rtcConstraints = options.rtcConstraints || null;
-		const rtcAnswerConstraints = options.rtcAnswerConstraints;
-		const rtcOfferConstraints = Utils.cloneObject(options.rtcOfferConstraints);
+		const extraHeaders = utils.cloneArray(options.extraHeaders);
 
-		let tracks;
-		let peerHasAudioLine = false;
-		let peerHasVideoLine = false;
-		let peerOffersFullAudio = false;
-		let peerOffersFullVideo = false;
-
-		this.#rtcAnswerConstraints = rtcAnswerConstraints;
-		this.#rtcOfferConstraints = options.rtcOfferConstraints ?? undefined;
+		this.#mediaHandler = options.mediaHandler;
+		this.#handleMediaHandler(options.mediaHandler);
 
 		this.#data = options.data || this.#data;
 
-		// Session Timers.
+		// Session timers.
 		if (this.#sessionTimers.enabled) {
-			if (Utils.isDecimal(options.sessionTimersExpires)) {
-				if (options.sessionTimersExpires! >= JsSIP_C.MIN_SESSION_EXPIRES_SEC) {
+			if (utils.isDecimal(options.sessionTimersExpires)) {
+				if (options.sessionTimersExpires! >= MIN_SESSION_EXPIRES_SEC) {
 					this.#sessionTimers.defaultExpires = options.sessionTimersExpires!;
 				} else {
-					this.#sessionTimers.defaultExpires = JsSIP_C.SESSION_EXPIRES_SEC;
+					this.#sessionTimers.defaultExpires = SESSION_EXPIRES_SEC;
 				}
 			}
 		}
 
-		this.#status = Status.ANSWERED;
+		this.#status = 'answered';
 
-		/**
-		 * A dialog creation error can only be caused by the received request,
-		 * since the To tag is set above.
-		 *
-		 * NOTE: `_createDialog()` reports it through the 'failed' event.
-		 */
+		// Only the request can be at fault here. The To tag is ours, and the
+		// early dialog was created out of the same request.
 		if (!this.#createDialog(request, 'UAS')) {
 			request.reply(400, 'Error creating dialog');
+
+			this.#failed({
+				originator: 'remote',
+				cause: Cause.INTERNAL_ERROR,
+				message: request,
+			});
 
 			return;
 		}
@@ -1304,228 +1248,9 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 
 		extraHeaders.unshift(`Contact: ${this.#contact}`);
 
-		// Determine incoming media from incoming SDP offer (if any).
-		const sdp = request.parseSDP();
-
-		// Make sure sdp.media is an array, not the case if there is only one media.
-		if (!Array.isArray(sdp.media)) {
-			sdp.media = [sdp.media];
-		}
-
-		// Go through all medias in SDP to find offered capabilities to answer with.
-		for (const m of sdp.media) {
-			if (m.type === 'audio') {
-				peerHasAudioLine = true;
-
-				if (!m.direction || m.direction === 'sendrecv') {
-					peerOffersFullAudio = true;
-				}
-			}
-
-			if (m.type === 'video') {
-				peerHasVideoLine = true;
-
-				if (!m.direction || m.direction === 'sendrecv') {
-					peerOffersFullVideo = true;
-				}
-			}
-		}
-
-		// Remove audio from mediaStream if suggested by mediaConstraints.
-		if (mediaStream && mediaConstraints.audio === false) {
-			tracks = mediaStream.getAudioTracks();
-
-			for (const track of tracks) {
-				mediaStream.removeTrack(track);
-			}
-		}
-
-		// Remove video from mediaStream if suggested by mediaConstraints.
-		if (mediaStream && mediaConstraints.video === false) {
-			tracks = mediaStream.getVideoTracks();
-
-			for (const track of tracks) {
-				mediaStream.removeTrack(track);
-			}
-		}
-
-		// Set audio constraints based on incoming stream if not supplied.
-		if (!mediaStream && mediaConstraints.audio === undefined) {
-			mediaConstraints.audio = peerOffersFullAudio;
-		}
-
-		// Set video constraints based on incoming stream if not supplied.
-		if (!mediaStream && mediaConstraints.video === undefined) {
-			mediaConstraints.video = peerOffersFullVideo;
-		}
-
-		// Don't ask for audio if the incoming offer has no audio section.
-		if (
-			!mediaStream &&
-			!peerHasAudioLine &&
-			!rtcOfferConstraints.offerToReceiveAudio
-		) {
-			mediaConstraints.audio = false;
-		}
-
-		// Don't ask for video if the incoming offer has no video section.
-		if (
-			!mediaStream &&
-			!peerHasVideoLine &&
-			!rtcOfferConstraints.offerToReceiveVideo
-		) {
-			mediaConstraints.video = false;
-		}
-
-		// Create a new RTCPeerConnection instance.
-		// TODO: This may throw an error, should react.
-		this.#createRTCConnection(pcConfig, rtcConstraints);
-
-		Promise.resolve()
-			// Handle local MediaStream.
-			.then(() => {
-				// A local MediaStream is given, use it.
-				if (mediaStream) {
-					return mediaStream;
-				}
-
-				// Audio and/or video requested, prompt getUserMedia.
-				else if (mediaConstraints.audio || mediaConstraints.video) {
-					this.#localMediaStreamLocallyGenerated = true;
-
-					return navigator.mediaDevices
-						.getUserMedia(mediaConstraints)
-						.catch(error => {
-							if (this.#status === Status.TERMINATED) {
-								throw new Error('terminated');
-							}
-
-							request.reply(480);
-							this.#failed('local', null, Cause.USER_DENIED_MEDIA_ACCESS);
-
-							logger.warn('emit "getusermediafailed" [error:%o]', error);
-
-							this.emit('getusermediafailed', error);
-
-							throw new Error('getUserMedia() failed');
-						});
-				}
-
-				// No media was asked for and none was given.
-				return undefined;
-			})
-			// Attach MediaStream to RTCPeerconnection.
-			.then(stream => {
-				if (this.#status === Status.TERMINATED) {
-					throw new Error('terminated');
-				}
-
-				this.#localMediaStream = stream ?? undefined;
-
-				if (stream) {
-					stream.getTracks().forEach(track => {
-						this.#connection!.addTrack(track, stream);
-					});
-				}
-			})
-			// Set remote description.
-			.then(() => {
-				if (this.#lateSdp) {
-					return;
-				}
-
-				const e: SDPEvent = {
-					originator: 'remote',
-					type: 'offer',
-					sdp: request.body,
-				};
-
-				this.emit('sdp', e);
-
-				const offer = new RTCSessionDescription({ type: 'offer', sdp: e.sdp });
-
-				this.#connectionPromiseQueue = this.#connectionPromiseQueue
-					.then(() => this.#connection!.setRemoteDescription(offer))
-					.catch(error => {
-						request.reply(488);
-
-						this.#failed('system', null, Cause.WEBRTC_ERROR);
-
-						logger.warn(
-							'emit "peerconnection:setremotedescriptionfailed" [error:%o]',
-							error
-						);
-
-						this.emit('peerconnection:setremotedescriptionfailed', error);
-
-						throw new Error('peerconnection.setRemoteDescription() failed');
-					});
-
-				return this.#connectionPromiseQueue;
-			})
-			// Create local description.
-			.then(() => {
-				if (this.#status === Status.TERMINATED) {
-					throw new Error('terminated');
-				}
-
-				// TODO: Is this event already useful?
-				this.#connecting(request);
-
-				if (!this.#lateSdp) {
-					return this.#createLocalDescription(
-						'answer',
-						rtcAnswerConstraints
-					).catch(() => {
-						request.reply(500);
-
-						throw new Error('_createLocalDescription() failed');
-					});
-				} else {
-					return this.#createLocalDescription(
-						'offer',
-						this.#rtcOfferConstraints
-					).catch(() => {
-						request.reply(500);
-
-						throw new Error('_createLocalDescription() failed');
-					});
-				}
-			})
-			// Send reply.
-			.then(desc => {
-				if (this.#status === Status.TERMINATED) {
-					throw new Error('terminated');
-				}
-
-				this.#handleSessionTimersInIncomingRequest(request, extraHeaders);
-
-				request.reply(
-					200,
-					null,
-					extraHeaders,
-					desc,
-					() => {
-						this.#status = Status.WAITING_FOR_ACK;
-
-						this.#setInvite2xxTimer(request, desc);
-						this.#setACKTimer();
-						this.#accepted('local');
-					},
-					() => {
-						this.#failed('system', null, Cause.CONNECTION_ERROR);
-					}
-				);
-			})
-			.catch(error => {
-				if (this.#status === Status.TERMINATED) {
-					return;
-				}
-
-				logger.warn(`answer() failed: ${error.message}`);
-
-				this.#failed('system', error.message, Cause.INTERNAL_ERROR);
-			});
+		// The call is answered on its own, after this returns. The
+		// application gets the answer in the 'accepted' event.
+		void this.#answer(request, extraHeaders);
 	}
 
 	/**
@@ -1535,93 +1260,85 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		logger.debug('terminate()');
 
 		// Check Session Status.
-		if (this.#status === Status.TERMINATED) {
-			throw new InvalidStateError(this.#status);
+		if (this.#status === 'terminated') {
+			throw new InvalidStateError('the call has ended already');
 		}
 
-		const cause = options.cause || Cause.BYE;
-		const extraHeaders = Utils.cloneArray(options.extraHeaders);
+		const cause = options.cause || Cause.TERMINATED;
+		const extraHeaders = utils.cloneArray(options.extraHeaders);
 		const body = options.body;
 
 		let cancelReason;
-		let statusCode = options.status_code;
-		let reasonPhrase = options.reason_phrase;
+		let statusCode = options.statusCode;
+		let reasonPhrase = options.reasonPhrase;
 
 		switch (this.#status) {
 			// - UAC -
-			case Status.INIT:
-			case Status.INVITE_SENT:
-			case Status.PROVISIONAL_RESPONSE_RECEIVED: {
+			case 'init':
+			case 'inviteSent':
+			case 'provisionalResponseReceived': {
 				logger.debug('canceling session');
 
 				if (statusCode && (statusCode < 200 || statusCode >= 700)) {
-					throw new TypeError(`Invalid status_code: ${statusCode}`);
+					throw new TypeError(`Invalid statusCode: ${statusCode}`);
 				} else if (statusCode) {
-					reasonPhrase =
-						reasonPhrase || JsSIP_C.REASON_PHRASE[statusCode] || '';
+					reasonPhrase = reasonPhrase || REASON_PHRASE[statusCode] || '';
 					cancelReason = `SIP ;cause=${statusCode} ;text="${reasonPhrase}"`;
 				}
 
 				// Check Session Status.
-				if (
-					this.#status === Status.INIT ||
-					this.#status === Status.INVITE_SENT
-				) {
+				if (this.#status === 'init' || this.#status === 'inviteSent') {
 					this.#isCanceled = true;
 					this.#cancelReason = cancelReason ?? '';
-				} else if (this.#status === Status.PROVISIONAL_RESPONSE_RECEIVED) {
+				} else if (this.#status === 'provisionalResponseReceived') {
 					this.#outgoing.cancel(cancelReason);
 				}
 
-				this.#status = Status.CANCELED;
+				this.#status = 'canceled';
 
-				this.#failed('local', null, Cause.CANCELED);
+				this.#failed({ originator: 'local', cause: Cause.CANCELED });
 
 				break;
 			}
 
 			// - UAS -
-			case Status.WAITING_FOR_ANSWER:
-			case Status.ANSWERED: {
+			case 'waitingForAnswer':
+			case 'answered': {
 				logger.debug('rejecting session');
 
 				statusCode = statusCode || 480;
 
 				if (statusCode < 300 || statusCode >= 700) {
-					throw new TypeError(`Invalid status_code: ${statusCode}`);
+					throw new TypeError(`Invalid statusCode: ${statusCode}`);
 				}
 
 				this.#incoming.reply(statusCode, reasonPhrase, extraHeaders, body);
-				this.#failed('local', null, Cause.REJECTED);
+				this.#failed({ originator: 'local', cause: Cause.REJECTED });
 
 				break;
 			}
 
-			case Status.WAITING_FOR_ACK:
-			case Status.CONFIRMED: {
+			case 'waitingForAck':
+			case 'confirmed': {
 				logger.debug('terminating session');
 
-				reasonPhrase =
-					options.reason_phrase || JsSIP_C.REASON_PHRASE[statusCode!] || '';
+				reasonPhrase = options.reasonPhrase || REASON_PHRASE[statusCode!] || '';
 
 				if (statusCode && (statusCode < 200 || statusCode >= 700)) {
-					throw new TypeError(`Invalid status_code: ${statusCode}`);
+					throw new TypeError(`Invalid statusCode: ${statusCode}`);
 				} else if (statusCode) {
 					extraHeaders.push(
 						`Reason: SIP ;cause=${statusCode}; text="${reasonPhrase}"`
 					);
 				}
 
-				// RFC 3261 section 15 (Terminating a session):
-				//
-				// "...the callee's UA MUST NOT send a BYE on a confirmed dialog
-				// until it has received an ACK for its 2xx response or until the server
-				// transaction times out."
+				// RFC 3261 section 15: the callee may not send a BYE on a
+				// confirmed dialog until the ACK to its 2xx has arrived, or
+				// until the server transaction times out.
 				if (
-					this.#status === Status.WAITING_FOR_ACK &&
+					this.#status === 'waitingForAck' &&
 					this.#direction === 'incoming' &&
-					this.#incoming.server_transaction!.state !==
-						TransactionStatus.TERMINATED
+					this.#incoming.serverTransaction!.state !== 'terminated'
 				) {
 					// The teardown below leaves the dialog alive: the ACK comes in
 					// through it, and the BYE goes out within it.
@@ -1642,6 +1359,10 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 
 						this.#dialog?.terminate();
 						this.#dialog = undefined;
+
+						// The session is done with the UA now. `#close()` held
+						// this back so that the UA would wait for the ACK.
+						this.emit('@closed');
 					};
 
 					// Send the BYE as soon as the ACK is received...
@@ -1652,23 +1373,20 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 					};
 
 					// .., or when the INVITE transaction times out
-					this.#incoming.server_transaction!.on('@statechanged', () => {
-						if (
-							this.#incoming.server_transaction!.state ===
-							TransactionStatus.TERMINATED
-						) {
+					this.#incoming.serverTransaction!.on('@statechanged', () => {
+						if (this.#incoming.serverTransaction!.state === 'terminated') {
 							sendBye();
 						}
 					});
 
-					this.#ended('local', null, cause);
+					this.#ended({ originator: 'local', cause });
 				} else {
 					this.sendRequest(Method.BYE, {
 						extraHeaders,
 						body,
 					});
 
-					this.#ended('local', null, cause);
+					this.#ended({ originator: 'local', cause });
 				}
 			}
 		}
@@ -1677,20 +1395,20 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 	/**
 	 * Send one or more DTMF tones within the call.
 	 *
-	 * @param tones - One or more of `0` to `9`, `A` to `D`, `R`, `#` and `*`.
-	 *
 	 * @throws
 	 * - `TypeError` if a tone is not one of the accepted ones, or `duration`
 	 *   or `interToneGap` is not a number.
 	 * - {@link InvalidStateError} if the call is neither
 	 *   established, waiting for the ACK, nor ringing.
 	 */
-	sendDTMF(tones: string | number, options: DTMFOptions = {}): void {
+	sendDTMF(options: DTMFOptions): void {
+		let tones = options.tones;
+
 		logger.debug('sendDTMF() | tones: %s', tones);
 
-		let duration = options.duration || null;
-		let interToneGap = options.interToneGap || null;
-		const transportType = options.transportType || JsSIP_C.DTMF_TRANSPORT.INFO;
+		let duration = options.duration;
+		let interToneGap = options.interToneGap;
+		const transportType = options.transportType || DTMF_TRANSPORT.INFO;
 
 		if (tones === undefined) {
 			throw new TypeError('Not enough arguments');
@@ -1698,17 +1416,17 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 
 		// Check Session Status.
 		if (
-			this.#status !== Status.CONFIRMED &&
-			this.#status !== Status.WAITING_FOR_ACK &&
-			this.#status !== Status.PROVISIONAL_RESPONSE_RECEIVED
+			this.#status !== 'confirmed' &&
+			this.#status !== 'waitingForAck' &&
+			this.#status !== 'provisionalResponseReceived'
 		) {
-			throw new InvalidStateError(this.#status);
+			throw new InvalidStateError('the call is not up');
 		}
 
 		// Check Transport type.
 		if (
-			transportType !== JsSIP_C.DTMF_TRANSPORT.INFO &&
-			transportType !== JsSIP_C.DTMF_TRANSPORT.RFC2833
+			transportType !== DTMF_TRANSPORT.INFO &&
+			transportType !== DTMF_TRANSPORT.RFC2833
 		) {
 			throw new TypeError(`invalid transportType: ${transportType}`);
 		}
@@ -1724,7 +1442,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		}
 
 		// Check duration.
-		if (duration && !Utils.isDecimal(duration)) {
+		if (duration && !utils.isDecimal(duration)) {
 			throw new TypeError(`Invalid tone duration: ${duration}`);
 		} else if (!duration) {
 			duration = DTMF_DEFAULT_DURATION_MS;
@@ -1745,7 +1463,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		options.duration = duration;
 
 		// Check interToneGap.
-		if (interToneGap && !Utils.isDecimal(interToneGap)) {
+		if (interToneGap && !utils.isDecimal(interToneGap)) {
 			throw new TypeError(`Invalid interToneGap: ${interToneGap}`);
 		} else if (!interToneGap) {
 			interToneGap = DTMF_DEFAULT_INTER_TONE_GAP_MS;
@@ -1759,16 +1477,12 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		}
 
 		// RFC2833. Let RTCDTMFSender enqueue the DTMFs.
-		if (transportType === JsSIP_C.DTMF_TRANSPORT.RFC2833) {
-			// Send DTMF in current audio RTP stream.
-			const sender = this.#getDTMFRTPSender();
-
-			if (sender) {
-				// Add remaining buffered tones.
-				tones = sender.toneBuffer + tones;
-				// Insert tones.
-				sender.insertDTMF(tones, duration, interToneGap);
-			}
+		if (transportType === DTMF_TRANSPORT.RFC2833) {
+			this.#mediaHandler!.insertDTMF({
+				tones,
+				duration,
+				interToneGap,
+			});
 
 			return;
 		}
@@ -1792,9 +1506,9 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 			// many requests spread over as much time.
 			if (
 				!this.#tones ||
-				(this.#status !== Status.CONFIRMED &&
-					this.#status !== Status.WAITING_FOR_ACK &&
-					this.#status !== Status.PROVISIONAL_RESPONSE_RECEIVED)
+				(this.#status !== 'confirmed' &&
+					this.#status !== 'waitingForAck' &&
+					this.#status !== 'provisionalResponseReceived')
 			) {
 				// Stop sending DTMF.
 				this.#tones = undefined;
@@ -1819,7 +1533,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 					this.#tones = undefined;
 				});
 
-				dtmf.send(tone!, options);
+				dtmf.send({ ...options, tone: tone! });
 				timeout = duration! + interToneGap!;
 			}
 
@@ -1831,127 +1545,37 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 	/**
 	 * Send an INFO request within the call.
 	 *
-	 * @param contentType - Value of the Content-Type header field.
-	 * @param body - Body of the request.
-	 *
 	 * @throws
 	 * - {@link InvalidStateError} if the call is neither
 	 *   established, waiting for the ACK, nor ringing.
 	 */
-	sendInfo(
-		contentType: string,
-		body?: string,
-		options: ExtraHeaders = {}
-	): void {
+	sendInfo(options: SendInfoOptions): void {
 		logger.debug('sendInfo()');
 
 		// Check Session Status.
 		if (
-			this.#status !== Status.CONFIRMED &&
-			this.#status !== Status.WAITING_FOR_ACK &&
-			this.#status !== Status.PROVISIONAL_RESPONSE_RECEIVED
+			this.#status !== 'confirmed' &&
+			this.#status !== 'waitingForAck' &&
+			this.#status !== 'provisionalResponseReceived'
 		) {
-			throw new InvalidStateError(this.#status);
+			throw new InvalidStateError('the call is not up');
 		}
 
-		this.#createInfo().send(contentType, body, options);
-	}
-
-	/**
-	 * Answer the senders the given child asks for, which is how anything the
-	 * call owns gets a request out.
-	 */
-	#serveRequestSenders(child: {
-		on(
-			eventName: '@getrequestsender',
-			listener: (...args: GetRequestSender) => void
-		): unknown;
-	}): void {
-		child.on('@getrequestsender', (method, options, callback) => {
-			const requestSender = this.createRequestSender(method, options);
-
-			// Without a dialog there is nothing to send within, which leaves the
-			// child waiting for a sender that never comes.
-			if (requestSender) {
-				callback(requestSender);
-			}
-		});
-	}
-
-	/**
-	 * Build a DTMF handler, listening for what it reports.
-	 */
-	#createDTMF(): RTCSession_DTMF {
-		const dtmf = new RTCSession_DTMF();
-
-		this.#serveRequestSenders(dtmf);
-
-		dtmf.on('@newdtmf', (originator, request) => {
-			this.emit('newDTMF', { originator, dtmf, request });
-		});
-
-		dtmf.on('@transporterror', () => {
-			this.onTransportError();
-		});
-
-		dtmf.on('@requesttimeout', () => {
-			this.onRequestTimeout();
-		});
-
-		dtmf.on('@dialogerror', () => {
-			this.onDialogError();
-		});
-
-		return dtmf;
-	}
-
-	/**
-	 * Build an INFO handler, listening for what it reports.
-	 */
-	#createInfo(): RTCSession_Info {
-		const info = new RTCSession_Info();
-
-		this.#serveRequestSenders(info);
-
-		info.on('@newinfo', (originator, request) => {
-			this.emit('newInfo', { originator, info, request });
-		});
-
-		info.on('@transporterror', () => {
-			this.onTransportError();
-		});
-
-		info.on('@requesttimeout', () => {
-			this.onRequestTimeout();
-		});
-
-		info.on('@dialogerror', () => {
-			this.onDialogError();
-		});
-
-		return info;
+		this.#createInfo().send(options);
 	}
 
 	/**
 	 * Mute the local audio and/or video.
 	 */
-	mute(options: MediaStreamTypes = { audio: true, video: false }): void {
+	mute(options: MediaKinds = { audio: true, video: false }): void {
 		logger.debug('mute()');
 
-		let audioMuted = false,
-			videoMuted = false;
+		const wasMuted = this.isMuted();
+		// Report only the kinds that were not muted already.
+		const audioMuted = options.audio === true && !wasMuted.audio;
+		const videoMuted = options.video === true && !wasMuted.video;
 
-		if (this.#audioMuted === false && options.audio) {
-			audioMuted = true;
-			this.#audioMuted = true;
-			this.#toggleMuteAudio(true);
-		}
-
-		if (this.#videoMuted === false && options.video) {
-			videoMuted = true;
-			this.#videoMuted = true;
-			this.#toggleMuteVideo(true);
-		}
+		this.#setMuted({ audio: audioMuted, video: videoMuted }, true);
 
 		if (audioMuted === true || videoMuted === true) {
 			this.#onmute({
@@ -1964,29 +1588,14 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 	/**
 	 * Unmute the local audio and/or video.
 	 */
-	unmute(options: MediaStreamTypes = { audio: true, video: true }): void {
+	unmute(options: MediaKinds = { audio: true, video: true }): void {
 		logger.debug('unmute()');
 
-		let audioUnMuted = false,
-			videoUnMuted = false;
+		const wasMuted = this.isMuted();
+		const audioUnMuted = options.audio === true && wasMuted.audio;
+		const videoUnMuted = options.video === true && wasMuted.video;
 
-		if (this.#audioMuted === true && options.audio) {
-			audioUnMuted = true;
-			this.#audioMuted = false;
-
-			if (this.#localHold === false) {
-				this.#toggleMuteAudio(false);
-			}
-		}
-
-		if (this.#videoMuted === true && options.video) {
-			videoUnMuted = true;
-			this.#videoMuted = false;
-
-			if (this.#localHold === false) {
-				this.#toggleMuteVideo(false);
-			}
-		}
+		this.#setMuted({ audio: audioUnMuted, video: videoUnMuted }, false);
 
 		if (audioUnMuted === true || videoUnMuted === true) {
 			this.#onunmute({
@@ -1999,183 +1608,165 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 	/**
 	 * Put the call on hold, by sending a re-INVITE or an UPDATE.
 	 *
-	 * @param done - Called once the renegotiation has succeeded.
+	 * @returns A promise that settles once the peer has answered the offer.
 	 *
-	 * @returns `false` if the call is not in a state to be renegotiated, or
-	 *   is already on hold.
+	 * @throws
+	 * - {@link errors!InvalidStateError} if the call is in no state to be
+	 *   renegotiated, or is already on hold. Nothing is sent.
+	 * - {@link RenegotiationError} if the peer refused the hold. The
+	 *   call carries on, off hold, and `unhold` is emitted.
+	 *
+	 * @remarks
+	 * - A `491` is the peer offering at the same time. The re-offer is sent
+	 *   again, with a fresh SDP, after the wait RFC 3261 section 14.1 asks
+	 *   for.
 	 */
-	hold(options: HoldOptions = {}, done?: VoidFunction): boolean {
+	async hold(options: HoldOptions = {}): Promise<void> {
 		logger.debug('hold()');
 
-		if (
-			this.#status !== Status.WAITING_FOR_ACK &&
-			this.#status !== Status.CONFIRMED
-		) {
-			return false;
+		if (this.#status !== 'waitingForAck' && this.#status !== 'confirmed') {
+			throw new InvalidStateError('the call is not up');
 		}
 
 		if (this.#localHold === true) {
-			return false;
+			throw new InvalidStateError('the call is on hold already');
 		}
 
 		if (!this.isReadyToReOffer()) {
-			return false;
+			throw new InvalidStateError('a re-offer is on its way already');
 		}
 
 		this.#localHold = true;
+		// The handler applies the hold. The re-offer below is built after it,
+		// so its SDP says it.
+		void this.#mediaAwaitQueue
+			.push(() => this.#mediaHandler?.hold())
+			.catch(error => {
+				logger.warn('hold() | the media handler failed [error:%o]', error);
+			});
 		this.#onhold('local');
 
-		const onSucceeded = (): void => {
-			if (done) {
-				done();
+		try {
+			await this.#sendReoffer(options);
+		} catch (error) {
+			// The peer refused the hold, so the call is not on hold. A call
+			// that ended on the re-offer has nothing left to put back.
+			if (error instanceof RenegotiationError && !this.#isTerminated()) {
+				this.#localHold = false;
+				this.#undoReoffer(() => this.#mediaHandler?.resume());
+				this.#onunhold('local');
 			}
-		};
 
-		const onFailed = (): void => {
-			this.terminate({
-				cause: Cause.WEBRTC_ERROR,
-				status_code: 500,
-				reason_phrase: 'Hold Failed',
-			});
-		};
-
-		if (options.useUpdate) {
-			this.#sendUpdate({
-				sdpOffer: true,
-				onSucceeded,
-				onFailed,
-				extraHeaders: options.extraHeaders,
-			});
-		} else {
-			this.#sendReinvite({
-				onSucceeded,
-				onFailed,
-				extraHeaders: options.extraHeaders,
-			});
+			throw error;
 		}
-
-		return true;
 	}
 
 	/**
 	 * Resume the call from hold, by sending a re-INVITE or an UPDATE.
 	 *
-	 * @param done - Called once the renegotiation has succeeded.
+	 * @returns A promise that settles once the peer has answered the offer.
 	 *
-	 * @returns `false` if the call is not in a state to be renegotiated, or
-	 *   is not on hold.
+	 * @throws
+	 * - {@link errors!InvalidStateError} if the call is in no state to be
+	 *   renegotiated, or is not on hold. Nothing is sent.
+	 * - {@link RenegotiationError} if the peer refused to take the
+	 *   call back. It carries on, on hold, and `hold` is emitted.
+	 *
+	 * @remarks
+	 * - A `491` is the peer offering at the same time. The re-offer is sent
+	 *   again, with a fresh SDP, after the wait RFC 3261 section 14.1 asks
+	 *   for.
 	 */
-	unhold(options: HoldOptions = {}, done?: VoidFunction): boolean {
+	async unhold(options: HoldOptions = {}): Promise<void> {
 		logger.debug('unhold()');
 
-		if (
-			this.#status !== Status.WAITING_FOR_ACK &&
-			this.#status !== Status.CONFIRMED
-		) {
-			return false;
+		if (this.#status !== 'waitingForAck' && this.#status !== 'confirmed') {
+			throw new InvalidStateError('the call is not up');
 		}
 
 		if (this.#localHold === false) {
-			return false;
+			throw new InvalidStateError('the call is not on hold');
 		}
 
 		if (!this.isReadyToReOffer()) {
-			return false;
+			throw new InvalidStateError('a re-offer is on its way already');
 		}
 
 		this.#localHold = false;
+		void this.#mediaAwaitQueue
+			.push(() => this.#mediaHandler?.resume())
+			.catch(error => {
+				logger.warn('unhold() | the media handler failed [error:%o]', error);
+			});
 		this.#onunhold('local');
 
-		const onSucceeded = (): void => {
-			if (done) {
-				done();
+		try {
+			await this.#sendReoffer(options);
+		} catch (error) {
+			// The peer refused to take the call back, so it stays on hold. A
+			// call that ended on the re-offer has nothing left to put back.
+			if (error instanceof RenegotiationError && !this.#isTerminated()) {
+				this.#localHold = true;
+				this.#undoReoffer(() => this.#mediaHandler?.hold());
+				this.#onhold('local');
 			}
-		};
 
-		const onFailed = (): void => {
-			this.terminate({
-				cause: Cause.WEBRTC_ERROR,
-				status_code: 500,
-				reason_phrase: 'Unhold Failed',
-			});
-		};
-
-		if (options.useUpdate) {
-			this.#sendUpdate({
-				sdpOffer: true,
-				onSucceeded,
-				onFailed,
-				extraHeaders: options.extraHeaders,
-			});
-		} else {
-			this.#sendReinvite({
-				onSucceeded,
-				onFailed,
-				extraHeaders: options.extraHeaders,
-			});
+			throw error;
 		}
-
-		return true;
 	}
 
 	/**
 	 * Renegotiate the media, by sending a re-INVITE or an UPDATE. Useful
-	 * after changing the tracks of the underlying {@link RTCSession.connection}.
+	 * after changing the tracks of the media handler.
 	 *
-	 * @param done - Called once the renegotiation has succeeded.
+	 * @returns A promise that settles once the peer has answered the offer.
 	 *
-	 * @returns `false` if the call is not in a state to be renegotiated.
+	 * @throws
+	 * - {@link errors!InvalidStateError} if the call is in no state to be
+	 *   renegotiated. Nothing is sent.
+	 * - {@link RenegotiationError} if the peer refused the new media.
+	 *   The call carries on with the media it had.
+	 *
+	 * @remarks
+	 * - A `491` is the peer offering at the same time. The re-offer is sent
+	 *   again, with a fresh SDP, after the wait RFC 3261 section 14.1 asks
+	 *   for.
 	 */
-	renegotiate(options: RenegotiateOptions = {}, done?: VoidFunction): boolean {
+	async renegotiate(options: RenegotiateOptions = {}): Promise<void> {
 		logger.debug('renegotiate()');
 
-		const rtcOfferConstraints = options.rtcOfferConstraints;
-
-		if (
-			this.#status !== Status.WAITING_FOR_ACK &&
-			this.#status !== Status.CONFIRMED
-		) {
-			return false;
+		if (this.#status !== 'waitingForAck' && this.#status !== 'confirmed') {
+			throw new InvalidStateError('the call is not up');
 		}
 
 		if (!this.isReadyToReOffer()) {
-			return false;
+			throw new InvalidStateError('a re-offer is on its way already');
 		}
 
-		const onSucceeded = (): void => {
-			if (done) {
-				done();
+		try {
+			await this.#sendReoffer(options);
+		} catch (error) {
+			// The peer refused the new media, so the call keeps what it had.
+			// A call that ended on the re-offer has nothing left to put back.
+			if (error instanceof RenegotiationError && !this.#isTerminated()) {
+				this.#undoReoffer();
 			}
-		};
 
-		const onFailed = (): void => {
-			this.terminate({
-				cause: Cause.WEBRTC_ERROR,
-				status_code: 500,
-				reason_phrase: 'Media Renegotiation Failed',
-			});
-		};
-
-		this.#setLocalMediaStatus();
-
-		if (options.useUpdate) {
-			this.#sendUpdate({
-				sdpOffer: true,
-				onSucceeded,
-				onFailed,
-				rtcOfferConstraints,
-				extraHeaders: options.extraHeaders,
-			});
-		} else {
-			this.#sendReinvite({
-				onSucceeded,
-				onFailed,
-				rtcOfferConstraints,
-				extraHeaders: options.extraHeaders,
-			});
+			throw error;
 		}
+	}
 
-		return true;
+	/**
+	 * Offer the media the call carries by then, in the request the options
+	 * ask for.
+	 */
+	#sendReoffer(options: RenegotiateOptions): Promise<void> {
+		return options.useUpdate
+			? this.#sendUpdate({
+					sdpOffer: true,
+					extraHeaders: options.extraHeaders,
+				})
+			: this.#sendReinvite({ extraHeaders: options.extraHeaders });
 	}
 
 	/**
@@ -2185,40 +1776,34 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 	 * @throws
 	 * - `TypeError` if the target is not a valid one.
 	 *
-	 * @returns The subscription to the state of the transfer, which the NOTIFY
-	 *   requests the peer sends back are reported through. `false` if the call
-	 *   is not established.
+	 * @returns The subscription to the state of the transfer. It reports the
+	 *   NOTIFY requests the peer sends back. `false` if the call is not
+	 *   established.
 	 */
-	refer(
-		target: string | URI,
-		options?: ReferOptions
-	): RTCSession_ReferSubscriber | false {
+	refer(options: ReferOptions): RTCSession_ReferSubscriber | false {
 		logger.debug('refer()');
 
+		const { target } = options;
 		const originalTarget = target;
 
-		if (
-			this.#status !== Status.WAITING_FOR_ACK &&
-			this.#status !== Status.CONFIRMED
-		) {
+		if (this.#status !== 'waitingForAck' && this.#status !== 'confirmed') {
 			return false;
 		}
 
 		// Check target validity.
-		const targetUri = Utils.normalizeTarget(target, this.#ua.hostPortParams);
+		const targetUri = utils.normalizeTarget(target, this.#ua.hostPortParams);
 
 		if (!targetUri) {
 			throw new TypeError(`Invalid target: ${originalTarget}`);
 		}
 
-		const referSubscriber = new RTCSession_ReferSubscriber(
-			this.#ua.configuration.uri,
-			this.#contact ?? null
-		);
+		const referSubscriber = new RTCSession_ReferSubscriber({
+			localUri: this.#ua.configuration.uri,
+			createRequestSender: this.#createRequestSender,
+			contact: this.#contact,
+		});
 
-		this.#serveRequestSenders(referSubscriber);
-
-		referSubscriber.sendRefer(targetUri, options);
+		referSubscriber.sendRefer({ ...options, target: targetUri });
 
 		// Store in the map.
 		let id = referSubscriber.id;
@@ -2279,55 +1864,38 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 	}
 
 	/**
-	 * The confirmed dialog, or any early one while there is none.
-	 */
-	#getCurrentDialog(): Dialog | undefined {
-		if (this.#dialog) {
-			return this.#dialog;
-		}
-
-		const earlyDialog = Object.values(this.#earlyDialogs)[0];
-
-		if (!earlyDialog) {
-			logger.warn('no valid early dialog found');
-		}
-
-		return earlyDialog;
-	}
-
-	/**
 	 * @internal
 	 */
 	receiveRequest(request: IncomingRequest): void {
 		logger.debug('receiveRequest()');
 
 		if (request.method === Method.CANCEL) {
-			// RFC3261 15 States that a UAS may have accepted an invitation while a CANCEL
-			// was in progress and that the UAC MAY continue with the session established by
-			// any 2xx response, or MAY terminate with BYE. JsSIP does continue with the
-			// established session. So the CANCEL is processed only if the session is not yet
-			// established.
+			// RFC 3261 section 15: a UAS may have accepted the call while the
+			// CANCEL was on its way, and the UAC may then carry on with the
+			// session or end it with a BYE. We carry on, so the CANCEL counts
+			// only while the call is not established.
 
 			// Terminate the whole session in case the user didn't accept (or yet send the answer)
 			// nor reject the request opening the session.
-			if (
-				this.#status === Status.WAITING_FOR_ANSWER ||
-				this.#status === Status.ANSWERED
-			) {
-				this.#status = Status.CANCELED;
+			if (this.#status === 'waitingForAnswer' || this.#status === 'answered') {
+				this.#status = 'canceled';
 				this.#incoming.reply(487);
-				this.#failed('remote', request, Cause.CANCELED);
+				this.#failed({
+					originator: 'remote',
+					cause: Cause.CANCELED,
+					message: request,
+				});
 			}
 		} else {
 			// Requests arriving here are in-dialog requests.
 			switch (request.method) {
 				case Method.ACK: {
-					if (this.#status !== Status.WAITING_FOR_ACK) {
+					if (this.#status !== 'waitingForAck') {
 						return;
 					}
 
 					// Update signaling status.
-					this.#status = Status.CONFIRMED;
+					this.#status = 'confirmed';
 
 					clearTimeout(this.#timers.ackTimer);
 					clearTimeout(this.#timers.invite2xxTimer);
@@ -2336,43 +1904,30 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 						if (!request.body) {
 							this.terminate({
 								cause: Cause.MISSING_SDP,
-								status_code: 400,
+								statusCode: 400,
 							});
 
 							break;
 						}
 
-						const e: SDPEvent = {
-							originator: 'remote',
-							type: 'answer',
-							sdp: request.body,
-						};
-
-						this.emit('sdp', e);
-
-						const answer = new RTCSessionDescription({
-							type: 'answer',
-							sdp: e.sdp,
-						});
-
-						this.#connectionPromiseQueue = this.#connectionPromiseQueue
-							.then(() => this.#connection!.setRemoteDescription(answer))
+						void this.#mediaAwaitQueue
+							.push(() =>
+								this.#mediaHandler!.setRemoteDescription('answer', request.body)
+							)
 							.then(() => {
 								if (!this.#isConfirmed) {
 									this.#confirmed('remote', request);
 								}
 							})
-							.catch(error => {
+							.catch(() => {
+								if (this.#isTerminated()) {
+									return;
+								}
+
 								this.terminate({
 									cause: Cause.BAD_MEDIA_DESCRIPTION,
-									status_code: 488,
+									statusCode: 488,
 								});
-
-								logger.warn(
-									'emit "peerconnection:setremotedescriptionfailed" [error:%o]',
-									error
-								);
-								this.emit('peerconnection:setremotedescriptionfailed', error);
 							});
 					} else if (!this.#isConfirmed) {
 						this.#confirmed('remote', request);
@@ -2383,18 +1938,26 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 
 				case Method.BYE: {
 					if (
-						this.#status === Status.CONFIRMED ||
-						this.#status === Status.WAITING_FOR_ACK
+						this.#status === 'confirmed' ||
+						this.#status === 'waitingForAck'
 					) {
 						request.reply(200);
-						this.#ended('remote', request, Cause.BYE);
+						this.#ended({
+							originator: 'remote',
+							cause: Cause.TERMINATED,
+							message: request,
+						});
 					} else if (
-						this.#status === Status.INVITE_RECEIVED ||
-						this.#status === Status.WAITING_FOR_ANSWER
+						this.#status === 'inviteReceived' ||
+						this.#status === 'waitingForAnswer'
 					) {
 						request.reply(200);
 						this.#incoming.reply(487, 'BYE Received');
-						this.#ended('remote', request, Cause.BYE);
+						this.#ended({
+							originator: 'remote',
+							cause: Cause.TERMINATED,
+							message: request,
+						});
 					} else {
 						request.reply(403, 'Wrong Status');
 					}
@@ -2403,7 +1966,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 				}
 
 				case Method.INVITE: {
-					if (this.#status === Status.CONFIRMED) {
+					if (this.#status === 'confirmed') {
 						this.#receiveReinvite(request);
 					} else {
 						request.reply(403, 'Wrong Status');
@@ -2414,20 +1977,20 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 
 				case Method.INFO: {
 					if (
-						this.#status === Status.PROVISIONAL_RESPONSE_RECEIVED ||
-						this.#status === Status.WAITING_FOR_ANSWER ||
-						this.#status === Status.ANSWERED ||
-						this.#status === Status.WAITING_FOR_ACK ||
-						this.#status === Status.CONFIRMED
+						this.#status === 'provisionalResponseReceived' ||
+						this.#status === 'waitingForAnswer' ||
+						this.#status === 'answered' ||
+						this.#status === 'waitingForAck' ||
+						this.#status === 'confirmed'
 					) {
 						const contentType = request.hasHeader('Content-Type')
 							? request.getHeader('Content-Type')!.toLowerCase()
 							: undefined;
 
 						if (contentType?.match(/^application\/dtmf-relay/i)) {
-							this.#createDTMF().init_incoming(request);
+							this.#createDTMF().initIncoming(request);
 						} else if (contentType !== undefined) {
-							this.#createInfo().init_incoming(request);
+							this.#createInfo().initIncoming(request);
 						} else {
 							request.reply(415);
 						}
@@ -2439,7 +2002,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 				}
 
 				case Method.UPDATE: {
-					if (this.#status === Status.CONFIRMED) {
+					if (this.#status === 'confirmed') {
 						this.#receiveUpdate(request);
 					} else {
 						request.reply(403, 'Wrong Status');
@@ -2449,7 +2012,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 				}
 
 				case Method.REFER: {
-					if (this.#status === Status.CONFIRMED) {
+					if (this.#status === 'confirmed') {
 						this.#receiveRefer(request);
 					} else {
 						request.reply(403, 'Wrong Status');
@@ -2459,7 +2022,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 				}
 
 				case Method.NOTIFY: {
-					if (this.#status === Status.CONFIRMED) {
+					if (this.#status === 'confirmed') {
 						this.#receiveNotify(request);
 					} else {
 						request.reply(403, 'Wrong Status');
@@ -2481,10 +2044,10 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 	onTransportError(): void {
 		logger.warn('onTransportError()');
 
-		if (this.#status !== Status.TERMINATED) {
+		if (this.#status !== 'terminated') {
 			this.terminate({
-				status_code: 500,
-				reason_phrase: Cause.CONNECTION_ERROR,
+				statusCode: 500,
+				reasonPhrase: Cause.CONNECTION_ERROR,
 				cause: Cause.CONNECTION_ERROR,
 			});
 		}
@@ -2496,10 +2059,10 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 	onRequestTimeout(): void {
 		logger.warn('onRequestTimeout()');
 
-		if (this.#status !== Status.TERMINATED) {
+		if (this.#status !== 'terminated') {
 			this.terminate({
-				status_code: 408,
-				reason_phrase: Cause.REQUEST_TIMEOUT,
+				statusCode: 408,
+				reasonPhrase: Cause.REQUEST_TIMEOUT,
 				cause: Cause.REQUEST_TIMEOUT,
 			});
 		}
@@ -2511,21 +2074,22 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 	onDialogError(): void {
 		logger.warn('onDialogError()');
 
-		if (this.#status !== Status.TERMINATED) {
+		if (this.#status !== 'terminated') {
 			this.terminate({
-				status_code: 500,
-				reason_phrase: Cause.DIALOG_ERROR,
+				statusCode: 500,
+				reasonPhrase: Cause.DIALOG_ERROR,
 				cause: Cause.DIALOG_ERROR,
 			});
 		}
 	}
 
 	/**
-	 * Check if RTCSession is ready for an outgoing re-INVITE or UPDATE with SDP.
+	 * Whether the call can be offered again, with a re-INVITE or an UPDATE.
 	 */
 	isReadyToReOffer(): boolean {
-		if (!this.#rtcReady) {
-			logger.debug('isReadyToReOffer() | internal WebRTC status not ready');
+		// Something is already being done with the media.
+		if (this.#mediaAwaitQueue.size > 0) {
+			logger.debug('isReadyToReOffer() | the media handler is busy');
 
 			return false;
 		}
@@ -2539,8 +2103,8 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 
 		// Another INVITE transaction is in progress.
 		if (
-			this.#dialog.uac_pending_reply === true ||
-			this.#dialog.uas_pending_reply === true
+			this.#dialog.uacPendingReply === true ||
+			this.#dialog.uasPendingReply === true
 		) {
 			logger.debug(
 				'isReadyToReOffer() | there is another INVITE/UPDATE transaction in progress'
@@ -2553,12 +2117,12 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 	}
 
 	/**
-	 * The dialog the call runs in, `null` until it is established.
+	 * The dialog the call runs in, `undefined` until it is established.
 	 *
 	 * @internal
 	 */
-	get dialog(): Dialog | null {
-		return this.#dialog ?? null;
+	get dialog(): Dialog | undefined {
+		return this.#dialog;
 	}
 
 	/**
@@ -2566,8 +2130,8 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 	 *
 	 * @internal
 	 */
-	get request(): IncomingRequest | OutgoingRequest | null {
-		return this.#request ?? null;
+	get request(): IncomingRequest | OutgoingRequest | undefined {
+		return this.#request;
 	}
 
 	/**
@@ -2575,8 +2139,8 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 	 *
 	 * @internal
 	 */
-	get from_tag(): string | null {
-		return this.#fromTag ?? null;
+	get fromTag(): string | undefined {
+		return this.#fromTag;
 	}
 
 	/**
@@ -2584,8 +2148,8 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 	 *
 	 * @internal
 	 */
-	get to_tag(): string | null {
-		return this.#toTag ?? null;
+	get toTag(): string | undefined {
+		return this.#toTag;
 	}
 
 	/**
@@ -2604,28 +2168,96 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		return this.#request as InitialOutgoingInviteRequest;
 	}
 
+	/**
+	 * Build a DTMF handler, listening for what it reports.
+	 */
+	#createDTMF(): RTCSession_DTMF {
+		const dtmf = new RTCSession_DTMF({
+			createRequestSender: this.#createRequestSender,
+		});
+
+		dtmf.on('@newdtmf', ({ originator, request }) => {
+			this.emit('newDTMF', { originator, dtmf, request });
+		});
+
+		dtmf.on('@transporterror', () => {
+			this.onTransportError();
+		});
+
+		dtmf.on('@requesttimeout', () => {
+			this.onRequestTimeout();
+		});
+
+		dtmf.on('@dialogerror', () => {
+			this.onDialogError();
+		});
+
+		return dtmf;
+	}
+
+	/**
+	 * Build an INFO handler, listening for what it reports.
+	 */
+	#createInfo(): RTCSession_Info {
+		const info = new RTCSession_Info({
+			createRequestSender: this.#createRequestSender,
+		});
+
+		info.on('@newinfo', ({ originator, request }) => {
+			this.emit('newInfo', { originator, info, request });
+		});
+
+		info.on('@transporterror', () => {
+			this.onTransportError();
+		});
+
+		info.on('@requesttimeout', () => {
+			this.onRequestTimeout();
+		});
+
+		info.on('@dialogerror', () => {
+			this.onDialogError();
+		});
+
+		return info;
+	}
+
+	/**
+	 * The confirmed dialog, or any early one while there is none.
+	 */
+	#getCurrentDialog(): Dialog | undefined {
+		if (this.#dialog) {
+			return this.#dialog;
+		}
+
+		const earlyDialog = Object.values(this.#earlyDialogs)[0];
+
+		if (!earlyDialog) {
+			logger.warn('no valid early dialog found');
+		}
+
+		return earlyDialog;
+	}
+
 	#close(): void {
 		logger.debug('close()');
 
-		// Close local MediaStream if it was not given by the user.
-		if (this.#localMediaStream && this.#localMediaStreamLocallyGenerated) {
-			logger.debug('close() | closing local MediaStream');
-
-			Utils.closeMediaStream(this.#localMediaStream);
-		}
-
-		if (this.#status === Status.TERMINATED) {
+		if (this.#status === 'terminated') {
 			return;
 		}
 
-		this.#status = Status.TERMINATED;
+		this.#status = 'terminated';
 
-		// Terminate RTC.
-		if (this.#connection) {
+		// Nothing more is asked of the media. A task still waiting gets an
+		// `AwaitQueueStoppedError`. Whoever pushed the task logs it.
+		this.#mediaAwaitQueue.stop();
+
+		// Close the media handler. It stops the local stream too.
+		if (this.#mediaHandler) {
 			try {
-				this.#connection.close();
+				this.#mediaHandler.close();
 			} catch (error) {
-				logger.warn('close() | error closing the RTCPeerConnection: %o', error);
+				logger.warn('close() | error closing the media handler: %o', error);
 			}
 		}
 
@@ -2636,7 +2268,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 			clearTimeout(timer);
 		}
 
-		// Clear Session Timers.
+		// Clear Session timers.
 		clearTimeout(this.#sessionTimers.timer);
 
 		// Terminate confirmed dialog, unless the BYE is being held back:
@@ -2664,33 +2296,36 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 			}
 		}
 
-		this.emit('@closed');
+		// A session holding a BYE back stays registered with the UA until the
+		// BYE is out. Otherwise the UA would see nothing outstanding and
+		// close before the ACK arrives.
+		if (!this.#byeDeferred) {
+			this.emit('@closed');
+		}
 	}
 
 	/**
-	 * Private API.
-	 */
-
-	/**
-	 * RFC3261 13.3.1.4
-	 * Response retransmissions cannot be accomplished by transaction layer
-	 *  since it is destroyed when receiving the first 2xx answer
+	 * Retransmit the 2xx until the ACK arrives. The transaction cannot do
+	 * it: it is destroyed as soon as the first 2xx is sent.
+	 *
+	 * @see
+	 * - [RFC 3261 section 13.3.1.4](https://datatracker.ietf.org/doc/html/rfc3261#section-13.3.1.4)
 	 */
 	#setInvite2xxTimer(request: IncomingRequest, body?: string): void {
-		let timeout = Timers.T1;
+		let timeout = timers.T1;
 
 		function invite2xxRetransmission(this: RTCSession): void {
-			if (this.#status !== Status.WAITING_FOR_ACK) {
+			if (this.#status !== 'waitingForAck') {
 				return;
 			}
 
-			request.reply(200, null, [`Contact: ${this.#contact}`], body);
+			request.reply(200, undefined, [`Contact: ${this.#contact}`], body);
 
-			if (timeout < Timers.T2) {
+			if (timeout < timers.T2) {
 				timeout = timeout * 2;
 
-				if (timeout > Timers.T2) {
-					timeout = Timers.T2;
+				if (timeout > timers.T2) {
+					timeout = timers.T2;
 				}
 			}
 
@@ -2707,220 +2342,176 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 	}
 
 	/**
-	 * RFC3261 14.2
-	 * If a UAS generates a 2xx response and never receives an ACK,
-	 *  it SHOULD generate a BYE to terminate the dialog.
+	 * End the call if the ACK to our 2xx never arrives.
+	 *
+	 * @see
+	 * - [RFC 3261 section 14.2](https://datatracker.ietf.org/doc/html/rfc3261#section-14.2)
 	 */
 	#setACKTimer(): void {
 		this.#timers.ackTimer = setTimeout(() => {
-			if (this.#status === Status.WAITING_FOR_ACK) {
+			if (this.#status === 'waitingForAck') {
 				logger.debug('no ACK received, terminating the session');
 
 				clearTimeout(this.#timers.invite2xxTimer);
 				this.sendRequest(Method.BYE);
-				this.#ended('remote', null, Cause.NO_ACK);
+				this.#ended({ originator: 'remote', cause: Cause.NO_ACK });
 			}
-		}, Timers.TIMER_H);
+		}, timers.TIMER_H);
 	}
 
-	#createRTCConnection(
-		pcConfig: RTCConfiguration,
-		rtcConstraints: object | null
-	): void {
-		// The second argument is the legacy constraints form, which the
-		// current typings no longer carry.
-		this.#connection = new (
-			RTCPeerConnection as unknown as new (
-				config?: RTCConfiguration,
-				constraints?: object | null
-			) => RTCPeerConnection
-		)(pcConfig, rtcConstraints);
+	/**
+	 * Get the media, apply the offer of the peer, and reply 200 with our own
+	 * SDP.
+	 *
+	 * @remarks
+	 * - {@link RTCSession.answer} checks the call, starts this and returns.
+	 *   It does not wait for any of it.
+	 */
+	async #answer(
+		request: IncomingRequest,
+		extraHeaders: string[]
+	): Promise<void> {
+		try {
+			let sdp;
+			// How to answer the peer if the media fails. The task below tells
+			// which of its two steps failed.
+			let failure: { status: number; cause: Cause } | undefined;
 
-		this.#connection.addEventListener('iceconnectionstatechange', () => {
-			const state = this.#connection!.iceConnectionState;
+			// The offer of the peer and the answer to it are one task. Nothing
+			// else touches the media between them.
+			try {
+				sdp = await this.#mediaAwaitQueue.push(async () => {
+					// A late offer comes in the ACK and there is nothing to
+					// apply yet.
+					if (!this.#lateSdp) {
+						try {
+							await this.#mediaHandler!.setRemoteDescription(
+								'offer',
+								request.body
+							);
+						} catch (error) {
+							failure = { status: 488, cause: Cause.MEDIA_ERROR };
 
-			// TODO: Do more with different states.
-			if (state === 'failed') {
-				this.terminate({
-					cause: Cause.RTP_TIMEOUT,
-					status_code: 408,
-					reason_phrase: Cause.RTP_TIMEOUT,
+							throw error;
+						}
+					}
+
+					if (this.#isTerminated()) {
+						throw new Error('terminated');
+					}
+
+					// TODO: Is this event already useful?
+					this.#connecting(request);
+
+					// A late offer makes ours the offer, not the answer.
+					const type = this.#lateSdp ? 'offer' : 'answer';
+
+					try {
+						return await this.#createLocalDescription(type);
+					} catch (error) {
+						failure = { status: 500, cause: Cause.INTERNAL_ERROR };
+
+						throw error;
+					}
 				});
-			}
-		});
+			} catch {
+				if (this.#isTerminated()) {
+					return;
+				}
 
-		this.emit('peerconnection', {
-			peerconnection: this.#connection,
+				if (failure) {
+					request.reply(failure.status);
+					this.#failed({ originator: 'system', cause: failure.cause });
+				}
+
+				return;
+			}
+
+			if (this.#isTerminated()) {
+				return;
+			}
+
+			this.#handleSessionTimersInIncomingRequest(request, extraHeaders);
+
+			request.reply(
+				200,
+				undefined,
+				extraHeaders,
+				sdp,
+				() => {
+					this.#status = 'waitingForAck';
+
+					this.#setInvite2xxTimer(request, sdp);
+					this.#setACKTimer();
+					this.#accepted('local');
+				},
+				() => {
+					this.#failed({ originator: 'system', cause: Cause.CONNECTION_ERROR });
+				}
+			);
+		} catch (error) {
+			if (this.#isTerminated()) {
+				return;
+			}
+
+			logger.warn('answer() failed [error:%o]', error);
+
+			this.#failed({ originator: 'system', cause: Cause.INTERNAL_ERROR });
+		}
+	}
+
+	/**
+	 * Listen to the media handler.
+	 */
+	#handleMediaHandler(handler: MediaHandler): void {
+		// Apply the mute asked for before there was media.
+		handler.mute(this.#startMuted);
+
+		// The media handler failed. End the call.
+		handler.on('failed', reason => {
+			if (this.#isTerminated()) {
+				return;
+			}
+
+			logger.warn('the media failed [reason:%s]', reason);
+
+			this.terminate({
+				cause: Cause.MEDIA_ERROR,
+				statusCode: 500,
+				reasonPhrase: 'Media Failed',
+			});
 		});
 	}
 
-	#createLocalDescription(
-		type: 'offer' | 'answer',
-		constraints: RTCOfferOptions | undefined
-	): Promise<string> {
+	/**
+	 * Ask the media handler for the local SDP.
+	 */
+	#createLocalDescription(type: 'offer' | 'answer'): Promise<string> {
 		logger.debug('createLocalDescription()');
 
-		if (type !== 'offer' && type !== 'answer') {
-			throw new Error(`createLocalDescription() | invalid type "${type}"`);
-		}
+		const handler = this.#mediaHandler!;
 
-		const connection = this.#connection!;
-
-		this.#rtcReady = false;
-
-		return (
-			Promise.resolve()
-				// Create Offer or Answer.
-				.then(() => {
-					if (type === 'offer') {
-						return connection
-							.createOffer(constraints ?? undefined)
-							.catch(error => {
-								logger.warn(
-									'emit "peerconnection:createofferfailed" [error:%o]',
-									error
-								);
-
-								this.emit('peerconnection:createofferfailed', error);
-
-								return Promise.reject(error as Error);
-							});
-					} else {
-						return connection
-							.createAnswer(constraints ?? undefined)
-							.catch(error => {
-								logger.warn(
-									'emit "peerconnection:createanswerfailed" [error:%o]',
-									error
-								);
-
-								this.emit('peerconnection:createanswerfailed', error);
-
-								return Promise.reject(error as Error);
-							});
-					}
-				})
-				// Set local description.
-				.then(desc => {
-					return connection.setLocalDescription(desc).catch(error => {
-						this.#rtcReady = true;
-
-						logger.warn(
-							'emit "peerconnection:setlocaldescriptionfailed" [error:%o]',
-							error
-						);
-
-						this.emit('peerconnection:setlocaldescriptionfailed', error);
-
-						return Promise.reject(error as Error);
-					});
-				})
-				.then(() => {
-					// Resolve right away if 'pc.iceGatheringState' is 'complete'.
-					/**
-					 * Resolve right away if:
-					 * - 'connection.iceGatheringState' is 'complete' and no 'iceRestart' constraint is set.
-					 * - 'connection.iceGatheringState' is 'gathering' and 'iceReady' is true.
-					 */
-					const iceRestart = constraints?.iceRestart;
-
-					if (
-						(connection.iceGatheringState === 'complete' && !iceRestart) ||
-						(connection.iceGatheringState === 'gathering' && this.#iceReady)
-					) {
-						this.#rtcReady = true;
-
-						const e: SDPEvent = {
-							originator: 'local',
-							type: type,
-							sdp: connection.localDescription!.sdp,
-						};
-
-						this.emit('sdp', e);
-
-						return Promise.resolve(e.sdp);
-					}
-
-					// Add 'pc.onicencandidate' event handler to resolve on last candidate.
-					return new Promise(resolve => {
-						let finished = false;
-						let iceCandidateListener: (event: Event) => void;
-						let iceGatheringStateListener: () => void;
-
-						this.#iceReady = false;
-
-						const ready = (): void => {
-							if (finished) {
-								return;
-							}
-
-							connection.removeEventListener(
-								'icecandidate',
-								iceCandidateListener
-							);
-							connection.removeEventListener(
-								'icegatheringstatechange',
-								iceGatheringStateListener
-							);
-
-							finished = true;
-							this.#rtcReady = true;
-
-							// connection.iceGatheringState will still indicate 'gathering' and thus be blocking.
-							this.#iceReady = true;
-
-							const e: SDPEvent = {
-								originator: 'local',
-								type: type,
-								sdp: connection.localDescription!.sdp,
-							};
-
-							this.emit('sdp', e);
-
-							resolve(e.sdp);
-						};
-
-						connection.addEventListener(
-							'icecandidate',
-							(iceCandidateListener = event => {
-								const candidate = (event as RTCPeerConnectionIceEvent)
-									.candidate;
-
-								if (candidate) {
-									this.emit('icecandidate', {
-										candidate,
-										ready,
-									});
-								} else {
-									ready();
-								}
-							})
-						);
-
-						connection.addEventListener(
-							'icegatheringstatechange',
-							(iceGatheringStateListener = () => {
-								if (connection.iceGatheringState === 'complete') {
-									ready();
-								}
-							})
-						);
-					});
-				})
-		);
+		return type === 'offer' ? handler.createOffer() : handler.createAnswer();
 	}
 
+	/**
+	 * Create the dialog of the call, early or confirmed.
+	 *
+	 * @returns False if the message cannot form a dialog. The caller says
+	 *   what that means for the call: only a caller the application can hear
+	 *   reports it.
+	 */
 	#createDialog(
 		message: IncomingMessage,
 		type: DialogType,
 		early?: boolean
 	): boolean {
-		const localTag = type === 'UAS' ? message.to_tag : message.from_tag;
-		const remoteTag = type === 'UAS' ? message.from_tag : message.to_tag;
-		// `String()` because the three come off a message and may be missing, in
-		// which case the key names no stored dialog, as it always has.
+		const localTag = type === 'UAS' ? message.toTag : message.fromTag;
+		const remoteTag = type === 'UAS' ? message.fromTag : message.toTag;
+		// `String()` because the three come off a message and may be missing.
+		// The key then matches no stored dialog, as it always has.
 		const id = new DialogId(
-			String(message.call_id),
+			String(message.callId),
 			String(localTag),
 			String(remoteTag)
 		).toString();
@@ -2933,18 +2524,8 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 				return true;
 			} else {
 				try {
-					earlyDialog = this.#ua.createDialog(
-						message,
-						type,
-						DialogStatus.EARLY
-					);
+					earlyDialog = this.#ua.createDialog(message, type, 'early');
 				} catch {
-					this.#failed(
-						'remote',
-						message as IncomingRequest | IncomingResponse,
-						Cause.INTERNAL_ERROR
-					);
-
 					return false;
 				}
 
@@ -2965,8 +2546,8 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 
 		// Confirmed Dialog.
 		else {
-			this.#fromTag = message.from_tag ?? undefined;
-			this.#toTag = message.to_tag ?? undefined;
+			this.#fromTag = message.fromTag;
+			this.#toTag = message.toTag;
 
 			// In case the dialog is in _early_ state, update it.
 			if (earlyDialog) {
@@ -2983,12 +2564,6 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 			try {
 				dialog = this.#ua.createDialog(message, type);
 			} catch {
-				this.#failed(
-					'remote',
-					message as IncomingRequest | IncomingResponse,
-					Cause.INTERNAL_ERROR
-				);
-
 				return false;
 			}
 
@@ -3005,10 +2580,6 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 			return true;
 		}
 	}
-
-	/**
-	 * In dialog INVITE Reception
-	 */
 
 	#receiveReinvite(request: IncomingRequest): void {
 		logger.debug('receiveReinvite()');
@@ -3030,16 +2601,16 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		): false | void {
 			rejected = true;
 
-			const statusCode = options.status_code || 403;
-			const reasonPhrase = options.reason_phrase || '';
-			const extraHeaders = Utils.cloneArray(options.extraHeaders);
+			const statusCode = options.statusCode || 403;
+			const reasonPhrase = options.reasonPhrase || '';
+			const extraHeaders = utils.cloneArray(options.extraHeaders);
 
-			if (this.#status !== Status.CONFIRMED) {
+			if (this.#status !== 'confirmed') {
 				return false;
 			}
 
 			if (statusCode < 300 || statusCode >= 700) {
-				throw new TypeError(`Invalid status_code: ${statusCode}`);
+				throw new TypeError(`Invalid statusCode: ${statusCode}`);
 			}
 
 			request.reply(statusCode, reasonPhrase, extraHeaders);
@@ -3063,10 +2634,8 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 				this.#onunhold('remote');
 			}
 
-			this.#connectionPromiseQueue = this.#connectionPromiseQueue
-				.then(() =>
-					this.#createLocalDescription('offer', this.#rtcOfferConstraints)
-				)
+			void this.#mediaAwaitQueue
+				.push(() => this.#createLocalDescription('offer'))
 				.then(sdp => {
 					sendAnswer.call(this, sdp);
 				})
@@ -3087,29 +2656,25 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 
 		this.#processInDialogSdpOffer(request)
 			// Send answer.
-			.then(desc => {
-				if (this.#status === Status.TERMINATED) {
+			.then(sdp => {
+				if (this.#status === 'terminated') {
 					return;
 				}
 
-				sendAnswer.call(this, desc as string);
+				sendAnswer.call(this, sdp);
 			})
 			.catch(error => {
-				logger.warn(error);
+				logger.warn('processInDialogSdpOffer() failed [error:%o]', error);
 			});
 
-		function sendAnswer(this: RTCSession, desc: string): void {
+		function sendAnswer(this: RTCSession, sdp: string): void {
 			const extraHeaders = [`Contact: ${this.#contact}`];
 
 			this.#handleSessionTimersInIncomingRequest(request, extraHeaders);
 
-			if (this.#lateSdp) {
-				desc = this.#mangleOffer(desc);
-			}
-
-			request.reply(200, null, extraHeaders, desc, () => {
-				this.#status = Status.WAITING_FOR_ACK;
-				this.#setInvite2xxTimer(request, desc);
+			request.reply(200, undefined, extraHeaders, sdp, () => {
+				this.#status = 'waitingForAck';
+				this.#setInvite2xxTimer(request, sdp);
 				this.#setACKTimer();
 			});
 
@@ -3140,16 +2705,16 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		): false | void {
 			rejected = true;
 
-			const statusCode = options.status_code || 403;
-			const reasonPhrase = options.reason_phrase || '';
-			const extraHeaders = Utils.cloneArray(options.extraHeaders);
+			const statusCode = options.statusCode || 403;
+			const reasonPhrase = options.reasonPhrase || '';
+			const extraHeaders = utils.cloneArray(options.extraHeaders);
 
-			if (this.#status !== Status.CONFIRMED) {
+			if (this.#status !== 'confirmed') {
 				return false;
 			}
 
 			if (statusCode < 300 || statusCode >= 700) {
-				throw new TypeError(`Invalid status_code: ${statusCode}`);
+				throw new TypeError(`Invalid statusCode: ${statusCode}`);
 			}
 
 			request.reply(statusCode, reasonPhrase, extraHeaders);
@@ -3163,7 +2728,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		}
 
 		if (!request.body) {
-			sendAnswer.call(this, null as unknown as string);
+			sendAnswer.call(this, undefined);
 
 			return;
 		}
@@ -3178,23 +2743,23 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 
 		this.#processInDialogSdpOffer(request)
 			// Send answer.
-			.then(desc => {
-				if (this.#status === Status.TERMINATED) {
+			.then(sdp => {
+				if (this.#status === 'terminated') {
 					return;
 				}
 
-				sendAnswer.call(this, desc as string);
+				sendAnswer.call(this, sdp);
 			})
 			.catch(error => {
-				logger.warn(error);
+				logger.warn('processInDialogSdpOffer() failed [error:%o]', error);
 			});
 
-		function sendAnswer(this: RTCSession, desc: string): void {
+		function sendAnswer(this: RTCSession, sdp?: string): void {
 			const extraHeaders = [`Contact: ${this.#contact}`];
 
 			this.#handleSessionTimersInIncomingRequest(request, extraHeaders);
 
-			request.reply(200, null, extraHeaders, desc);
+			request.reply(200, undefined, extraHeaders, sdp);
 
 			// If callback is given execute it.
 			if (typeof data.callback === 'function') {
@@ -3203,110 +2768,64 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		}
 	}
 
-	#processInDialogSdpOffer(request: IncomingRequest): Promise<unknown> {
-		logger.debug('_processInDialogSdpOffer()');
+	// A task that waits has to look again. The session may have ended while
+	// it was waiting.
+	#isTerminated(): boolean {
+		return this.#status === 'terminated';
+	}
 
-		const sdp = request.parseSDP();
+	#processInDialogSdpOffer(request: IncomingRequest): Promise<string> {
+		logger.debug('processInDialogSdpOffer()');
 
-		let hold = false;
-
-		for (const m of sdp.media) {
-			if (!holdMediaTypes.includes(m.type)) {
-				continue;
+		// The offer and the answer to it are one task. Nothing else may touch
+		// the media between them.
+		return this.#mediaAwaitQueue.push(async () => {
+			if (this.#isTerminated()) {
+				throw new Error('terminated');
 			}
 
-			const direction = m.direction || sdp.direction || 'sendrecv';
+			let sdp;
 
-			if (direction === 'sendonly' || direction === 'inactive') {
-				hold = true;
+			try {
+				sdp = await this.#mediaHandler!.setRemoteDescription(
+					'offer',
+					request.body
+				);
+			} catch (error) {
+				request.reply(488);
+
+				throw error;
 			}
-			// If at least one of the streams is active don't emit 'hold'.
-			else {
-				hold = false;
 
-				break;
+			if (this.#isTerminated()) {
+				throw new Error('terminated');
 			}
-		}
 
-		const e: SDPEvent = {
-			originator: 'remote',
-			type: 'offer',
-			sdp: request.body,
-		};
+			// The hold is read from the SDP the media handler applied, which
+			// may not be the same as the one that arrived.
+			this.#updateRemoteHold(sdp, { fromOffer: true });
 
-		this.emit('sdp', e);
+			try {
+				return await this.#createLocalDescription('answer');
+			} catch (error) {
+				request.reply(500);
 
-		const offer = new RTCSessionDescription({ type: 'offer', sdp: e.sdp });
-
-		this.#connectionPromiseQueue = this.#connectionPromiseQueue
-			// Set remote description.
-			.then(() => {
-				if (this.#status === Status.TERMINATED) {
-					throw new Error('terminated');
-				}
-
-				return this.#connection!.setRemoteDescription(offer).catch(error => {
-					request.reply(488);
-					logger.warn(
-						'emit "peerconnection:setremotedescriptionfailed" [error:%o]',
-						error
-					);
-
-					this.emit('peerconnection:setremotedescriptionfailed', error);
-
-					throw error;
-				});
-			})
-			.then(() => {
-				if (this.#status === Status.TERMINATED) {
-					throw new Error('terminated');
-				}
-
-				if (this.#remoteHold === true && hold === false) {
-					this.#remoteHold = false;
-					this.#onunhold('remote');
-				} else if (this.#remoteHold === false && hold === true) {
-					this.#remoteHold = true;
-					this.#onhold('remote');
-				}
-			})
-			// Create local description.
-			.then(() => {
-				if (this.#status === Status.TERMINATED) {
-					throw new Error('terminated');
-				}
-
-				return this.#createLocalDescription(
-					'answer',
-					this.#rtcAnswerConstraints
-				).catch(error => {
-					request.reply(500);
-					logger.warn(
-						'emit "peerconnection:createtelocaldescriptionfailed" [error:%o]',
-						error
-					);
-
-					throw error;
-				});
-			})
-			.catch(error => {
-				logger.warn('_processInDialogSdpOffer() failed [error: %o]', error);
-			});
-
-		return this.#connectionPromiseQueue;
+				throw error;
+			}
+		});
 	}
 
 	#receiveRefer(request: IncomingRequest): void {
 		logger.debug('receiveRefer()');
 
-		if (!request.refer_to) {
+		if (!request.referTo) {
 			logger.debug('no Refer-To header field present in REFER');
 			request.reply(400);
 
 			return;
 		}
 
-		if (request.refer_to.uri.scheme !== JsSIP_C.SIP) {
+		if (request.referTo.uri.scheme !== SIP) {
 			logger.debug('Refer-To header field points to a non-SIP URI scheme');
 			request.reply(416);
 
@@ -3315,8 +2834,8 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 
 		let replaces: string | undefined;
 
-		if (request.refer_to.uri.hasHeader('replaces')) {
-			replaces = Utils.validateReplaces(request.refer_to.uri);
+		if (request.referTo.uri.hasHeader('replaces')) {
+			replaces = utils.validateReplaces(request.referTo.uri);
 
 			if (replaces === undefined) {
 				logger.debug('Refer-To header field carries an unusable Replaces');
@@ -3329,19 +2848,20 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		// Reply before the transaction timer expires.
 		request.reply(202);
 
-		const notifier = new RTCSession_ReferNotifier(request.cseq!);
+		const notifier = new RTCSession_ReferNotifier({
+			id: request.cseq!,
+			createRequestSender: this.#createRequestSender,
+		});
 
-		this.#serveRequestSenders(notifier);
-
-		// The subscription starts with a 100, which the notifier only sends
-		// once it has somewhere to send it.
+		// The subscription starts with a 100. The notifier only sends it once
+		// it has somewhere to send it.
 		notifier.notify(100);
 
 		// Emit 'refer'.
 		this.emit('refer', {
 			request,
-			accept: (initCallback, options) => {
-				accept.call(this, initCallback, options);
+			accept: (options, initCallback) => {
+				accept.call(this, options, initCallback);
 			},
 			reject: () => {
 				reject.call(this);
@@ -3350,16 +2870,13 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 
 		function accept(
 			this: RTCSession,
-			initCallback?: InitCallback,
-			options: AnswerOptions = {}
+			options: OutgoingCallOptions,
+			initCallback?: InitCallback
 		): false | void {
 			initCallback =
 				typeof initCallback === 'function' ? initCallback : undefined;
 
-			if (
-				this.#status !== Status.WAITING_FOR_ACK &&
-				this.#status !== Status.CONFIRMED
-			) {
+			if (this.#status !== 'waitingForAck' && this.#status !== 'confirmed') {
 				return false;
 			}
 
@@ -3371,8 +2888,8 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 			session.on('progress', event => {
 				if (event.originator === 'remote') {
 					notifier.notify(
-						event.response.status_code,
-						event.response.reason_phrase
+						event.response.statusCode,
+						event.response.reasonPhrase
 					);
 				}
 			});
@@ -3381,8 +2898,8 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 			session.on('accepted', event => {
 				if (event.originator === 'remote') {
 					notifier.notify(
-						event.response.status_code,
-						event.response.reason_phrase
+						event.response.statusCode,
+						event.response.reasonPhrase
 					);
 				}
 			});
@@ -3390,8 +2907,8 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 			session.on('@failed', ({ message, cause }) => {
 				if (message) {
 					notifier.notify(
-						(message as IncomingResponse).status_code,
-						(message as IncomingResponse).reason_phrase
+						(message as IncomingResponse).statusCode,
+						(message as IncomingResponse).reasonPhrase
 					);
 				} else {
 					notifier.notify(487, cause);
@@ -3400,14 +2917,14 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 
 			// Consider the Replaces header present in the Refer-To URI.
 			if (replaces !== undefined) {
-				options.extraHeaders = Utils.cloneArray(options.extraHeaders);
+				options.extraHeaders = utils.cloneArray(options.extraHeaders);
 				options.extraHeaders.push(`Replaces: ${replaces}`);
 			}
 
-			const targetUri = request.refer_to!.uri.clone();
+			const targetUri = request.referTo!.uri.clone();
 
 			targetUri.clearHeaders();
-			session.connect(targetUri, options, initCallback);
+			session.connect({ ...options, target: targetUri }, initCallback);
 		}
 
 		function reject(this: RTCSession): void {
@@ -3462,25 +2979,25 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 	}
 
 	/**
-	 * Answer an out of dialog INVITE that names a dialog of this call in its
-	 * Replaces header field.
+	 * Answer an out of dialog INVITE that points at a dialog of this call in
+	 * its Replaces header field.
 	 *
 	 * @remarks
-	 * - Kept out of `receiveRequest()`, which is for requests that arrive
+	 * - Kept out of `receiveRequest()`. That one is for requests that arrive
 	 *   within the dialog.
 	 */
 	#receiveReplaces(request: IncomingRequest): void {
 		logger.debug('receiveReplaces()');
 
-		// RFC 3891 section 3: a dialog that has already terminated is declined,
-		// so that the replacement fails along with the call it names.
+		// RFC 3891 section 3: a dialog that has already terminated is declined.
+		// The replacement fails along with the call it points at.
 		if (this.isEnded()) {
 			request.reply(603);
 
 			return;
 		}
 
-		if (this.#status !== Status.CONFIRMED) {
+		if (this.#status !== 'confirmed') {
 			request.reply(403, 'Wrong Status');
 
 			return;
@@ -3490,10 +3007,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 			this: RTCSession,
 			initCallback?: InitCallback
 		): false | void {
-			if (
-				this.#status !== Status.WAITING_FOR_ACK &&
-				this.#status !== Status.CONFIRMED
-			) {
+			if (this.#status !== 'waitingForAck' && this.#status !== 'confirmed') {
 				return false;
 			}
 
@@ -3506,7 +3020,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 				this.terminate();
 			});
 
-			session.init_incoming(request, initCallback);
+			session.initIncoming(request, initCallback);
 		}
 
 		function reject(this: RTCSession): void {
@@ -3526,11 +3040,14 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		});
 	}
 
-	#sendInitialRequest(
-		mediaConstraints: MediaStreamConstraints,
-		rtcOfferConstraints: RTCOfferOptions | undefined,
-		mediaStream: MediaStream | null
-	): void {
+	/**
+	 * Send the initial INVITE, once there is an offer to put in it.
+	 *
+	 * @remarks
+	 * - {@link RTCSession.connect} starts this and returns. It does not wait
+	 *   for it. The application can still listen for 'connecting'.
+	 */
+	async #sendInitialRequest(): Promise<void> {
 		const requestSender = new RequestSender(this.#ua, this.#outgoing);
 
 		requestSender.on('@requesttimeout', () => {
@@ -3550,99 +3067,45 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 			this.#receiveInviteResponse(response);
 		});
 
-		// This Promise is resolved within the next iteration, so the app has now
-		// a chance to set events such as 'peerconnection' and 'connecting'.
-		Promise.resolve()
-			// Get a stream if required.
-			.then(() => {
-				// A stream is given, let the app set events such as 'peerconnection' and 'connecting'.
-				if (mediaStream) {
-					return mediaStream;
-				}
-				// Request for user media access.
-				else if (mediaConstraints.audio || mediaConstraints.video) {
-					this.#localMediaStreamLocallyGenerated = true;
+		if (this.#isTerminated()) {
+			return;
+		}
 
-					return navigator.mediaDevices
-						.getUserMedia(mediaConstraints)
-						.catch(error => {
-							if (this.#status === Status.TERMINATED) {
-								throw new Error('terminated');
-							}
+		// TODO: should this be triggered here?
+		this.#connecting(this.#request!);
 
-							this.#failed('local', null, Cause.USER_DENIED_MEDIA_ACCESS);
+		let sdp;
 
-							logger.warn('emit "getusermediafailed" [error:%o]', error);
+		try {
+			sdp = await this.#mediaAwaitQueue.push(() =>
+				this.#createLocalDescription('offer')
+			);
+		} catch (error) {
+			if (this.#isTerminated()) {
+				return;
+			}
 
-							this.emit('getusermediafailed', error);
+			logger.warn('the initial offer could not be built [error:%o]', error);
 
-							throw error;
-						});
-				}
-
-				// No media was asked for and none was given.
-				return undefined;
-			})
-			.then(stream => {
-				if (this.#status === Status.TERMINATED) {
-					throw new Error('terminated');
-				}
-
-				this.#localMediaStream = stream ?? undefined;
-
-				if (stream) {
-					stream.getTracks().forEach(track => {
-						this.#connection!.addTrack(track, stream);
-					});
-				}
-
-				// TODO: should this be triggered here?
-				this.#connecting(this.#request!);
-
-				return this.#createLocalDescription('offer', rtcOfferConstraints).catch(
-					error => {
-						this.#failed('local', null, Cause.WEBRTC_ERROR);
-
-						throw error;
-					}
-				);
-			})
-			.then(desc => {
-				if (this.#isCanceled || this.#status === Status.TERMINATED) {
-					throw new Error('terminated');
-				}
-
-				this.#request!.body = desc;
-				this.#status = Status.INVITE_SENT;
-
-				// Emit 'sending' so the app can mangle the body before the request is sent.
-				this.emit('sending', {
-					request: this.#outgoing,
-				});
-
-				requestSender.send();
-			})
-			.catch(error => {
-				if (this.#status === Status.TERMINATED) {
-					return;
-				}
-
-				logger.warn(error);
-			});
-	}
-
-	#getDTMFRTPSender(): RTCDTMFSender | undefined {
-		const sender = this.#connection!.getSenders().find(rtpSender => {
-			return rtpSender.track?.kind === 'audio';
-		});
-
-		if (!sender?.dtmf) {
-			logger.warn('sendDTMF() | no local audio track to send DTMF with');
+			this.#failed({ originator: 'local', cause: Cause.MEDIA_ERROR });
 
 			return;
 		}
 
-		return sender.dtmf;
+		if (this.#isCanceled || this.#isTerminated()) {
+			return;
+		}
+
+		this.#request!.body = sdp;
+		this.#status = 'inviteSent';
+
+		// Emit 'sending' so the app can mangle the body before the request is
+		// sent.
+		this.emit('sending', {
+			request: this.#outgoing,
+		});
+
+		requestSender.send();
 	}
 
 	#receiveInviteResponse(response: IncomingResponse): void {
@@ -3651,15 +3114,15 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		// Handle 2XX retransmissions and responses from forked requests.
 		if (
 			this.#dialog &&
-			response.status_code >= 200 &&
-			response.status_code <= 299
+			response.statusCode >= 200 &&
+			response.statusCode <= 299
 		) {
 			// If it is a retransmission from the endpoint that established
 			// the dialog, send an ACK
 			if (
-				this.#dialog.id.call_id === response.call_id &&
-				this.#dialog.id.local_tag === response.from_tag &&
-				this.#dialog.id.remote_tag === response.to_tag
+				this.#dialog.id.callId === response.callId &&
+				this.#dialog.id.localTag === response.fromTag &&
+				this.#dialog.id.remoteTag === response.toTag
 			) {
 				this.sendRequest(Method.ACK);
 
@@ -3668,8 +3131,8 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 
 			// If not, send an ACK  and terminate.
 			else {
-				// The dialog of the fork, which the ACK and the BYE below travel
-				// within.
+				// The dialog of the fork. The ACK and the BYE below travel
+				// within it.
 				try {
 					const forked = this.#ua.createDialog(response, 'UAC');
 
@@ -3693,9 +3156,9 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 
 		// Proceed to cancellation if the user requested.
 		if (this.#isCanceled) {
-			if (response.status_code >= 100 && response.status_code < 200) {
+			if (response.statusCode < 200) {
 				this.#outgoing.cancel(this.#cancelReason);
-			} else if (response.status_code >= 200 && response.status_code < 299) {
+			} else if (response.statusCode < 300) {
 				this.#acceptAndTerminate(response);
 			}
 
@@ -3703,323 +3166,261 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		}
 
 		if (
-			this.#status !== Status.INVITE_SENT &&
-			this.#status !== Status.PROVISIONAL_RESPONSE_RECEIVED
+			this.#status !== 'inviteSent' &&
+			this.#status !== 'provisionalResponseReceived'
 		) {
 			return;
 		}
 
-		switch (true) {
-			case /^100$/.test(String(response.status_code)): {
-				this.#status = Status.PROVISIONAL_RESPONSE_RECEIVED;
+		if (response.statusCode === 100) {
+			this.#status = 'provisionalResponseReceived';
+		} else if (response.statusCode < 200) {
+			// Do nothing with 1xx responses without To tag.
+			if (!response.toTag) {
+				logger.debug('1xx response received without to tag');
 
-				break;
+				return;
 			}
 
-			case /^1[0-9]{2}$/.test(String(response.status_code)): {
-				// Do nothing with 1xx responses without To tag.
-				if (!response.to_tag) {
-					logger.debug('1xx response received without to tag');
+			// Create Early Dialog if 1XX comes with contact.
+			if (response.hasHeader('contact')) {
+				if (!this.#createDialog(response, 'UAC', true)) {
+					this.#failed({
+						originator: 'remote',
+						cause: Cause.INTERNAL_ERROR,
+						message: response,
+					});
 
-					break;
+					return;
 				}
+			}
 
-				// Create Early Dialog if 1XX comes with contact.
-				if (response.hasHeader('contact')) {
-					// An error on dialog creation will fire 'failed' event.
-					if (!this.#createDialog(response, 'UAC', true)) {
-						break;
+			this.#status = 'provisionalResponseReceived';
+
+			if (!response.body) {
+				this.#progress('remote', response);
+
+				return;
+			}
+
+			this.#answered = true;
+
+			void this.#mediaAwaitQueue
+				.push(() =>
+					this.#mediaHandler!.setRemoteDescription('answer', response.body)
+				)
+				.then(() => this.#progress('remote', response))
+				.catch(() => {});
+		} else if (response.statusCode < 300) {
+			this.#status = 'confirmed';
+
+			if (!response.body) {
+				this.#acceptAndTerminate(response, 400, Cause.MISSING_SDP);
+				this.#failed({
+					originator: 'remote',
+					cause: Cause.BAD_MEDIA_DESCRIPTION,
+					message: response,
+				});
+
+				return;
+			}
+
+			if (!this.#createDialog(response, 'UAC')) {
+				this.#failed({
+					originator: 'remote',
+					cause: Cause.INTERNAL_ERROR,
+					message: response,
+				});
+
+				return;
+			}
+
+			// RFC 3261 section 13.2.1: the first session description that
+			// arrives is the answer, and any later one is ignored. A 183
+			// carries the same answer as the 200, so taking it twice would
+			// disturb a negotiation that is already settled.
+			if (this.#answered) {
+				this.#handleSessionTimersInIncomingResponse(response);
+
+				this.#accepted('remote', response);
+				this.sendRequest(Method.ACK);
+				this.#confirmed('local');
+
+				return;
+			}
+
+			this.#answered = true;
+
+			void this.#mediaAwaitQueue
+				.push(() =>
+					this.#mediaHandler!.setRemoteDescription('answer', response.body)
+				)
+				.then(() => {
+					// Handle Session timers.
+					this.#handleSessionTimersInIncomingResponse(response);
+
+					this.#accepted('remote', response);
+					this.sendRequest(Method.ACK);
+					this.#confirmed('local');
+				})
+				.catch(() => {
+					if (this.#isTerminated()) {
+						return;
 					}
-				}
 
-				this.#status = Status.PROVISIONAL_RESPONSE_RECEIVED;
-
-				if (!response.body) {
-					this.#progress('remote', response);
-
-					break;
-				}
-
-				const e: SDPEvent = {
-					originator: 'remote',
-					type: 'answer',
-					sdp: response.body,
-				};
-
-				this.emit('sdp', e);
-
-				const answer = new RTCSessionDescription({
-					type: 'answer',
-					sdp: e.sdp,
-				});
-
-				this.#connectionPromiseQueue = this.#connectionPromiseQueue
-					.then(() => this.#connection!.setRemoteDescription(answer))
-					.then(() => this.#progress('remote', response))
-					.catch(error => {
-						logger.warn(
-							'emit "peerconnection:setremotedescriptionfailed" [error:%o]',
-							error
-						);
-
-						this.emit('peerconnection:setremotedescriptionfailed', error);
+					this.#acceptAndTerminate(response, 488, 'Not Acceptable Here');
+					this.#failed({
+						originator: 'remote',
+						cause: Cause.BAD_MEDIA_DESCRIPTION,
+						message: response,
 					});
-
-				break;
-			}
-
-			case /^2[0-9]{2}$/.test(String(response.status_code)): {
-				this.#status = Status.CONFIRMED;
-
-				if (!response.body) {
-					this.#acceptAndTerminate(response, 400, Cause.MISSING_SDP);
-					this.#failed('remote', response, Cause.BAD_MEDIA_DESCRIPTION);
-
-					break;
-				}
-
-				// An error on dialog creation will fire 'failed' event.
-				if (!this.#createDialog(response, 'UAC')) {
-					break;
-				}
-
-				const e: SDPEvent = {
-					originator: 'remote',
-					type: 'answer',
-					sdp: response.body,
-				};
-
-				this.emit('sdp', e);
-
-				const answer = new RTCSessionDescription({
-					type: 'answer',
-					sdp: e.sdp,
 				});
+		} else {
+			const cause = utils.sipErrorCause(response.statusCode);
 
-				this.#connectionPromiseQueue = this.#connectionPromiseQueue
-					.then(() => {
-						// Be ready for 200 with SDP after a 180/183 with SDP.
-						// We created a SDP 'answer' for it, so check the current signaling state.
-						if (this.#connection!.signalingState === 'stable') {
-							return this.#connection!.createOffer(
-								this.#rtcOfferConstraints ?? undefined
-							)
-								.then(offer => this.#connection!.setLocalDescription(offer))
-								.catch(error => {
-									this.#acceptAndTerminate(response, 500, error.toString());
-									this.#failed('local', response, Cause.WEBRTC_ERROR);
-								});
-						}
-
-						return undefined;
-					})
-					.then(() => {
-						this.#connection!.setRemoteDescription(answer)
-							.then(() => {
-								// Handle Session Timers.
-								this.#handleSessionTimersInIncomingResponse(response);
-
-								this.#accepted('remote', response);
-								this.sendRequest(Method.ACK);
-								this.#confirmed('local');
-							})
-							.catch(error => {
-								this.#acceptAndTerminate(response, 488, 'Not Acceptable Here');
-								this.#failed('remote', response, Cause.BAD_MEDIA_DESCRIPTION);
-
-								logger.warn(
-									'emit "peerconnection:setremotedescriptionfailed" [error:%o]',
-									error
-								);
-
-								this.emit('peerconnection:setremotedescriptionfailed', error);
-							});
-					});
-
-				break;
-			}
-
-			default: {
-				const cause = Utils.sipErrorCause(response.status_code);
-
-				this.#failed('remote', response, cause);
-			}
+			this.#failed({ originator: 'remote', cause, message: response });
 		}
 	}
 
-	#sendReinvite(options: ReofferOptions = {}): void {
+	/**
+	 * Re-offer the call in a re-INVITE.
+	 *
+	 * @returns A promise that resolves once the peer has answered the offer
+	 *   and the answer has been applied.
+	 *
+	 * @throws
+	 * - {@link RenegotiationError} if the peer refused the offer, or
+	 *   answered with something that could not be applied.
+	 * - {@link errors!InvalidStateError} if the call ended while the offer
+	 *   was on its way.
+	 */
+	#sendReinvite(options: ReofferOptions = {}): Promise<void> {
 		logger.debug('sendReinvite()');
 
-		const extraHeaders = Utils.cloneArray(options.extraHeaders);
-		const rtcOfferConstraints =
-			options.rtcOfferConstraints ?? this.#rtcOfferConstraints;
+		return new Promise((resolve, reject) => {
+			const extraHeaders = utils.cloneArray(options.extraHeaders);
 
-		let succeeded = false;
+			let succeeded = false;
 
-		extraHeaders.push(`Contact: ${this.#contact}`);
-		extraHeaders.push('Content-Type: application/sdp');
+			extraHeaders.push(`Contact: ${this.#contact}`);
+			extraHeaders.push('Content-Type: application/sdp');
 
-		// Session Timers.
-		if (this.#sessionTimers.running) {
-			extraHeaders.push(
-				`Session-Expires: ${this.#sessionTimers.currentExpires};refresher=${this.#sessionTimers.refresher ? 'uac' : 'uas'}`
-			);
-		}
+			// Session timers.
+			if (this.#sessionTimers.running) {
+				extraHeaders.push(
+					`Session-Expires: ${this.#sessionTimers.currentExpires};refresher=${this.#sessionTimers.refresher ? 'uac' : 'uas'}`
+				);
+			}
 
-		this.#connectionPromiseQueue = this.#connectionPromiseQueue
-			.then(() => this.#createLocalDescription('offer', rtcOfferConstraints))
-			.then(sdp => {
-				sdp = this.#mangleOffer(sdp);
+			const refused = (response?: IncomingResponse): void => {
+				// The call may have ended while the offer was being built or
+				// answered. Then the re-offer has no one left to fail.
+				if (this.#isTerminated()) {
+					reject(new InvalidStateError('the call ended'));
 
-				const e: SDPEvent = { originator: 'local', type: 'offer', sdp };
-
-				this.emit('sdp', e);
-
-				const requestSender = this.createRequestSender(Method.INVITE, {
-					extraHeaders,
-					body: sdp,
-				});
-
-				if (!requestSender) {
 					return;
 				}
 
-				requestSender.on('@successresponse', response => {
-					onSucceeded.call(this, response);
-					succeeded = true;
-				});
-
-				requestSender.on('@errorresponse', response => {
-					onFailed.call(this, response);
-				});
-
-				// The three below do nothing, because the session ends.
-				requestSender.on('@transporterror', () => {
-					this.onTransportError();
-				});
-
-				requestSender.on('@requesttimeout', () => {
-					this.onRequestTimeout();
-				});
-
-				requestSender.on('@dialogerror', () => {
-					this.onDialogError();
-				});
-
-				requestSender.send();
-			})
-			.catch(() => {
-				onFailed.call(this);
-			});
-
-		function onSucceeded(this: RTCSession, response: IncomingResponse): void {
-			if (this.#status === Status.TERMINATED) {
-				return;
-			}
-
-			this.sendRequest(Method.ACK);
-
-			// If it is a 2XX retransmission exit now.
-			if (succeeded) {
-				return;
-			}
-
-			// Handle Session Timers.
-			this.#handleSessionTimersInIncomingResponse(response);
-
-			// Must have SDP answer.
-			if (!response.body) {
-				onFailed.call(this);
-
-				return;
-			} else if (
-				!response.hasHeader('Content-Type') ||
-				response.getHeader('Content-Type')!.toLowerCase() !== 'application/sdp'
-			) {
-				onFailed.call(this);
-
-				return;
-			}
-
-			const e: SDPEvent = {
-				originator: 'remote',
-				type: 'answer',
-				sdp: response.body,
+				reject(new RenegotiationError(response));
 			};
 
-			this.emit('sdp', e);
+			// The peer took the offer and we cannot use the answer it sent,
+			// so the call cannot go on. RFC 3261 section 14.1.
+			const unusableAnswer = (response: IncomingResponse): void => {
+				if (this.#isTerminated()) {
+					reject(new InvalidStateError('the call ended'));
 
-			const answer = new RTCSessionDescription({ type: 'answer', sdp: e.sdp });
+					return;
+				}
 
-			this.#connectionPromiseQueue = this.#connectionPromiseQueue
-				.then(() => this.#connection!.setRemoteDescription(answer))
-				.then(() => {
-					options.onSucceeded?.(response);
-				})
-				.catch(error => {
-					onFailed.call(this);
-
-					logger.warn(
-						'emit "peerconnection:setremotedescriptionfailed" [error:%o]',
-						error
-					);
-
-					this.emit('peerconnection:setremotedescriptionfailed', error);
+				this.terminate({
+					cause: Cause.MEDIA_ERROR,
+					statusCode: 500,
+					reasonPhrase: 'Media Renegotiation Failed',
 				});
-		}
 
-		function onFailed(this: RTCSession, response?: IncomingResponse): void {
-			options.onFailed?.(response);
-		}
-	}
+				reject(new RenegotiationError(response));
+			};
 
-	#sendUpdate(options: ReofferOptions = {}): void {
-		logger.debug('sendUpdate()');
+			const answerReceived = (response: IncomingResponse): void => {
+				if (this.#status === 'terminated') {
+					reject(new InvalidStateError('the call ended'));
 
-		const extraHeaders = Utils.cloneArray(options.extraHeaders);
-		const rtcOfferConstraints =
-			options.rtcOfferConstraints ?? this.#rtcOfferConstraints;
-		const sdpOffer = options.sdpOffer || false;
+					return;
+				}
 
-		let succeeded = false;
+				this.sendRequest(Method.ACK);
 
-		extraHeaders.push(`Contact: ${this.#contact}`);
+				// If it is a 2XX retransmission exit now.
+				if (succeeded) {
+					return;
+				}
 
-		// Session Timers.
-		if (this.#sessionTimers.running) {
-			extraHeaders.push(
-				`Session-Expires: ${this.#sessionTimers.currentExpires};refresher=${this.#sessionTimers.refresher ? 'uac' : 'uas'}`
-			);
-		}
+				// Handle Session timers.
+				this.#handleSessionTimersInIncomingResponse(response);
 
-		if (sdpOffer) {
-			extraHeaders.push('Content-Type: application/sdp');
+				// Must have SDP answer.
+				if (!response.body) {
+					unusableAnswer(response);
 
-			this.#connectionPromiseQueue = this.#connectionPromiseQueue
-				.then(() => this.#createLocalDescription('offer', rtcOfferConstraints))
+					return;
+				} else if (
+					!response.hasHeader('Content-Type') ||
+					response.getHeader('Content-Type')!.toLowerCase() !==
+						'application/sdp'
+				) {
+					unusableAnswer(response);
+
+					return;
+				}
+
+				void this.#mediaAwaitQueue
+					.push(() =>
+						this.#mediaHandler!.setRemoteDescription('answer', response.body)
+					)
+					.then(applied => {
+						// The hold is read from the SDP the media handler
+						// applied, which may not be the same as the one that
+						// arrived.
+						this.#updateRemoteHold(applied, { fromOffer: false });
+
+						resolve();
+					})
+					.catch(() => {
+						unusableAnswer(response);
+					});
+			};
+
+			void this.#mediaAwaitQueue
+				.push(() => this.#createLocalDescription('offer'))
 				.then(sdp => {
-					sdp = this.#mangleOffer(sdp);
-
-					const e: SDPEvent = { originator: 'local', type: 'offer', sdp };
-
-					this.emit('sdp', e);
-
-					const requestSender = this.createRequestSender(Method.UPDATE, {
+					const requestSender = this.createRequestSender(Method.INVITE, {
 						extraHeaders,
 						body: sdp,
 					});
 
 					if (!requestSender) {
+						reject(new InvalidStateError('the call ended'));
+
 						return;
 					}
 
 					requestSender.on('@successresponse', response => {
-						onSucceeded.call(this, response);
+						answerReceived(response);
 						succeeded = true;
 					});
 
 					requestSender.on('@errorresponse', response => {
-						onFailed.call(this, response);
+						refused(response);
+					});
+
+					// A 491 is offered again once the glare is over, and this
+					// one settles with whatever that attempt gets.
+					requestSender.on('@requestpending', response => {
+						void this.#reoffer(options, response, Method.INVITE).then(
+							resolve,
+							reject
+						);
 					});
 
 					// The three below do nothing, because the session ends.
@@ -4038,61 +3439,172 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 					requestSender.send();
 				})
 				.catch(() => {
-					onFailed.call(this);
+					refused();
 				});
+		});
+	}
+
+	/**
+	 * Send a re-offer again once the glare is over.
+	 *
+	 * @param method - The request that carries it, the one that got the 491.
+	 *
+	 * @returns A promise that settles with the outcome of the new attempt.
+	 *
+	 * @remarks
+	 * - The SDP is built anew, out of what the media is by then.
+	 * - The side that owns the Call-ID waits longer, so that the next pair of
+	 *   offers does not collide again. RFC 3261 section 14.1.
+	 */
+	#reoffer(
+		options: ReofferOptions,
+		response: IncomingResponse,
+		method: typeof Method.INVITE | typeof Method.UPDATE
+	): Promise<void> {
+		const attempt = (options.attempt ?? 1) + 1;
+
+		if (attempt > REOFFER_ATTEMPTS) {
+			logger.warn('the peer keeps offering at the same time as we do');
+
+			return Promise.reject(new RenegotiationError(response));
 		}
 
-		// No SDP.
-		else {
-			const requestSender = this.createRequestSender(Method.UPDATE, {
-				extraHeaders,
-			});
+		// We own the Call-ID if the call is ours.
+		const reofferTimeout =
+			this.#direction === 'outgoing'
+				? REOFFER_OWNER_WAIT_MIN_MS +
+					Math.random() *
+						(REOFFER_OWNER_WAIT_MAX_MS - REOFFER_OWNER_WAIT_MIN_MS)
+				: Math.random() * REOFFER_NON_OWNER_WAIT_MAX_MS;
 
-			if (!requestSender) {
-				return;
+		logger.debug(
+			`491 received, offering again in ${Math.round(reofferTimeout)} ms`
+		);
+
+		return new Promise((resolve, reject) => {
+			setTimeout(() => {
+				if (this.#isTerminated() || !this.#dialog) {
+					reject(new InvalidStateError('the call ended'));
+
+					return;
+				}
+
+				const sending =
+					method === Method.INVITE
+						? this.#sendReinvite({ ...options, attempt })
+						: this.#sendUpdate({ ...options, attempt });
+
+				sending.then(resolve, reject);
+			}, reofferTimeout);
+		});
+	}
+
+	/**
+	 * Put the media back as it was after a re-offer the peer refused.
+	 *
+	 * @param restore - What the media was doing before the re-offer, if the
+	 *   re-offer changed it.
+	 *
+	 * @remarks
+	 * - RFC 3261 section 14.1: a re-offer that is refused leaves the call as
+	 *   it was, so the offer the peer never answered is dropped.
+	 */
+	#undoReoffer(restore?: () => Promise<void> | undefined): void {
+		void this.#mediaAwaitQueue
+			.push(async () => {
+				await this.#mediaHandler?.rollback();
+				await restore?.();
+			})
+			.catch(error => {
+				logger.warn('the media handler failed to undo [error:%o]', error);
+			});
+	}
+
+	/**
+	 * Send an UPDATE, with an offer of its own if `sdpOffer` is given.
+	 *
+	 * @returns A promise that resolves once the peer has answered it, and
+	 *   the answer, if the UPDATE carried an offer, has been applied.
+	 *
+	 * @throws
+	 * - {@link RenegotiationError} if the peer refused the UPDATE, or
+	 *   answered an offer with something that could not be applied.
+	 * - {@link errors!InvalidStateError} if the call ended while the UPDATE
+	 *   was on its way.
+	 */
+	#sendUpdate(options: ReofferOptions = {}): Promise<void> {
+		logger.debug('sendUpdate()');
+
+		return new Promise((resolve, reject) => {
+			const extraHeaders = utils.cloneArray(options.extraHeaders);
+			const sdpOffer = options.sdpOffer || false;
+
+			let succeeded = false;
+
+			extraHeaders.push(`Contact: ${this.#contact}`);
+
+			// Session timers.
+			if (this.#sessionTimers.running) {
+				extraHeaders.push(
+					`Session-Expires: ${this.#sessionTimers.currentExpires};refresher=${this.#sessionTimers.refresher ? 'uac' : 'uas'}`
+				);
 			}
 
-			requestSender.on('@successresponse', response => {
-				onSucceeded.call(this, response);
-			});
+			const refused = (response?: IncomingResponse): void => {
+				// The call may have ended while the offer was being built or
+				// answered. Then the re-offer has no one left to fail.
+				if (this.#isTerminated()) {
+					reject(new InvalidStateError('the call ended'));
 
-			requestSender.on('@errorresponse', response => {
-				onFailed.call(this, response);
-			});
+					return;
+				}
 
-			// The three below do nothing, because the session ends.
-			requestSender.on('@transporterror', () => {
-				this.onTransportError();
-			});
+				reject(new RenegotiationError(response));
+			};
 
-			requestSender.on('@requesttimeout', () => {
-				this.onRequestTimeout();
-			});
+			// The peer took the offer and we cannot use the answer it sent,
+			// so the call cannot go on. RFC 3261 section 14.1.
+			const unusableAnswer = (response: IncomingResponse): void => {
+				if (this.#isTerminated()) {
+					reject(new InvalidStateError('the call ended'));
 
-			requestSender.on('@dialogerror', () => {
-				this.onDialogError();
-			});
+					return;
+				}
 
-			requestSender.send();
-		}
+				this.terminate({
+					cause: Cause.MEDIA_ERROR,
+					statusCode: 500,
+					reasonPhrase: 'Media Renegotiation Failed',
+				});
 
-		function onSucceeded(this: RTCSession, response: IncomingResponse): void {
-			if (this.#status === Status.TERMINATED) {
-				return;
-			}
+				reject(new RenegotiationError(response));
+			};
 
-			// If it is a 2XX retransmission exit now.
-			if (succeeded) {
-				return;
-			}
+			const answerReceived = (response: IncomingResponse): void => {
+				if (this.#status === 'terminated') {
+					reject(new InvalidStateError('the call ended'));
 
-			// Handle Session Timers.
-			this.#handleSessionTimersInIncomingResponse(response);
+					return;
+				}
 
-			// Must have SDP answer.
-			if (sdpOffer) {
+				// If it is a 2XX retransmission exit now.
+				if (succeeded) {
+					return;
+				}
+
+				// Handle Session timers.
+				this.#handleSessionTimersInIncomingResponse(response);
+
+				// An UPDATE with no offer of ours is answered and done with.
+				if (!sdpOffer) {
+					resolve();
+
+					return;
+				}
+
+				// Must have SDP answer.
 				if (!response.body) {
-					onFailed.call(this);
+					unusableAnswer(response);
 
 					return;
 				} else if (
@@ -4100,68 +3612,112 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 					response.getHeader('Content-Type')!.toLowerCase() !==
 						'application/sdp'
 				) {
-					onFailed.call(this);
+					unusableAnswer(response);
 
 					return;
 				}
 
-				const e: SDPEvent = {
-					originator: 'remote',
-					type: 'answer',
-					sdp: response.body,
-				};
+				void this.#mediaAwaitQueue
+					.push(() =>
+						this.#mediaHandler!.setRemoteDescription('answer', response.body)
+					)
+					.then(applied => {
+						// The hold is read from the SDP the media handler
+						// applied, which may not be the same as the one that
+						// arrived.
+						this.#updateRemoteHold(applied, { fromOffer: false });
 
-				this.emit('sdp', e);
+						resolve();
+					})
+					.catch(() => {
+						unusableAnswer(response);
+					});
+			};
 
-				const answer = new RTCSessionDescription({
-					type: 'answer',
-					sdp: e.sdp,
+			/**
+			 * Wire the sender of the UPDATE and send it.
+			 */
+			const send = (body?: string): void => {
+				const requestSender = this.createRequestSender(Method.UPDATE, {
+					extraHeaders,
+					body,
 				});
 
-				this.#connectionPromiseQueue = this.#connectionPromiseQueue
-					.then(() => this.#connection!.setRemoteDescription(answer))
-					.then(() => {
-						options.onSucceeded?.(response);
-					})
-					.catch(error => {
-						onFailed.call(this);
+				if (!requestSender) {
+					reject(new InvalidStateError('the call ended'));
 
-						logger.warn(
-							'emit "peerconnection:setremotedescriptionfailed" [error:%o]',
-							error
-						);
+					return;
+				}
 
-						this.emit('peerconnection:setremotedescriptionfailed', error);
-					});
+				requestSender.on('@successresponse', response => {
+					answerReceived(response);
+					succeeded = true;
+				});
+
+				requestSender.on('@errorresponse', response => {
+					refused(response);
+				});
+
+				// A 491 is offered again once the glare is over, and this one
+				// settles with whatever that attempt gets.
+				requestSender.on('@requestpending', response => {
+					void this.#reoffer(options, response, Method.UPDATE).then(
+						resolve,
+						reject
+					);
+				});
+
+				// The three below do nothing, because the session ends.
+				requestSender.on('@transporterror', () => {
+					this.onTransportError();
+				});
+
+				requestSender.on('@requesttimeout', () => {
+					this.onRequestTimeout();
+				});
+
+				requestSender.on('@dialogerror', () => {
+					this.onDialogError();
+				});
+
+				requestSender.send();
+			};
+
+			if (!sdpOffer) {
+				send();
+
+				return;
 			}
-			// No SDP answer.
-			else {
-				options.onSucceeded?.(response);
-			}
-		}
 
-		function onFailed(this: RTCSession, response?: IncomingResponse): void {
-			options.onFailed?.(response);
-		}
+			extraHeaders.push('Content-Type: application/sdp');
+
+			void this.#mediaAwaitQueue
+				.push(() => this.#createLocalDescription('offer'))
+				.then(send)
+				.catch(() => {
+					refused();
+				});
+		});
 	}
 
 	#acceptAndTerminate(
 		response: IncomingResponse,
-		status_code?: number,
-		reason_phrase?: string
+		statusCode?: number,
+		reasonPhrase?: string
 	): void {
 		logger.debug('acceptAndTerminate()');
 
 		const extraHeaders = [];
 
-		if (status_code) {
-			reason_phrase = reason_phrase || JsSIP_C.REASON_PHRASE[status_code] || '';
+		if (statusCode) {
+			reasonPhrase = reasonPhrase || REASON_PHRASE[statusCode] || '';
 			extraHeaders.push(
-				`Reason: SIP ;cause=${status_code}; text="${reason_phrase}"`
+				`Reason: SIP ;cause=${statusCode}; text="${reasonPhrase}"`
 			);
 		}
 
-		// An error on dialog creation will fire 'failed' event.
+		// NOTE: Nothing is reported if the dialog cannot be created. Whoever
+		// is ending the call this way reports the failure itself.
 		if (this.#dialog || this.#createDialog(response, 'UAC')) {
 			this.sendRequest(Method.ACK);
 			this.sendRequest(Method.BYE, {
@@ -4170,90 +3726,61 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		}
 
 		// Update session status.
-		this.#status = Status.TERMINATED;
+		this.#status = 'terminated';
 	}
 
 	/**
-	 * Correctly set the SDP direction attributes if the call is on local hold
+	 * Read the hold state from a remote SDP and report the change.
+	 *
+	 * @param fromOffer - True if the SDP is an offer of the peer. False if
+	 *   it is the answer to an offer of ours.
+	 *
+	 * @remarks
+	 * - An answer can only resume the call, never hold it. A peer that wants
+	 *   to hold us must send an offer. A smaller direction in an answer is
+	 *   the result of the negotiation, not a request of the peer.
 	 */
-	#mangleOffer(sdp: string): string {
-		if (!this.#localHold && !this.#remoteHold) {
-			return sdp;
-		}
-
-		const parsed = sdpTransform.parse(sdp);
-
-		// Local hold.
-		if (this.#localHold && !this.#remoteHold) {
-			logger.debug('mangleOffer() | me on hold, mangling offer');
-
-			for (const m of parsed.media) {
-				if (!holdMediaTypes.includes(m.type)) {
-					continue;
-				}
-
-				if (!m.direction) {
-					m.direction = 'sendonly';
-				} else if (m.direction === 'sendrecv') {
-					m.direction = 'sendonly';
-				} else if (m.direction === 'recvonly') {
-					m.direction = 'inactive';
-				}
+	/**
+	 * Mute or unmute the given kinds.
+	 *
+	 * @remarks
+	 * - On an incoming call that is not answered yet there is no media. The
+	 *   mute is kept and applied later, so the call starts muted.
+	 */
+	#setMuted(kinds: MediaKinds, muted: boolean): void {
+		if (this.#mediaHandler) {
+			if (muted) {
+				this.#mediaHandler.mute(kinds);
+			} else {
+				this.#mediaHandler.unmute(kinds);
 			}
-		}
-		// Local and remote hold.
-		else if (this.#localHold && this.#remoteHold) {
-			logger.debug('mangleOffer() | both on hold, mangling offer');
 
-			for (const m of parsed.media) {
-				if (!holdMediaTypes.includes(m.type)) {
-					continue;
-				}
-
-				m.direction = 'inactive';
-			}
-		}
-		// Remote hold.
-		else if (this.#remoteHold) {
-			logger.debug('mangleOffer() | remote on hold, mangling offer');
-
-			for (const m of parsed.media) {
-				if (!holdMediaTypes.includes(m.type)) {
-					continue;
-				}
-
-				if (!m.direction) {
-					m.direction = 'recvonly';
-				} else if (m.direction === 'sendrecv') {
-					m.direction = 'recvonly';
-				} else if (m.direction === 'recvonly') {
-					m.direction = 'inactive';
-				}
-			}
+			return;
 		}
 
-		return sdpTransform.write(parsed);
+		if (kinds.audio) {
+			this.#startMuted.audio = muted;
+		}
+
+		if (kinds.video) {
+			this.#startMuted.video = muted;
+		}
 	}
 
-	#setLocalMediaStatus(): void {
-		let enableAudio = true,
-			enableVideo = true;
+	#updateRemoteHold(sdp: string, { fromOffer }: { fromOffer: boolean }): void {
+		const holding = isHold(readDirections(sdp));
 
-		if (this.#localHold || this.#remoteHold) {
-			enableAudio = false;
-			enableVideo = false;
+		if (holding === this.#remoteHold || (holding && !fromOffer)) {
+			return;
 		}
 
-		if (this.#audioMuted) {
-			enableAudio = false;
-		}
+		this.#remoteHold = holding;
 
-		if (this.#videoMuted) {
-			enableVideo = false;
+		if (holding) {
+			this.#onhold('remote');
+		} else {
+			this.#onunhold('remote');
 		}
-
-		this.#toggleMuteAudio(!enableAudio);
-		this.#toggleMuteVideo(!enableVideo);
 	}
 
 	/**
@@ -4272,11 +3799,11 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		let sessionExpiresRefresher;
 
 		if (
-			request.session_expires &&
-			request.session_expires >= JsSIP_C.MIN_SESSION_EXPIRES_SEC
+			request.sessionExpires &&
+			request.sessionExpires >= MIN_SESSION_EXPIRES_SEC
 		) {
-			this.#sessionTimers.currentExpires = request.session_expires;
-			sessionExpiresRefresher = request.session_expires_refresher || 'uas';
+			this.#sessionTimers.currentExpires = request.sessionExpires;
+			sessionExpiresRefresher = request.sessionExpiresRefresher || 'uas';
 		} else {
 			this.#sessionTimers.currentExpires = this.#sessionTimers.defaultExpires;
 			sessionExpiresRefresher = 'uas';
@@ -4302,11 +3829,11 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		let sessionExpiresRefresher;
 
 		if (
-			response.session_expires &&
-			response.session_expires >= JsSIP_C.MIN_SESSION_EXPIRES_SEC
+			response.sessionExpires &&
+			response.sessionExpires >= MIN_SESSION_EXPIRES_SEC
 		) {
-			this.#sessionTimers.currentExpires = response.session_expires;
-			sessionExpiresRefresher = response.session_expires_refresher || 'uac';
+			this.#sessionTimers.currentExpires = response.sessionExpires;
+			sessionExpiresRefresher = response.sessionExpiresRefresher || 'uac';
 		} else {
 			this.#sessionTimers.currentExpires = this.#sessionTimers.defaultExpires;
 			sessionExpiresRefresher = 'uac';
@@ -4326,7 +3853,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		// I'm the refresher.
 		if (this.#sessionTimers.refresher) {
 			this.#sessionTimers.timer = setTimeout(() => {
-				if (this.#status === Status.TERMINATED) {
+				if (this.#status === 'terminated') {
 					return;
 				}
 
@@ -4337,9 +3864,9 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 				logger.debug('runSessionTimer() | sending session refresh request');
 
 				if (this.#sessionTimers.refreshMethod === Method.UPDATE) {
-					this.#sendUpdate();
+					void this.#sendUpdate();
 				} else {
-					this.#sendReinvite();
+					void this.#sendReinvite();
 				}
 			}, expires! * 500); // Half the given interval (as the RFC states).
 		}
@@ -4347,7 +3874,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		// I'm not the refresher.
 		else {
 			this.#sessionTimers.timer = setTimeout(() => {
-				if (this.#status === Status.TERMINATED) {
+				if (this.#status === 'terminated') {
 					return;
 				}
 
@@ -4357,30 +3884,10 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 
 				this.terminate({
 					cause: Cause.REQUEST_TIMEOUT,
-					status_code: 408,
-					reason_phrase: 'Session Timer Expired',
+					statusCode: 408,
+					reasonPhrase: 'Session Timer Expired',
 				});
 			}, expires! * 1100);
-		}
-	}
-
-	#toggleMuteAudio(mute: boolean): void {
-		const senders = this.#connection!.getSenders().filter(sender => {
-			return sender.track?.kind === 'audio';
-		});
-
-		for (const sender of senders) {
-			sender.track!.enabled = !mute;
-		}
-	}
-
-	#toggleMuteVideo(mute: boolean): void {
-		const senders = this.#connection!.getSenders().filter(sender => {
-			return sender.track?.kind === 'video';
-		});
-
-		for (const sender of senders) {
-			sender.track!.enabled = !mute;
 		}
 	}
 
@@ -4412,10 +3919,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 	#progress(originator: 'local' | 'remote', response?: IncomingResponse): void {
 		logger.debug('session progress');
 
-		this.emit('progress', {
-			originator,
-			response: response ?? null,
-		} as ProgressEvent);
+		this.emit('progress', { originator, response } as ProgressEvent);
 	}
 
 	#accepted(originator: 'local'): void;
@@ -4427,10 +3931,7 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 
 		this.#startTime = new Date();
 
-		this.emit('accepted', {
-			originator,
-			response: response ?? null,
-		} as AcceptedEvent);
+		this.emit('accepted', { originator, response } as AcceptedEvent);
 	}
 
 	#confirmed(originator: 'local'): void;
@@ -4442,58 +3943,33 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 
 		this.#isConfirmed = true;
 
-		this.emit('confirmed', {
-			originator,
-			ack: ack ?? null,
-		} as ConfirmedEvent);
+		this.emit('confirmed', { originator, ack } as ConfirmedEvent);
 	}
 
-	#ended(
-		originator: Originator,
-		message: IncomingRequest | IncomingResponse | null,
-		cause: Cause | string
-	): void {
+	#ended(event: EndEvent): void {
 		logger.debug('session ended');
 
 		this.#endTime = new Date();
 
 		this.#close();
 
-		this.emit('ended', {
-			originator,
-			message: message || null,
-			cause,
-		});
+		this.emit('ended', event);
 	}
 
-	#failed(
-		originator: Originator,
-		message: IncomingRequest | IncomingResponse | null,
-		cause: Cause | string
-	): void {
+	#failed(event: EndEvent): void {
 		logger.debug('session failed');
 
 		// Emit private '@failed' event first.
 
-		this.emit('@failed', {
-			originator,
-			message: message || null,
-			cause,
-		});
+		this.emit('@failed', event);
 
 		this.#close();
 
-		this.emit('failed', {
-			originator,
-			message: message || null,
-			cause,
-		});
+		this.emit('failed', event);
 	}
 
 	#onhold(originator: Originator): void {
 		logger.debug('session onhold');
-
-		this.#setLocalMediaStatus();
 
 		this.emit('hold', {
 			originator,
@@ -4503,17 +3979,13 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 	#onunhold(originator: Originator): void {
 		logger.debug('session onunhold');
 
-		this.#setLocalMediaStatus();
-
 		this.emit('unhold', {
 			originator,
 		});
 	}
 
-	#onmute({ audio, video }: MediaStreamTypes): void {
+	#onmute({ audio, video }: MediaKinds): void {
 		logger.debug('session onmute');
-
-		this.#setLocalMediaStatus();
 
 		this.emit('muted', {
 			audio,
@@ -4521,10 +3993,8 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEventMap> {
 		});
 	}
 
-	#onunmute({ audio, video }: MediaStreamTypes): void {
+	#onunmute({ audio, video }: MediaKinds): void {
 		logger.debug('session onunmute');
-
-		this.#setLocalMediaStatus();
 
 		this.emit('unmuted', {
 			audio,

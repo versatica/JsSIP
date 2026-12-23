@@ -4,19 +4,30 @@
  * @module Registrator
  */
 
-import { Cause, Method } from './Constants';
-import { EnhancedEventEmitter } from './enhancedEvents';
-import { Logger } from './Logger';
-import { NameAddrHeader } from './NameAddrHeader';
-import { RequestSender } from './RequestSender';
-import { type IncomingResponse, OutgoingRequest } from './SIPMessage';
-import type { UACore } from './UACore';
-import { URI } from './URI';
-import * as Utils from './Utils';
+import { Cause } from './common.js';
+import { Method } from './constants.js';
+import { EnhancedEventEmitter } from './enhancedEvents.js';
+import { Logger } from './Logger.js';
+import { RequestSender } from './RequestSender.js';
+import { type IncomingResponse, OutgoingRequest } from './SIPMessage.js';
+import type { UACore } from './UACore.js';
+import { URI } from './URI.js';
+import * as utils from './utils.js';
 
 const logger = new Logger('Registrator');
 
 const MIN_REGISTER_EXPIRES_SEC = 10;
+
+/**
+ * How long a REGISTER may take to be answered: Timer F, `64 * T1`. The
+ * refresh leaves at least this much before the binding runs out.
+ */
+const REFRESH_MARGIN_SEC = 32;
+
+/**
+ * What a binding too short for the margin above is refreshed with.
+ */
+const SHORT_REFRESH_MARGIN_MS = 5000;
 
 /**
  * Contact header field parameters the application adds to the REGISTER and
@@ -29,8 +40,8 @@ export type ExtraContactParams = Record<string, string | number | boolean>;
  */
 export type UnregisterOptions = {
 	/**
-	 * Whether to remove every binding of the address of record, rather than
-	 * just the one of this UA.
+	 * Whether to remove every binding of the address of record, and not just
+	 * the one of this UA.
 	 *
 	 * @defaultValue `false`
 	 */
@@ -48,8 +59,8 @@ export type RegisteredEvent = {
 	/**
 	 * How long (in seconds) the registrar granted the binding for. Taken from
 	 * the `expires` parameter of the Contact header field pointing at this UA,
-	 * from the Expires header field, or from the `register_expires`
-	 * configuration parameter when the response carries neither.
+	 * from the Expires header field, or from the `registerExpires`
+	 * configuration parameter if the response carries neither.
 	 */
 	expires: number;
 };
@@ -59,15 +70,15 @@ export type RegisteredEvent = {
  */
 export type UnregisteredEvent = {
 	/**
-	 * The response the event reports, and `null` when none arrived, so on a
-	 * request timeout, on a transport error and when the UA is stopped.
+	 * The response the event reports. `undefined` if none arrived: on a
+	 * request timeout, on a transport error, and when the UA is stopped.
 	 */
-	response: IncomingResponse | null;
+	response?: IncomingResponse;
 	/**
-	 * Why the registration failed or the binding was given up. Not given when
-	 * a positive response to an un-REGISTER removed the binding.
+	 * Why the registration failed or the binding was removed. Not given if a
+	 * positive response to an un-REGISTER removed the binding.
 	 */
-	cause?: Cause | null;
+	cause?: Cause;
 };
 
 /**
@@ -113,22 +124,22 @@ export type RegistratorEvents = {
  * ```
  */
 export class Registrator extends EnhancedEventEmitter<RegistratorEvents> {
-	#ua: UACore;
-	#registrar: URI;
+	readonly #ua: UACore;
+	readonly #registrar: URI;
 	#expires: number;
-	#callId: string;
+	readonly #callId: string;
 	#cseq: number;
-	#toUri: URI;
+	readonly #toUri: URI;
 	#registrationTimer?: ReturnType<typeof setTimeout>;
 	// Ongoing Register request.
 	#registering = false;
 	#registered = false;
-	#contact: string;
+	readonly #contact: string;
 	// Custom headers for REGISTER and un-REGISTER.
 	#extraHeaders: string[] = [];
 	// Custom Contact header params for REGISTER and un-REGISTER.
 	#extraContactParams = '';
-	#sipInstance: string;
+	readonly #sipInstance: string;
 	// Forced to 1.
 	readonly #regId = 1;
 
@@ -145,8 +156,8 @@ export class Registrator extends EnhancedEventEmitter<RegistratorEvents> {
 		this.#registrar = ua.configuration.registrarServer;
 		this.#expires = ua.configuration.registerExpires;
 
-		// Call-ID and CSeq values RFC3261 10.2.
-		this.#callId = Utils.createRandomToken(22);
+		// Call-ID and CSeq values RFC 3261 section 10.2.
+		this.#callId = utils.createRandomToken(22);
 		this.#cseq = 0;
 
 		this.#toUri = ua.configuration.uri;
@@ -176,7 +187,7 @@ export class Registrator extends EnhancedEventEmitter<RegistratorEvents> {
 	 * They can be overriden at any time.
 	 *
 	 * @param extraHeaders - Whole `Name: value` header field lines. Anything
-	 *   that is not an array, `null` for instance, removes them.
+	 *   that is not an array, `undefined` for instance, removes them.
 	 *
 	 * @example
 	 * ```ts
@@ -196,8 +207,8 @@ export class Registrator extends EnhancedEventEmitter<RegistratorEvents> {
 	 * and un-REGISTER request. They can be overriden at any time.
 	 *
 	 * @param extraContactParams - Parameters by name. A parameter whose value
-	 *   is falsy is added without one. Anything that is not an object, `null`
-	 *   for instance, removes them.
+	 *   is falsy is added without one. Anything that is not an object,
+	 *   `undefined` for instance, removes them.
 	 *
 	 * @example
 	 * ```ts
@@ -241,7 +252,7 @@ export class Registrator extends EnhancedEventEmitter<RegistratorEvents> {
 			return;
 		}
 
-		const extraHeaders = Utils.cloneArray(this.#extraHeaders);
+		const extraHeaders = utils.cloneArray(this.#extraHeaders);
 
 		let contactValue;
 
@@ -254,7 +265,7 @@ export class Registrator extends EnhancedEventEmitter<RegistratorEvents> {
 
 		extraHeaders.push(`Contact: ${contactValue}`);
 
-		let fromTag = Utils.newTag();
+		let fromTag = utils.newTag();
 
 		if (this.#ua.configuration.registerFromTagTrail) {
 			if (typeof this.#ua.configuration.registerFromTagTrail === 'function') {
@@ -269,10 +280,10 @@ export class Registrator extends EnhancedEventEmitter<RegistratorEvents> {
 			this.#registrar,
 			this.#ua,
 			{
-				to_uri: this.#toUri,
-				call_id: this.#callId,
+				toUri: this.#toUri,
+				callId: this.#callId,
 				cseq: (this.#cseq += 1),
-				from_tag: fromTag,
+				fromTag: fromTag,
 			},
 			extraHeaders
 		);
@@ -280,11 +291,11 @@ export class Registrator extends EnhancedEventEmitter<RegistratorEvents> {
 		const requestSender = new RequestSender(this.#ua, request);
 
 		requestSender.on('@requesttimeout', () => {
-			this.#registrationFailure(null, Cause.REQUEST_TIMEOUT);
+			this.#registrationFailure({ cause: Cause.REQUEST_TIMEOUT });
 		});
 
 		requestSender.on('@transporterror', () => {
-			this.#registrationFailure(null, Cause.CONNECTION_ERROR);
+			this.#registrationFailure({ cause: Cause.CONNECTION_ERROR });
 		});
 
 		// Increase the CSeq on authentication.
@@ -304,145 +315,147 @@ export class Registrator extends EnhancedEventEmitter<RegistratorEvents> {
 				this.#registrationTimer = undefined;
 			}
 
-			switch (true) {
-				case /^1[0-9]{2}$/.test(String(response.status_code)): {
-					// Ignore provisional responses.
-					break;
-				}
+			if (response.statusCode < 200) {
+				// Ignore provisional responses.
+			} else if (response.statusCode < 300) {
+				this.#registering = false;
 
-				case /^2[0-9]{2}$/.test(String(response.status_code)): {
-					this.#registering = false;
-
-					if (!response.hasHeader('Contact')) {
-						logger.debug(
-							'no Contact header in response to REGISTER, response ignored'
-						);
-
-						break;
-					}
-
-					const contacts = (response.headers['Contact'] ?? []).reduce<
-						NameAddrHeader[]
-					>((a, b) => a.concat(b.parsed as NameAddrHeader), []);
-
-					// Get the Contact pointing to us and update the expires value accordingly.
-					// Try to find a matching Contact using sip.instance and reg-id.
-					let contact = contacts.find(
-						element =>
-							this.#sipInstance === element.getParam('+sip.instance') &&
-							this.#regId === parseInt(element.getParam('reg-id')!)
+				if (!response.hasHeader('Contact')) {
+					logger.debug(
+						'no Contact header in response to REGISTER, response ignored'
 					);
 
-					// If no match was found using the sip.instance try comparing the URIs.
-					if (!contact) {
-						contact = contacts.find(
-							element => element.uri.user === this.#ua.contact.uri.user
-						);
-					}
+					return;
+				}
 
-					if (!contact) {
-						logger.debug('no Contact header pointing to us, response ignored');
+				const contacts = (response.headers['Contact'] ?? [])
+					.map((_header, idx) => response.parseHeader('contact', idx))
+					.filter(contact => contact !== undefined);
+
+				// Get the Contact pointing to us and update the expires value accordingly.
+				// Try to find a matching Contact using sip.instance and reg-id.
+				let contact = contacts.find(
+					item =>
+						this.#sipInstance === item.getParam('+sip.instance') &&
+						this.#regId === parseInt(item.getParam('reg-id')!)
+				);
+
+				// If no match was found using the sip.instance try comparing the URIs.
+				if (!contact) {
+					contact = contacts.find(
+						item => item.uri.user === this.#ua.contact.uri.user
+					);
+				}
+
+				if (!contact) {
+					logger.debug('no Contact header pointing to us, response ignored');
+
+					return;
+				}
+
+				let expires: string | number | undefined =
+					contact.getParam('expires') ?? undefined;
+
+				if (!expires && response.hasHeader('expires')) {
+					expires = response.getHeader('expires');
+				}
+
+				if (!expires) {
+					expires = this.#expires;
+				}
+
+				expires = Number(expires);
+
+				// The binding lifetime the registrar granted, as given. The
+				// value below is clamped for the refresh timer only, so it
+				// may outlive the binding and must not be reported.
+				const grantedExpires = expires;
+
+				if (expires < MIN_REGISTER_EXPIRES_SEC) {
+					expires = MIN_REGISTER_EXPIRES_SEC;
+				}
+
+				// Refresh at a random point between half the binding and the
+				// margin above. Random, so that clients do not all refresh at
+				// once after the registrar comes back.
+				const timeout =
+					expires > 2 * REFRESH_MARGIN_SEC
+						? (expires * 1000) / 2 +
+							Math.floor(
+								(expires / 2 - REFRESH_MARGIN_SEC) * 1000 * Math.random()
+							)
+						: expires * 1000 - SHORT_REFRESH_MARGIN_MS;
+
+				this.#registrationTimer = setTimeout(() => {
+					this.#registrationTimer = undefined;
+
+					this.emit('@registrationexpiring');
+				}, timeout);
+
+				// Save gruu values.
+				if (contact.hasParam('temp-gruu')) {
+					this.#ua.contact.tempGruu = contact
+						.getParam('temp-gruu')!
+						.replace(/"/g, '');
+				}
+
+				if (contact.hasParam('pub-gruu')) {
+					this.#ua.contact.pubGruu = contact
+						.getParam('pub-gruu')!
+						.replace(/"/g, '');
+				}
+
+				if (!this.#registered) {
+					this.#registered = true;
+					this.emit('@registered', {
+						response,
+						expires: grantedExpires,
+					});
+				} else {
+					// The binding was renewed, not created.
+					this.emit('@registrationrefreshed', {
+						response,
+						expires: grantedExpires,
+					});
+				}
+			} else {
+				switch (response.statusCode) {
+					// Interval too brief RFC 3261 section 10.2.8.
+					case 423: {
+						if (response.hasHeader('min-expires')) {
+							// Increase our registration interval to the suggested
+							// minimum.
+							this.#expires = Number(response.getHeader('min-expires'));
+
+							if (this.#expires < MIN_REGISTER_EXPIRES_SEC) {
+								this.#expires = MIN_REGISTER_EXPIRES_SEC;
+							}
+
+							// Assure register re-try with new expire.
+							this.#registering = false;
+
+							// Attempt the registration again immediately.
+							this.register();
+						} else {
+							// This response MUST contain a Min-Expires header field.
+							logger.debug(
+								'423 response received for REGISTER without Min-Expires'
+							);
+
+							this.#registrationFailure({
+								response,
+								cause: Cause.SIP_FAILURE_CODE,
+							});
+						}
 
 						break;
 					}
 
-					let expires: string | number | null | undefined =
-						contact.getParam('expires');
+					default: {
+						const cause = utils.sipErrorCause(response.statusCode);
 
-					if (!expires && response.hasHeader('expires')) {
-						expires = response.getHeader('expires');
+						this.#registrationFailure({ response, cause });
 					}
-
-					if (!expires) {
-						expires = this.#expires;
-					}
-
-					expires = Number(expires);
-
-					// The binding lifetime the registrar granted, as given. The
-					// value below is clamped for the refresh timer only, so it
-					// may outlive the binding and must not be reported.
-					const grantedExpires = expires;
-
-					if (expires < MIN_REGISTER_EXPIRES_SEC) {
-						expires = MIN_REGISTER_EXPIRES_SEC;
-					}
-
-					const timeout =
-						expires > 64
-							? (expires * 1000) / 2 +
-								Math.floor((expires / 2 - 32) * 1000 * Math.random())
-							: expires * 1000 - 5000;
-
-					// Re-Register or emit an event before the expiration interval has elapsed.
-					// For that, decrease the expires value. ie: 3 seconds.
-					this.#registrationTimer = setTimeout(() => {
-						this.#registrationTimer = undefined;
-
-						this.emit('@registrationexpiring');
-					}, timeout);
-
-					// Save gruu values.
-					if (contact.hasParam('temp-gruu')) {
-						this.#ua.contact.temp_gruu = contact
-							.getParam('temp-gruu')!
-							.replace(/"/g, '');
-					}
-
-					if (contact.hasParam('pub-gruu')) {
-						this.#ua.contact.pub_gruu = contact
-							.getParam('pub-gruu')!
-							.replace(/"/g, '');
-					}
-
-					if (!this.#registered) {
-						this.#registered = true;
-						this.emit('@registered', {
-							response,
-							expires: grantedExpires,
-						});
-					} else {
-						// The binding was renewed, not created.
-						this.emit('@registrationrefreshed', {
-							response,
-							expires: grantedExpires,
-						});
-					}
-
-					break;
-				}
-
-				// Interval too brief RFC3261 10.2.8.
-				case /^423$/.test(String(response.status_code)): {
-					if (response.hasHeader('min-expires')) {
-						// Increase our registration interval to the suggested minimum.
-						this.#expires = Number(response.getHeader('min-expires'));
-
-						if (this.#expires < MIN_REGISTER_EXPIRES_SEC) {
-							this.#expires = MIN_REGISTER_EXPIRES_SEC;
-						}
-
-						// Assure register re-try with new expire.
-						this.#registering = false;
-
-						// Attempt the registration again immediately.
-						this.register();
-					} else {
-						// This response MUST contain a Min-Expires header field.
-						logger.debug(
-							'423 response received for REGISTER without Min-Expires'
-						);
-
-						this.#registrationFailure(response, Cause.SIP_FAILURE_CODE);
-					}
-
-					break;
-				}
-
-				default: {
-					const cause = Utils.sipErrorCause(response.status_code);
-
-					this.#registrationFailure(response, cause);
 				}
 			}
 		});
@@ -477,7 +490,7 @@ export class Registrator extends EnhancedEventEmitter<RegistratorEvents> {
 			this.#registrationTimer = undefined;
 		}
 
-		const extraHeaders = Utils.cloneArray(this.#extraHeaders);
+		const extraHeaders = utils.cloneArray(this.#extraHeaders);
 
 		if (options.all) {
 			extraHeaders.push(`Contact: *${this.#extraContactParams}`);
@@ -494,8 +507,8 @@ export class Registrator extends EnhancedEventEmitter<RegistratorEvents> {
 			this.#registrar,
 			this.#ua,
 			{
-				to_uri: this.#toUri,
-				call_id: this.#callId,
+				toUri: this.#toUri,
+				callId: this.#callId,
 				cseq: (this.#cseq += 1),
 			},
 			extraHeaders
@@ -504,11 +517,11 @@ export class Registrator extends EnhancedEventEmitter<RegistratorEvents> {
 		const requestSender = new RequestSender(this.#ua, request);
 
 		requestSender.on('@requesttimeout', () => {
-			this.#unregistered(null, Cause.REQUEST_TIMEOUT);
+			this.#unregistered({ cause: Cause.REQUEST_TIMEOUT });
 		});
 
 		requestSender.on('@transporterror', () => {
-			this.#unregistered(null, Cause.CONNECTION_ERROR);
+			this.#unregistered({ cause: Cause.CONNECTION_ERROR });
 		});
 
 		// Increase the CSeq on authentication.
@@ -517,23 +530,14 @@ export class Registrator extends EnhancedEventEmitter<RegistratorEvents> {
 		});
 
 		requestSender.on('@receiveresponse', response => {
-			switch (true) {
-				case /^1[0-9]{2}$/.test(String(response.status_code)): {
-					// Ignore provisional responses.
-					break;
-				}
+			if (response.statusCode < 200) {
+				// Ignore provisional responses.
+			} else if (response.statusCode < 300) {
+				this.#unregistered({ response });
+			} else {
+				const cause = utils.sipErrorCause(response.statusCode);
 
-				case /^2[0-9]{2}$/.test(String(response.status_code)): {
-					this.#unregistered(response);
-
-					break;
-				}
-
-				default: {
-					const cause = Utils.sipErrorCause(response.status_code);
-
-					this.#unregistered(response, cause);
-				}
+				this.#unregistered({ response, cause });
 			}
 		});
 
@@ -552,7 +556,7 @@ export class Registrator extends EnhancedEventEmitter<RegistratorEvents> {
 	}
 
 	/**
-	 * Give the binding up when the transport goes down.
+	 * Drop the binding when the transport goes down.
 	 *
 	 * @internal
 	 */
@@ -566,32 +570,23 @@ export class Registrator extends EnhancedEventEmitter<RegistratorEvents> {
 
 		if (this.#registered) {
 			this.#registered = false;
-			this.emit('@unregistered', { response: null });
+			this.emit('@unregistered', { response: undefined });
 		}
 	}
 
-	#registrationFailure(response: IncomingResponse | null, cause: Cause): void {
+	#registrationFailure(event: UnregisteredEvent): void {
 		this.#registering = false;
-		this.emit('@registrationfailed', {
-			response: response || null,
-			cause,
-		});
+		this.emit('@registrationfailed', event);
 
 		if (this.#registered) {
 			this.#registered = false;
-			this.emit('@unregistered', {
-				response: response || null,
-				cause,
-			});
+			this.emit('@unregistered', event);
 		}
 	}
 
-	#unregistered(response: IncomingResponse | null, cause?: Cause): void {
+	#unregistered(event: UnregisteredEvent): void {
 		this.#registering = false;
 		this.#registered = false;
-		this.emit('@unregistered', {
-			response: response || null,
-			cause: cause || null,
-		});
+		this.emit('@unregistered', event);
 	}
 }

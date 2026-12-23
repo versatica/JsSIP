@@ -1,22 +1,23 @@
 import { setTimeout as delay } from 'timers/promises';
-import { Dialog, DialogError, DialogErrorReason } from '../Dialog';
-import { UA, WebSocketInterface } from '../JsSIP';
-import type { Notifier } from '../Notifier';
-import { parseMessage } from '../Parser';
-import type { RTCSession } from '../RTCSession';
-import type { IncomingMessage } from '../SIPMessage';
-import * as consts from './include/consts';
+import { Dialog, DialogError, DialogErrorReason } from '../Dialog.js';
+import type { Notifier } from '../Notifier.js';
+import { parseMessage } from '../parser.js';
+import type { RTCSession } from '../RTCSession.js';
+import type { IncomingMessage } from '../SIPMessage.js';
+import { UA } from '../UA.js';
+import { WebSocketHandler } from '../WebSocketHandler.js';
+import * as consts from './include/consts.js';
 import {
 	buildRequest,
 	buildResponse,
 	header,
 	status,
-} from './include/sipMessage';
-import TestSocket from './include/TestSocket';
-import { startUA, stopUA } from './include/ua';
-import { installWebRTC } from './include/webrtc';
+} from './include/sipMessage.js';
+import TestSocket from './include/TestSocket.js';
+import { startUA, stopUA } from './include/ua.js';
+import { installWebRTC } from './include/webrtc.js';
 
-import './include/common';
+import './include/common.js';
 
 const AOR = 'sip:alice@example.com';
 const REMOTE = '<sip:bob@example.com>';
@@ -28,14 +29,14 @@ describe('Dialog.Create()', () => {
 	beforeAll(() => {
 		ua = new UA(
 			consts.uaConfiguration({
-				sockets: new WebSocketInterface(consts.SOCKET_DESCRIPTION.url),
+				sockets: new WebSocketHandler(consts.SOCKET_DESCRIPTION.url),
 			})
 		);
 	});
 
 	/**
-	 * A SUBSCRIBE as it arrives from the wire, so that the dialog is built out
-	 * of a real `IncomingMessage` rather than a stub.
+	 * A SUBSCRIBE as it arrives from the wire, so that the dialog is built
+	 * out of a real `IncomingMessage` and not a stub.
 	 */
 	function subscribe(fields: string[]): IncomingMessage {
 		const data = buildRequest('SUBSCRIBE', AOR, {
@@ -60,7 +61,7 @@ describe('Dialog.Create()', () => {
 		const create = (): Dialog => Dialog.Create(ua, message, 'UAS');
 
 		expect(create).toThrow(DialogError);
-		expect(create).toThrow(DialogErrorReason.NO_CONTACT);
+		expect(create).toThrow(DialogErrorReason.MISSING_CONTACT);
 	});
 
 	test('rejects a message that cannot identify a dialog', () => {
@@ -69,7 +70,20 @@ describe('Dialog.Create()', () => {
 		const create = (): Dialog => Dialog.Create(ua, message, 'UAS');
 
 		expect(create).toThrow(DialogError);
-		expect(create).toThrow(DialogErrorReason.NO_ID);
+		expect(create).toThrow(DialogErrorReason.MISSING_REMOTE_TAG);
+	});
+
+	test('rejects a message with no tag of our own', () => {
+		// A UAS dialog takes its local tag from the To header field.
+		const message = subscribe([
+			`From: ${REMOTE};tag=remotetag`,
+			`To: <${AOR}>`,
+			CONTACT,
+		]);
+		const create = (): Dialog => Dialog.Create(ua, message, 'UAS');
+
+		expect(create).toThrow(DialogError);
+		expect(create).toThrow(DialogErrorReason.MISSING_LOCAL_TAG);
 	});
 
 	test('builds the dialog id out of the Call-ID and both tags', () => {
@@ -78,9 +92,9 @@ describe('Dialog.Create()', () => {
 
 		// RFC 3261 12.1.1: the local tag of a UAS dialog is the To tag.
 		expect(dialog.id).toMatchObject({
-			call_id: 'the-call-id',
-			local_tag: 'localtag',
-			remote_tag: 'remotetag',
+			callId: 'the-call-id',
+			localTag: 'localtag',
+			remoteTag: 'remotetag',
 		});
 
 		// The key the UA indexes dialogs by.
@@ -112,7 +126,11 @@ async function subscribeStatus(fields: string[]): Promise<number | undefined> {
 	let notifier: Notifier | undefined;
 
 	ua.on('newSubscribe', ({ request }) => {
-		notifier = ua.notify(request, 'text/plain', { pending: false });
+		notifier = ua.notify({
+			subscribe: request,
+			contentType: 'text/plain',
+			pending: false,
+		});
 		notifier.start();
 	});
 
@@ -130,26 +148,20 @@ async function subscribeStatus(fields: string[]): Promise<number | undefined> {
 
 	await delay(50);
 
-	// A notifier that got its dialog arms an expires timer, and `UA.stop()`
-	// does not terminate notifiers the way it does sessions and subscribers,
-	// so the timer would outlive the test.
-	if (notifier?.id) {
-		notifier.terminate();
-	}
-
 	await stopUA(ua);
 
 	return socket.statusFor(callId);
 }
 
 describe('notifier receiving a SUBSCRIBE that cannot establish a dialog', () => {
-	// Not 400: `Notifier.checkSubscribe()` rejects a SUBSCRIBE with no Contact
-	// before the UA even emits 'newSubscribe', so `Dialog.Create()` never sees
-	// it. Asserted so that the earlier gate is not removed unnoticed.
+	// The 400 comes from `Notifier.assertSubscribe()`, which rejects a
+	// SUBSCRIBE with no Contact before the UA even emits 'newSubscribe', so
+	// `Dialog.Create()` never sees it. Asserted so that the earlier gate is
+	// not removed unnoticed.
 	test('answers a SUBSCRIBE with no Contact', async () => {
 		await expect(
 			subscribeStatus([`From: ${REMOTE};tag=remotetag`])
-		).resolves.toBe(405);
+		).resolves.toBe(400);
 	});
 
 	test('answers a SUBSCRIBE with no From tag', async () => {
@@ -181,8 +193,8 @@ async function receiveInvite(
 	const ua = new UA({ sockets: socket, uri: AOR, register: false });
 	const sessions: RTCSession[] = [];
 
-	// Without a listener the UA answers an INVITE 405 and builds no session at
-	// all, which would hide what is being checked here.
+	// Without a listener the UA answers an INVITE 405 and builds no session
+	// at all. That would hide what is being checked here.
 	ua.on('newRTCSession', ({ session }) => sessions.push(session));
 
 	await startUA(ua);
@@ -214,7 +226,7 @@ async function receiveInvite(
 }
 
 describe('a session receiving an INVITE that cannot establish a dialog', () => {
-	// The counterpart of the SUBSCRIBE cases above. `init_incoming()` creates
+	// The counterpart of the SUBSCRIBE cases above. `initIncoming()` creates
 	// the early dialog before the UA emits 'newRTCSession', so an INVITE that
 	// cannot form one is answered before any session reaches the application
 	// and none is ever registered with the UA.

@@ -1,20 +1,27 @@
 // Base for the sockets that play the remote peer in tests.
 
-import type { Socket } from '../../Socket';
-import { header, isRequest, method, status } from './sipMessage';
+import { EnhancedEventEmitter } from '../../enhancedEvents.js';
+import type {
+	SocketHandler,
+	SocketHandlerEvents,
+} from '../../SocketHandler.js';
+import { header, isRequest, method, status } from './sipMessage.js';
 
 /**
- * Implements the whole Socket interface, records every message the UA writes
+ * Implements the whole SocketHandler interface, records every message the UA writes
  * and feeds messages back into it, so that a suite only has to say what the
  * peer answers.
  *
  * Subclasses react to what the UA sends by overriding onRequest() and
  * onResponse(), and reply through receive().
  */
-export default abstract class TestSocket implements Socket {
+export default abstract class TestSocket
+	extends EnhancedEventEmitter<SocketHandlerEvents>
+	implements SocketHandler
+{
 	url = 'ws://localhost:12345';
-	via_transport = 'WS';
-	sip_uri = 'sip:localhost:12345;transport=ws';
+	viaTransport = 'WS';
+	sipUri = 'sip:localhost:12345;transport=ws';
 	// Every message the UA has written, in order.
 	readonly sent: string[] = [];
 	// Whatever the UA threw while processing a message. In a real host these
@@ -25,7 +32,7 @@ export default abstract class TestSocket implements Socket {
 	private tick = 0;
 
 	connect(): void {
-		setTimeout(() => this.onconnect(), 0);
+		setTimeout(() => this.emit('connect'), 0);
 	}
 
 	disconnect(): void {}
@@ -50,13 +57,6 @@ export default abstract class TestSocket implements Socket {
 		return true;
 	}
 
-	onconnect(): void {}
-
-	ondisconnect(): void {}
-
-	// eslint-disable-next-line @typescript-eslint/no-unused-vars
-	ondata(_data: string | ArrayBuffer): void {}
-
 	/**
 	 * Hands the messages to the UA, asynchronously and in the given order.
 	 */
@@ -64,7 +64,7 @@ export default abstract class TestSocket implements Socket {
 		for (const message of messages) {
 			setTimeout(() => {
 				try {
-					this.ondata(message);
+					this.emit('data', message);
 				} catch (error) {
 					this.thrown.push(error);
 				}

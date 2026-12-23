@@ -1,10 +1,10 @@
 import { setTimeout as delay } from 'timers/promises';
-import { UA } from '../JsSIP';
-import { buildRequest, buildResponse, method } from './include/sipMessage';
-import TestSocket from './include/TestSocket';
-import { startUA, stopUA } from './include/ua';
+import { UA } from '../UA.js';
+import { buildRequest, buildResponse, method } from './include/sipMessage.js';
+import TestSocket from './include/TestSocket.js';
+import { startUA, stopUA } from './include/ua.js';
 
-import './include/common';
+import './include/common.js';
 
 const AOR = 'sip:alice@example.com';
 const REMOTE = 'sip:bob@example.com';
@@ -21,6 +21,24 @@ class OptionsSocket extends TestSocket {
 		}
 
 		this.receive(buildResponse(request, this.status, { toTag: 'remotetag' }));
+	}
+}
+
+// Answers the OPTIONS only once it is told to, so that a test can stop the
+// UA while the request is in flight.
+class SlowOptionsSocket extends TestSocket {
+	private pending?: string;
+
+	protected override onRequest(request: string): void {
+		if (method(request) !== 'OPTIONS') {
+			return;
+		}
+
+		this.pending = request;
+	}
+
+	answer(): void {
+		this.receive(buildResponse(this.pending!, 200, { toTag: 'remotetag' }));
 	}
 }
 
@@ -43,7 +61,8 @@ describe('the applicants the UA holds', () => {
 
 		let succeeded = false;
 
-		ua.sendOptions(REMOTE, undefined, {
+		ua.sendOptions({
+			target: REMOTE,
 			eventHandlers: { succeeded: () => (succeeded = true) },
 		});
 
@@ -58,6 +77,31 @@ describe('the applicants the UA holds', () => {
 		await stopUA(ua);
 	});
 
+	test('an OPTIONS in flight is answered while the UA stops', async () => {
+		const socket = new SlowOptionsSocket();
+		const ua = new UA({ sockets: socket, uri: AOR, register: false });
+
+		await startUA(ua);
+
+		let succeeded = false;
+
+		ua.sendOptions({
+			target: REMOTE,
+			eventHandlers: { succeeded: () => (succeeded = true) },
+		});
+
+		const stopped = stopUA(ua);
+
+		socket.answer();
+
+		await stopped;
+
+		// Stopping leaves an applicant alone, so the application hears the
+		// answer and the UA waits for it.
+		expect(succeeded).toBe(true);
+		expect(applicants(ua)).toHaveLength(0);
+	});
+
 	test('a rejected outgoing OPTIONS is let go of too', async () => {
 		const socket = new OptionsSocket(486);
 		const ua = new UA({ sockets: socket, uri: AOR, register: false });
@@ -66,7 +110,8 @@ describe('the applicants the UA holds', () => {
 
 		let failed = false;
 
-		ua.sendOptions(REMOTE, undefined, {
+		ua.sendOptions({
+			target: REMOTE,
 			eventHandlers: { failed: () => (failed = true) },
 		});
 
@@ -121,7 +166,7 @@ describe('the applicants the UA holds', () => {
 
 		let held: unknown[] = [];
 
-		// The listener does not reply, so init_incoming() answers with a 200 on
+		// The listener does not reply, so initIncoming() answers with a 200 on
 		// its way out and destroys the Options all the same.
 		ua.on('newOptions', () => {
 			held = applicants(ua);

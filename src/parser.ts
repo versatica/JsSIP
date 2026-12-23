@@ -1,8 +1,8 @@
-import * as Grammar from './Grammar';
-import { IncomingMessageBuilder } from './IncomingMessageBuilder';
-import { Logger } from './Logger';
-import type { IncomingRequest, IncomingResponse } from './SIPMessage';
-import type { UAContext } from './UACore';
+import * as grammar from './grammar.js';
+import { IncomingMessageBuilder } from './IncomingMessageBuilder.js';
+import { Logger } from './Logger.js';
+import type { IncomingRequest, IncomingResponse } from './SIPMessage.js';
+import type { UAContext } from './UACore.js';
 
 const logger = new Logger('Parser');
 
@@ -24,10 +24,7 @@ export const parseMessage = (
 
 	// Parse first line. Check if it is a Request or a Reply.
 	const firstLine = data.substring(0, headerEnd);
-	const parsed: Grammar.RequestResponse | -1 = Grammar.parse(
-		firstLine,
-		'Request_Response'
-	);
+	const parsed = grammar.parse(firstLine, 'Request_Response');
 
 	if (parsed === -1) {
 		logger.warn(
@@ -71,8 +68,8 @@ export const parseMessage = (
 		headerStart = headerEnd + 2;
 	}
 
-	// RFC3261 18.3. If there are additional bytes in the transport packet
-	// beyond the end of the body, they MUST be discarded.
+	// RFC 3261 section 18.3: bytes beyond the end of the body, in the same
+	// transport packet, are discarded.
 	let body;
 
 	if (builder.hasHeader('content-length')) {
@@ -83,11 +80,11 @@ export const parseMessage = (
 		body = data.substring(bodyStart);
 	}
 
-	if ('status_code' in parsed) {
+	if ('statusCode' in parsed) {
 		return builder.buildResponse(
 			data,
-			parsed.status_code,
-			parsed.reason_phrase,
+			parsed.statusCode,
+			parsed.reasonPhrase,
 			body
 		);
 	}
@@ -131,7 +128,7 @@ function getHeader(data: string, headerStart: number): number {
 		}
 
 		// RFC 3261 7.3.1: only a line starting with SP or HTAB continues the
-		// header field, which the grammar has as `LWS = [*WSP CRLF] 1*WSP`.
+		// header field. The grammar has it as `LWS = [*WSP CRLF] 1*WSP`.
 		// Whitespace of any other kind begins neither a continuation nor a
 		// field name, so the CRLF ahead of it ends the field.
 		const next = data.charAt(partialEnd + 2);

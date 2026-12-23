@@ -1,7 +1,7 @@
 // Turns the UA lifecycle events into promises, so that tests read as a
 // sequence of steps instead of nested callbacks.
 
-import type { UA } from '../../UA';
+import type { UA } from '../../UA.js';
 
 /**
  * Starts the UA and resolves once it is connected.
