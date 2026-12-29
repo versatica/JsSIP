@@ -88,6 +88,8 @@ The media of a call is carried by a `MediaHandler` the application builds and gi
 
 - RTCSession: A transfer no longer throws if the peer that asked for it hangs up before the target answers. The NOTIFY had no dialog left to travel in (#556). Thanks to @ikq for reporting.
 - RTCSession: A call hung up before the ACK of its 2xx arrived sends its BYE even if `UA.stop()` comes first. The BYE used to be lost.
+- A URI with `transport=tls-sctp`, or with any `transport` or `user` value that starts like a known one, is parsed. So is one with a parameter whose name starts with `lr`, and a Via whose transport is `TLS-SCTP`.
+- The `ttl` parameter of a URI is one of its parameters. It was taken for a parameter of the header field.
 
 **Other**
 

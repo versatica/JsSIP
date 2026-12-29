@@ -301,32 +301,31 @@ uri_parameters    = ( ";" uri_parameter)*
 uri_parameter     = transport_param / user_param / method_param
                     / ttl_param / maddr_param / lr_param / other_param
 
-transport_param   = "transport="i transport: ( "udp"i / "tcp"i / "sctp"i
-                    / "tls"i / other_transport) {
+// NOTE: The known values are tokens too. Listing them before `token` would
+// cut a longer one short, such as `tls-sctp`.
+transport_param   = "transport="i transport: token {
                       if(!data.uriParams) data.uriParams = new Map();
                       data.uriParams.set('transport', transport.toLowerCase()); }
 
 other_transport   = token
 
-user_param        = "user="i user:( "phone"i / "ip"i / other_user) {
+user_param        = "user="i user: token {
                       if(!data.uriParams) data.uriParams = new Map();
                       data.uriParams.set('user', user.toLowerCase()); }
-
-other_user        = token
 
 method_param      = "method="i method: Method {
                       if(!data.uriParams) data.uriParams = new Map();
                       data.uriParams.set('method', method); }
 
 ttl_param         = "ttl="i ttl: ttl {
-                      if(!data.params) data.params = new Map();
-                      data.params.set('ttl', ttl); }
+                      if(!data.uriParams) data.uriParams = new Map();
+                      data.uriParams.set('ttl', String(ttl)); }
 
 maddr_param       = "maddr="i maddr: host_value {
                       if(!data.uriParams) data.uriParams = new Map();
                       data.uriParams.set('maddr', maddr); }
 
-lr_param          = "lr"i ('=' token)? {
+lr_param          = "lr"i ('=' token)? !paramchar {
                       if(!data.uriParams) data.uriParams = new Map();
                       data.uriParams.set('lr', undefined); }
 
@@ -858,7 +857,7 @@ protocol_name     = via_protocol: ( "SIP"i / token ) {
 
 protocol_version  = token
 
-transport         = via_transport: ("UDP"i / "TCP"i / "TLS"i / "SCTP"i / other_transport) {
+transport         = via_transport: other_transport {
                       data.transport = via_transport; }
 
 sent_by           = via_host ( COLON via_port )?
