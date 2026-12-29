@@ -1191,6 +1191,99 @@ describe('RTCSession', () => {
 		expect(socket.requests('INVITE')).toHaveLength(1);
 	});
 
+	// RFC 3261 section 9.1: the CANCEL has no effect on a call that was already
+	// answered, so the 200 that crosses it is acknowledged and hung up.
+	test('a 200 that crosses the CANCEL is hung up', async () => {
+		const socket = new PeerSocket([100, 180]);
+		const ua = new UA({
+			sockets: socket,
+			uri: LOCAL_URI,
+			contactUri: LOCAL_CONTACT,
+			register: false,
+		});
+
+		await startUA(ua);
+
+		const session = ua.call({ target: PEER_URI, mediaHandler: handler() });
+
+		await once(session, 'progress');
+
+		session.terminate();
+
+		const invite = socket.requests('INVITE')[0]!;
+		const answer = {
+			toTag: PEER_TAG,
+			extraHeaders: [`Contact: <${PEER_CONTACT}>`],
+		};
+
+		// The peer rings once more before it answers.
+		socket.receive(
+			buildResponse(invite, 180, answer),
+			buildResponse(invite, 200, {
+				...answer,
+				contentType: 'application/sdp',
+				body: sdp(1),
+			})
+		);
+
+		await delay(50);
+		await stopUA(ua);
+
+		expect(socket.requests('CANCEL')).toHaveLength(1);
+		expect(socket.requests('ACK')).toHaveLength(1);
+		expect(socket.requests('BYE')).toHaveLength(1);
+	});
+
+	// The 100 belongs to the INVITE that was challenged. The one sent again has
+	// had no answer yet, so its CANCEL has to wait for the next 1xx.
+	test('a call hung up after its challenge is canceled', async () => {
+		const socket = new PeerSocket([]);
+		const ua = new UA({
+			sockets: socket,
+			uri: LOCAL_URI,
+			contactUri: LOCAL_CONTACT,
+			password: 'secret',
+			register: false,
+		});
+
+		await startUA(ua);
+
+		const session = ua.call({ target: PEER_URI, mediaHandler: handler() });
+
+		await once(session, 'sending');
+		await delay(0);
+
+		const challenged = socket.requests('INVITE')[0]!;
+
+		socket.receive(
+			buildResponse(challenged, 100),
+			buildResponse(challenged, 407, {
+				toTag: 'proxytag',
+				extraHeaders: [
+					'Proxy-Authenticate: Digest realm="example.com", nonce="abc"',
+				],
+			})
+		);
+
+		await delay(50);
+
+		session.terminate();
+
+		const [, invite] = socket.requests('INVITE');
+
+		expect(socket.requests('CANCEL')).toHaveLength(0);
+
+		socket.receive(buildResponse(invite!, 100));
+
+		await delay(50);
+		await stopUA(ua);
+
+		const cancels = socket.requests('CANCEL');
+
+		expect(cancels).toHaveLength(1);
+		expect(cseq(cancels[0]!).number).toBe(cseq(invite!).number);
+	});
+
 	test('a call the peer is too busy to take', async () => {
 		const socket = new PeerSocket([100, 180, 486]);
 		const ua = new UA({
