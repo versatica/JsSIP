@@ -88,6 +88,7 @@ The media of a call is carried by a `MediaHandler` the application builds and gi
 
 - RTCSession: A transfer no longer throws if the peer that asked for it hangs up before the target answers. The NOTIFY had no dialog left to travel in (#556). Thanks to @ikq for reporting.
 - RTCSession: A call hung up before the ACK of its 2xx arrived sends its BYE even if `UA.stop()` comes first. The BYE used to be lost.
+- RequestSender: A request challenged by a proxy (407) and then by the server (401) of the same realm, or the other way round, is answered with both credentials. The second challenge used to fail the request. RFC 3261 section 22.3.
 
 **Other**
 
