@@ -88,6 +88,8 @@ The media of a call is carried by a `MediaHandler` the application builds and gi
 
 - RTCSession: A transfer no longer throws if the peer that asked for it hangs up before the target answers. The NOTIFY had no dialog left to travel in (#556). Thanks to @ikq for reporting.
 - RTCSession: A call hung up before the ACK of its 2xx arrived sends its BYE even if `UA.stop()` comes first. The BYE used to be lost.
+- DigestAuthentication: A `"` or a `\` in the username or in the `realm`, `nonce` and `opaque` of the challenge is escaped in the Authorization header field.
+- DigestAuthentication: The nonce count starts at 1 again when the server gives a new nonce.
 
 **Other**
 

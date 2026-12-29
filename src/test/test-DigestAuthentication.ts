@@ -1,4 +1,5 @@
 import { DigestAuthentication } from '../DigestAuthentication.js';
+import { parse } from '../grammar.js';
 
 import './include/common.js';
 
@@ -124,5 +125,55 @@ describe('DigestAuthentication', () => {
 		digest.authenticate({ method, ruri, body }, challenge, cnonce);
 
 		expect(digest.response).toBe('7bf0e9de3fbb5da121974509d617f532');
+	});
+
+	test('the nonce count is the one of the current nonce', () => {
+		const digest = new DigestAuthentication({
+			username: 'alice',
+			password: 'secret',
+		});
+
+		const nonceCount = (nonce: string): string | undefined => {
+			digest.authenticate(
+				{ method: 'REGISTER', ruri: 'sip:example.com' },
+				{ realm: 'example.com', nonce, qop: 'auth' }
+			);
+
+			return /nc=(\w+)/.exec(digest.toString())?.[1];
+		};
+
+		expect(nonceCount('first')).toBe('00000001');
+		expect(nonceCount('first')).toBe('00000002');
+		expect(nonceCount('second')).toBe('00000001');
+	});
+
+	test('quoted values are escaped, as they came in the challenge', () => {
+		const digest = new DigestAuthentication({
+			username: 'DOMAIN\\alice',
+			password: 'secret',
+		});
+		const challenge = parse(
+			'Digest realm="the \\"best\\" realm", nonce="a\\\\b", opaque="c\\"d"',
+			'WWW_Authenticate'
+		);
+
+		if (challenge === -1) {
+			throw new Error('the challenge was not parsed');
+		}
+
+		// The hash is made of the values with no escapes in them.
+		expect(challenge.realm).toBe('the "best" realm');
+
+		digest.authenticate(
+			{ method: 'REGISTER', ruri: 'sip:example.com' },
+			challenge
+		);
+
+		const authorization = digest.toString();
+
+		expect(authorization).toContain('username="DOMAIN\\\\alice"');
+		expect(authorization).toContain('realm="the \\"best\\" realm"');
+		expect(authorization).toContain('nonce="a\\\\b"');
+		expect(authorization).toContain('opaque="c\\"d"');
 	});
 });
