@@ -1678,6 +1678,50 @@ describe('RTCSession', () => {
 		expect(statuses).toEqual([100, 603]);
 	});
 
+	// A proxy may put every Via in one line. The CANCEL carries only the one of
+	// the last hop, and that is what tells which INVITE it is for.
+	test('a CANCEL finds an INVITE with several Via values in a line', async () => {
+		const socket = new CallerSocket();
+		const top = 'SIP/2.0/WSS proxy.invalid;branch=z9hG4bK.top';
+		const request = (name: string, via: string): string =>
+			buildRequest(name, LOCAL_CONTACT, {
+				via,
+				from: `<${PEER_URI}>;tag=${PEER_TAG}`,
+				to: `<${LOCAL_URI}>`,
+				callId: INCOMING_CALL_ID,
+				cseq: 1,
+				extraHeaders: [`Contact: <${PEER_CONTACT}>`],
+			});
+		const ua = new UA({
+			sockets: socket,
+			uri: LOCAL_URI,
+			contactUri: LOCAL_CONTACT,
+			register: false,
+		});
+		let cause: string | undefined;
+
+		ua.on('newRTCSession', ({ session }) => {
+			session.on('failed', event => (cause = event.cause));
+		});
+
+		await startUA(ua);
+
+		socket.receive(
+			request(
+				'INVITE',
+				`${top}, SIP/2.0/UDP 192.0.2.1:5060;branch=z9hG4bK.caller`
+			),
+			request('CANCEL', top)
+		);
+
+		await delay(50);
+		await stopUA(ua);
+
+		expect(socket.responses('CANCEL').map(status)).toEqual([200]);
+		expect(socket.inviteStatuses()).toEqual([100, 180, 487]);
+		expect(cause).toBe(common.Cause.CANCELED);
+	});
+
 	test('an incoming call the application rejects', async () => {
 		const socket = new CallerSocket();
 		const { ua, session, events } = await receiveCall(socket);

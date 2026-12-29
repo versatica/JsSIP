@@ -826,7 +826,16 @@ to_param   = tag_param / generic_param
 
 // VIA
 
-Via               = via_param (COMMA via_param)*
+// NOTE: Only the first value is collected. It names the transaction the
+// message belongs to, and the others belong to the hops before.
+Via               = top: top_via (COMMA via_param)* {
+                      for (const name of Object.keys(data)) { delete data[name]; }
+                      Object.assign(data, top); }
+
+top_via           = via_param {
+                      return data.params
+                        ? { ...data, params: new Map(data.params) }
+                        : { ...data }; }
 
 via_param         = sent_protocol LWS sent_by ( SEMI via_params )*
 
