@@ -1,7 +1,14 @@
 import { setTimeout as delay } from 'timers/promises';
 import { type RegisteredEvent, UA } from '../UA.js';
 import RegistrarSocket from './include/RegistrarSocket.js';
-import { startUA, stopUA } from './include/ua.js';
+import {
+	buildResponse,
+	cseq,
+	header,
+	headers,
+	method,
+} from './include/sipMessage.js';
+import { startUA, stopUA, untilRegistered } from './include/ua.js';
 
 import './include/common.js';
 
@@ -56,6 +63,44 @@ async function runRegistration(grantedExpires: number): Promise<Event[]> {
 	return events;
 }
 
+/**
+ * A registrar that challenges every REGISTER that carries no credentials.
+ */
+class ChallengingRegistrarSocket extends RegistrarSocket {
+	// Whether the next REGISTER that carries credentials cannot be sent.
+	failsOnce = false;
+
+	override send(message: string): boolean {
+		if (this.failsOnce && headers(message, 'Authorization').length > 0) {
+			this.failsOnce = false;
+
+			return false;
+		}
+
+		return super.send(message);
+	}
+
+	protected override onRequest(request: string): void {
+		if (
+			method(request) !== 'REGISTER' ||
+			headers(request, 'Authorization').length > 0
+		) {
+			super.onRequest(request);
+
+			return;
+		}
+
+		this.receive(
+			buildResponse(request, 401, {
+				toTag: 'registrartag',
+				extraHeaders: [
+					'WWW-Authenticate: Digest realm="example.com", nonce="abc"',
+				],
+			})
+		);
+	}
+}
+
 describe('Registrator', () => {
 	test('reports every successful REGISTER with the granted expiry', async () => {
 		const granted = 20;
@@ -76,5 +121,148 @@ describe('Registrator', () => {
 			{ name: 'registered', expires: granted, status: 200 },
 			{ name: 'registrationRefreshed', expires: granted, status: 200 },
 		]);
+	});
+
+	// RFC 3261 section 10.2: the un-REGISTER is answered before anything else
+	// is sent to the registrar.
+	test('registering right after unregistering registers again', async () => {
+		const socket = new ChallengingRegistrarSocket();
+		const ua = new UA({
+			sockets: socket,
+			uri: SUBSCRIBER_URI,
+			contactUri: CONTACT_URI,
+			password: 'secret',
+			register: true,
+			registerExpires: REQUESTED_EXPIRES,
+		});
+		const events: string[] = [];
+
+		ua.on('registered', () => events.push('registered'));
+		ua.on('unregistered', () => events.push('unregistered'));
+
+		const registered = untilRegistered(ua);
+
+		await startUA(ua);
+		await registered;
+
+		ua.unregister();
+		ua.register();
+
+		await delay(50);
+
+		const sequence = socket
+			.requests('REGISTER')
+			.map(request => cseq(request).number);
+		const isRegistered = ua.isRegistered();
+
+		await stopUA(ua);
+
+		expect(events.slice(0, 3)).toEqual([
+			'registered',
+			'unregistered',
+			'registered',
+		]);
+		expect(isRegistered).toBe(true);
+		// No two of them carry the same sequence number.
+		expect(new Set(sequence).size).toBe(sequence.length);
+	});
+
+	test('unregistering again calls the pending registration off', async () => {
+		const socket = new ChallengingRegistrarSocket();
+		const ua = new UA({
+			sockets: socket,
+			uri: SUBSCRIBER_URI,
+			contactUri: CONTACT_URI,
+			password: 'secret',
+			register: true,
+			registerExpires: REQUESTED_EXPIRES,
+		});
+
+		const registered = untilRegistered(ua);
+
+		await startUA(ua);
+		await registered;
+
+		ua.unregister();
+		ua.register();
+		ua.unregister();
+
+		await delay(50);
+
+		const last = socket.requests('REGISTER').at(-1)!;
+		const isRegistered = ua.isRegistered();
+
+		await stopUA(ua);
+
+		expect(header(last, 'Expires')).toBe('0');
+		expect(isRegistered).toBe(false);
+	});
+
+	test('a disconnection calls the pending registration off', async () => {
+		const socket = new ChallengingRegistrarSocket();
+		const ua = new UA({
+			sockets: socket,
+			uri: SUBSCRIBER_URI,
+			contactUri: CONTACT_URI,
+			password: 'secret',
+			register: true,
+			registerExpires: REQUESTED_EXPIRES,
+		});
+		let failed = false;
+
+		ua.on('registrationFailed', () => (failed = true));
+
+		const registered = untilRegistered(ua);
+
+		await startUA(ua);
+		await registered;
+
+		socket.answering = false;
+		ua.unregister();
+		ua.register();
+
+		await delay(50);
+
+		const sent = socket.requests('REGISTER').length;
+
+		socket.emit('disconnect', { error: true });
+
+		await delay(50);
+
+		const sentAfter = socket.requests('REGISTER').length;
+
+		await stopUA(ua);
+
+		expect(failed).toBe(false);
+		expect(sentAfter).toBe(sent);
+	});
+
+	test('an un-REGISTER that cannot be sent does not keep it back', async () => {
+		const socket = new ChallengingRegistrarSocket();
+		const ua = new UA({
+			sockets: socket,
+			uri: SUBSCRIBER_URI,
+			contactUri: CONTACT_URI,
+			password: 'secret',
+			register: true,
+			registerExpires: REQUESTED_EXPIRES,
+		});
+
+		const registered = untilRegistered(ua);
+
+		await startUA(ua);
+		await registered;
+
+		socket.failsOnce = true;
+		ua.unregister();
+		ua.register();
+
+		await delay(50);
+
+		const isRegistered = ua.isRegistered();
+
+		await stopUA(ua);
+
+		expect(isRegistered).toBe(true);
 	});
 });

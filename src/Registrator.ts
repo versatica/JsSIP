@@ -134,6 +134,10 @@ export class Registrator extends EnhancedEventEmitter<RegistratorEvents> {
 	// Ongoing Register request.
 	#registering = false;
 	#registered = false;
+	// Ongoing un-REGISTER request.
+	#unregistering = false;
+	// Whether to register once the un-REGISTER is answered.
+	#registerPending = false;
 	readonly #contact: string;
 	// Custom headers for REGISTER and un-REGISTER.
 	#extraHeaders: string[] = [];
@@ -248,6 +252,16 @@ export class Registrator extends EnhancedEventEmitter<RegistratorEvents> {
 	register(): void {
 		if (this.#registering) {
 			logger.debug('Register request in progress...');
+
+			return;
+		}
+
+		// RFC 3261 section 10.2: a UA must not send a new registration until the
+		// previous REGISTER has been answered or has timed out.
+		if (this.#unregistering) {
+			logger.debug('un-REGISTER request in progress, registering after it');
+
+			this.#registerPending = true;
 
 			return;
 		}
@@ -476,6 +490,8 @@ export class Registrator extends EnhancedEventEmitter<RegistratorEvents> {
 	 * @internal
 	 */
 	unregister(options: UnregisterOptions = {}): void {
+		this.#registerPending = false;
+
 		if (!this.#registered) {
 			logger.debug('already unregistered');
 
@@ -521,6 +537,12 @@ export class Registrator extends EnhancedEventEmitter<RegistratorEvents> {
 		});
 
 		requestSender.on('@transporterror', () => {
+			// With no connection there is nothing to register over. The UA
+			// registers by itself once it is back.
+			if (!this.#ua.transport.isConnected()) {
+				this.#registerPending = false;
+			}
+
 			this.#unregistered({ cause: Cause.CONNECTION_ERROR });
 		});
 
@@ -541,6 +563,7 @@ export class Registrator extends EnhancedEventEmitter<RegistratorEvents> {
 			}
 		});
 
+		this.#unregistering = true;
 		requestSender.send();
 	}
 
@@ -550,6 +573,8 @@ export class Registrator extends EnhancedEventEmitter<RegistratorEvents> {
 	 * @internal
 	 */
 	close(): void {
+		this.#registerPending = false;
+
 		if (this.#registered) {
 			this.unregister();
 		}
@@ -562,6 +587,8 @@ export class Registrator extends EnhancedEventEmitter<RegistratorEvents> {
 	 */
 	onTransportClosed(): void {
 		this.#registering = false;
+		this.#unregistering = false;
+		this.#registerPending = false;
 
 		if (this.#registrationTimer) {
 			clearTimeout(this.#registrationTimer);
@@ -587,6 +614,12 @@ export class Registrator extends EnhancedEventEmitter<RegistratorEvents> {
 	#unregistered(event: UnregisteredEvent): void {
 		this.#registering = false;
 		this.#registered = false;
+		this.#unregistering = false;
 		this.emit('@unregistered', event);
+
+		if (this.#registerPending) {
+			this.#registerPending = false;
+			this.register();
+		}
 	}
 }
