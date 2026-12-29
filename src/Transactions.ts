@@ -456,6 +456,11 @@ export class NonInviteServerTransaction extends EnhancedEventEmitter<ServerTrans
 	 */
 	transportError?: boolean;
 	J?: ReturnType<typeof setTimeout>;
+	/**
+	 * Status code the request was finally answered with. The state is
+	 * `completed` for all of them.
+	 */
+	finalStatusCode?: number;
 
 	constructor(context: UAContext, request: IncomingRequest) {
 		super();
@@ -536,6 +541,7 @@ export class NonInviteServerTransaction extends EnhancedEventEmitter<ServerTrans
 			switch (this.state) {
 				case 'trying':
 				case 'proceeding': {
+					this.finalStatusCode = statusCode;
 					this.stateChanged('completed');
 					this.lastResponse = response;
 					this.J = setTimeout(() => {

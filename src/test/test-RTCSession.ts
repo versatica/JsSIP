@@ -312,6 +312,8 @@ class PeerSocket extends TestSocket {
 	// Whether the answers to an INVITE carry a Contact. Without one the call
 	// has no dialog to live in.
 	contact = true;
+	// What that Contact says. A peer may move within the call.
+	contactUri = PEER_CONTACT;
 	// Status codes to answer the re-offers with, one per re-offer. A re-offer
 	// the list does not reach is answered 200.
 	readonly toReoffers: number[] = [];
@@ -348,7 +350,9 @@ class PeerSocket extends TestSocket {
 			// A 100 Trying creates nothing, so it gets no tag of ours.
 			toTag: code > 100 ? PEER_TAG : undefined,
 			extraHeaders:
-				isInvite(request) && this.contact ? [`Contact: <${PEER_CONTACT}>`] : [],
+				isInvite(request) && this.contact
+					? [`Contact: <${this.contactUri}>`]
+					: [],
 			contentType: answersTheOffer ? 'application/sdp' : undefined,
 			body: answersTheOffer ? sdp(1, [this.answerDirection]) : undefined,
 		});
@@ -1189,6 +1193,99 @@ describe('RTCSession', () => {
 		// The first candidate ends it, and the rest are never reported.
 		expect(candidates).toHaveLength(1);
 		expect(socket.requests('INVITE')).toHaveLength(1);
+	});
+
+	// RFC 3261 section 12.2: the requests of a dialog go to the Contact the
+	// peer gave last.
+	describe('a peer that moves within the call', () => {
+		const NEW_CONTACT = 'sip:bob@192.0.2.2:5060';
+
+		/**
+		 * Request-URI of the last request of the given method.
+		 */
+		function target(socket: PeerSocket, name: string): string {
+			return ruri(socket.requests(name).at(-1)!);
+		}
+
+		test('the 200 names another Contact than the 180', async () => {
+			const socket = new PeerSocket([]);
+			const ua = new UA({
+				sockets: socket,
+				uri: LOCAL_URI,
+				contactUri: LOCAL_CONTACT,
+				register: false,
+			});
+
+			await startUA(ua);
+
+			const session = ua.call({ target: PEER_URI, mediaHandler: handler() });
+
+			await once(session, 'sending');
+			await delay(0);
+
+			const invite = socket.requests('INVITE')[0]!;
+
+			socket.receive(
+				buildResponse(invite, 180, {
+					toTag: PEER_TAG,
+					extraHeaders: [`Contact: <${PEER_CONTACT}>`],
+				}),
+				buildResponse(invite, 200, {
+					toTag: PEER_TAG,
+					extraHeaders: [`Contact: <${NEW_CONTACT}>`],
+					contentType: 'application/sdp',
+					body: sdp(1),
+				})
+			);
+
+			await once(session, 'confirmed');
+			await hangUp(ua, session);
+
+			expect(target(socket, 'ACK')).toBe(NEW_CONTACT);
+			expect(target(socket, 'BYE')).toBe(NEW_CONTACT);
+		});
+
+		test('the answer to a re-INVITE names another Contact', async () => {
+			const socket = new PeerSocket();
+			const [ua, session] = await placeCall(socket);
+
+			expect(target(socket, 'ACK')).toBe(PEER_CONTACT);
+
+			socket.contactUri = NEW_CONTACT;
+
+			await session.renegotiate();
+			await hangUp(ua, session);
+
+			expect(target(socket, 'ACK')).toBe(NEW_CONTACT);
+			expect(target(socket, 'BYE')).toBe(NEW_CONTACT);
+		});
+
+		test('an UPDATE of the peer names another Contact', async () => {
+			const socket = new PeerSocket();
+			const [ua, session] = await placeCall(socket);
+
+			socket.update([`Contact: <${NEW_CONTACT}>`], 'sendrecv');
+
+			await delay(50);
+			await hangUp(ua, session);
+
+			expect(status(socket.responses('UPDATE')[0]!)).toBe(200);
+			expect(target(socket, 'BYE')).toBe(NEW_CONTACT);
+		});
+
+		test('an UPDATE we refuse changes nothing', async () => {
+			const socket = new PeerSocket();
+			const [ua, session] = await placeCall(socket);
+
+			session.on('update', ({ reject }) => reject());
+			socket.update([`Contact: <${NEW_CONTACT}>`], 'sendrecv');
+
+			await delay(50);
+			await hangUp(ua, session);
+
+			expect(status(socket.responses('UPDATE')[0]!)).toBe(403);
+			expect(target(socket, 'BYE')).toBe(PEER_CONTACT);
+		});
 	});
 
 	test('a call the peer is too busy to take', async () => {
