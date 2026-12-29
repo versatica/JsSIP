@@ -114,6 +114,14 @@ describe('URI', () => {
 		expect(uri.user).toBe('alice');
 	});
 
+	test('a user with a literal percent sign is serialized', () => {
+		const uri = URI.parse('sip:alice%25@example.com')!;
+
+		expect(uri.user).toBe('alice%');
+		expect(uri.toString()).toBe('sip:alice%25@example.com');
+		expect(uri.toAor()).toBe('sip:alice%25@example.com');
+	});
+
 	// The constructor has always taken plain objects, and now also takes the
 	// maps the URI holds them in.
 	test('the parameters and headers are given as objects or as maps', () => {

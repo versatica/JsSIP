@@ -105,12 +105,21 @@ export const hostType = (host?: string): string | undefined => {
  *
  * Used by 'normalizeTarget'.
  */
-export const escapeUser = (user: string): string =>
-	encodeURIComponent(decodeURIComponent(user))
+export const escapeUser = (user: string): string => {
+	let decoded = user;
+
+	try {
+		decoded = decodeURIComponent(user);
+	} catch {
+		// A literal '%' is not percent-encoded, so keep the user as it is.
+	}
+
+	return encodeURIComponent(decoded)
 		.replace(/%3A/gi, ':')
 		.replace(/%2B/gi, '+')
 		.replace(/%3F/gi, '?')
 		.replace(/%2F/gi, '/');
+};
 
 /**
  * Validate the dialog that a transfer is to replace, as its Refer-To URI
