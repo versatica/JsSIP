@@ -3131,24 +3131,19 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 
 			// If not, send an ACK  and terminate.
 			else {
-				// The dialog of the fork. The ACK and the BYE below travel
-				// within it.
+				// RFC 3261 section 13.2.2.4: the fork gets a dialog of its own. The
+				// ACK and the BYE travel within it, and it is over then.
+				let forked;
+
 				try {
-					const forked = this.#ua.createDialog(response, 'UAC');
-
-					forked.on('@request', request => {
-						this.receiveRequest(request);
-					});
-
-					forked.on('@replaces', request => {
-						this.#receiveReplaces(request);
-					});
+					forked = this.#ua.createDialog(response, 'UAC');
 				} catch {
 					return;
 				}
 
-				this.sendRequest(Method.ACK);
-				this.sendRequest(Method.BYE);
+				forked.sendRequest(Method.ACK);
+				forked.sendRequest(Method.BYE);
+				forked.terminate();
 
 				return;
 			}
