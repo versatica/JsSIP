@@ -31,6 +31,14 @@ export type DigestAuthenticateRequest = {
 	body?: string;
 };
 
+/**
+ * Write a value as a quoted-string. The grammar takes the escapes off when it
+ * reads the challenge, so they have to be put back.
+ */
+function quote(value?: string): string {
+	return `"${String(value).replace(/["\\]/g, '\\$&')}"`;
+}
+
 export class DigestAuthentication {
 	readonly #credentials: DigestCredentials;
 	#nc = 0;
@@ -90,6 +98,11 @@ export class DigestAuthentication {
 		challenge: DigestChallenge,
 		cnonce?: string /* test interface */
 	): boolean {
+		// The count is the one of the requests sent with this nonce.
+		if (challenge.nonce !== this.#nonce) {
+			this.#nc = 0;
+		}
+
 		this.#algorithm = challenge.algorithm;
 		this.#realm = challenge.realm;
 		this.#nonce = challenge.nonce;
@@ -249,14 +262,14 @@ export class DigestAuthentication {
 		const authParams: string[] = [];
 
 		authParams.push(`algorithm=${this.#algorithm}`);
-		authParams.push(`username="${this.#credentials.username}"`);
-		authParams.push(`realm="${this.#realm}"`);
-		authParams.push(`nonce="${this.#nonce}"`);
+		authParams.push(`username=${quote(this.#credentials.username)}`);
+		authParams.push(`realm=${quote(this.#realm)}`);
+		authParams.push(`nonce=${quote(this.#nonce)}`);
 		authParams.push(`uri="${this.#uri}"`);
 		authParams.push(`response="${this.#response}"`);
 
 		if (this.#opaque) {
-			authParams.push(`opaque="${this.#opaque}"`);
+			authParams.push(`opaque=${quote(this.#opaque)}`);
 		}
 
 		if (this.#qop) {
