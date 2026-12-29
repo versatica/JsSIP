@@ -139,6 +139,7 @@ export interface ClientTransactionLike {
  */
 export interface ServerTransactionLike extends EnhancedEventEmitter {
 	state: TransactionStatus;
+	finalStatusCode?: number;
 
 	receiveResponse(
 		code: number,

@@ -253,6 +253,8 @@ export class Dialog extends EnhancedEventEmitter<DialogEvents> {
 		if (type === 'UAC') {
 			// RFC 3261 13.2.2.4.
 			this.#routeSet = message.getHeaders('record-route').reverse();
+			// RFC 3261 12.2.1.2.
+			this.#refreshRemoteTarget(message);
 		}
 	}
 
@@ -292,6 +294,17 @@ export class Dialog extends EnhancedEventEmitter<DialogEvents> {
 				this.#outgoingAckSeqnum = this.#localSeqnum;
 			}
 		});
+
+		// RFC 3261 section 12.2.1.2: a 2xx to a request that refreshes the
+		// target replaces it.
+		//
+		// NOTE: Listened for here, so that the ACK of a re-INVITE goes to the
+		// new target already.
+		if (method === Method.INVITE || method === Method.UPDATE) {
+			requestSender.on('@successresponse', response => {
+				this.#refreshRemoteTarget(response);
+			});
+		}
 
 		// RFC 3261 section 14.2: we may not offer again until this one is
 		// answered. The other half of the rule, for what the peer offers, is
@@ -487,28 +500,44 @@ export class Dialog extends EnhancedEventEmitter<DialogEvents> {
 
 				serverTransaction.on('@statechanged', stateChanged);
 			}
+		}
 
-			// RFC 3261 section 12.2.2: the remote target of the dialog is
-			// replaced if the request is accepted.
-			if (request.hasHeader('contact')) {
-				serverTransaction.on('@statechanged', () => {
-					if (serverTransaction.state === 'accepted') {
-						this.#remoteTarget = request.parseHeader('contact')!.uri;
-					}
-				});
-			}
-		} else if (request.method === Method.NOTIFY) {
-			// RFC 6665 section 3.2: the remote target of the dialog is
-			// replaced if the request is accepted.
-			if (request.hasHeader('contact')) {
-				serverTransaction.on('@statechanged', () => {
-					if (serverTransaction.state === 'completed') {
-						this.#remoteTarget = request.parseHeader('contact')!.uri;
-					}
-				});
-			}
+		// RFC 3261 section 12.2.2, RFC 3311 section 5.2 and RFC 6665 section
+		// 3.2: the remote target of the dialog is replaced if the request is
+		// accepted.
+		if (
+			request.method === Method.INVITE ||
+			request.method === Method.UPDATE ||
+			request.method === Method.NOTIFY
+		) {
+			serverTransaction.on('@statechanged', () => {
+				const { state, finalStatusCode = 0 } = serverTransaction;
+
+				// Only the transaction of an INVITE has a state of its own for
+				// a 2xx.
+				if (
+					state === 'accepted' ||
+					(state === 'completed' &&
+						finalStatusCode >= 200 &&
+						finalStatusCode < 300)
+				) {
+					this.#refreshRemoteTarget(request);
+				}
+			});
 		}
 
 		return true;
+	}
+
+	/**
+	 * Take the Contact of the given message as the remote target. The target
+	 * stays as it is if the message carries none.
+	 */
+	#refreshRemoteTarget(message: IncomingMessage): void {
+		const contact = message.parseHeader('contact');
+
+		if (contact) {
+			this.#remoteTarget = contact.uri;
+		}
 	}
 }
