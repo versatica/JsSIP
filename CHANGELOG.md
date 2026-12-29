@@ -88,6 +88,7 @@ The media of a call is carried by a `MediaHandler` the application builds and gi
 
 - RTCSession: A transfer no longer throws if the peer that asked for it hangs up before the target answers. The NOTIFY had no dialog left to travel in (#556). Thanks to @ikq for reporting.
 - RTCSession: A call hung up before the ACK of its 2xx arrived sends its BYE even if `UA.stop()` comes first. The BYE used to be lost.
+- Registrator: `register()` called right after `unregister()` waits until the un-REGISTER is answered. RFC 3261 section 10.2. With authentication both requests ended up with the same CSeq, the 200 was discarded and the UA never registered again.
 
 **Other**
 
