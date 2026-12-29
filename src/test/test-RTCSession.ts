@@ -1191,6 +1191,65 @@ describe('RTCSession', () => {
 		expect(socket.requests('INVITE')).toHaveLength(1);
 	});
 
+	// There is no call without an answer to the offer, so the 200 is
+	// acknowledged and hung up, and nothing of the call may be left behind.
+	test.each([
+		{ answer: 'a 200 with no SDP', withSdp: false, fail: [] },
+		{
+			answer: 'a 200 whose SDP the browser refuses',
+			withSdp: true,
+			fail: ['setRemoteDescription'],
+		},
+	] satisfies { answer: string; withSdp: boolean; fail: Failable[] }[])(
+		'$answer leaves nothing open',
+		async ({ withSdp, fail }) => {
+			installWebRTC(fail);
+
+			const socket = new PeerSocket([]);
+			const ua = new UA({
+				sockets: socket,
+				uri: LOCAL_URI,
+				contactUri: LOCAL_CONTACT,
+				register: false,
+			});
+
+			await startUA(ua);
+
+			const mediaHandler = handler();
+			const session = ua.call({ target: PEER_URI, mediaHandler });
+
+			await once(session, 'sending');
+			await delay(0);
+
+			socket.receive(
+				buildResponse(socket.requests('INVITE')[0]!, 200, {
+					toTag: PEER_TAG,
+					extraHeaders: [`Contact: <${PEER_CONTACT}>`],
+					contentType: withSdp ? 'application/sdp' : undefined,
+					body: withSdp ? sdp(1) : undefined,
+				})
+			);
+
+			const [failure] = await once(session, 'failed');
+
+			expect(failure).toMatchObject({
+				originator: 'remote',
+				cause: common.Cause.BAD_MEDIA_DESCRIPTION,
+			});
+
+			// The peer answers the BYE, and the UA has nothing left to wait for.
+			const started = Date.now();
+
+			await stopUA(ua);
+
+			expect(socket.requests('ACK')).toHaveLength(1);
+			expect(socket.requests('BYE')).toHaveLength(1);
+			expect(mediaHandler.connection.connectionState).toBe('closed');
+			// CLOSE_TIMEOUT in src/UA.ts is 2000.
+			expect(Date.now() - started).toBeLessThan(1000);
+		}
+	);
+
 	test('a call the peer is too busy to take', async () => {
 		const socket = new PeerSocket([100, 180, 486]);
 		const ua = new UA({

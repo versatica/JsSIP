@@ -3724,9 +3724,6 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 				extraHeaders,
 			});
 		}
-
-		// Update session status.
-		this.#status = 'terminated';
 	}
 
 	/**
