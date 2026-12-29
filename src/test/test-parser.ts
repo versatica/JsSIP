@@ -406,6 +406,65 @@ describe('parser', () => {
 		});
 	});
 
+	describe('URI parameters', () => {
+		// The rule of the known values used to match the start of these.
+		test.each([
+			'transport=tls-sctp',
+			'transport=udplite',
+			'transport=TCP',
+			'user=phone',
+			'user=iphone',
+			'user=phone-context',
+			'lr',
+			'lrfoo=bar',
+			'ttl=15',
+		])('%s', param => {
+			const uri = URI.parse(`sip:bob@example.com;${param};foo=1`);
+
+			expectDefined(uri);
+
+			const [name, value] = param.split('=');
+
+			expect(uri.getParam(name!)).toBe(value?.toLowerCase() ?? null);
+			expect(uri.getParam('foo')).toBe('1');
+		});
+
+		test('lr may carry a value, which is not kept', () => {
+			const uri = URI.parse('sip:proxy.example.com;lr=on;foo=1');
+
+			expectDefined(uri);
+			expect(uri.getParam('lr')).toBe(null);
+			expect(uri.getParam('foo')).toBe('1');
+		});
+
+		test('the ttl of a URI is not a parameter of the header field', () => {
+			const contacts = grammar.parse(
+				'<sip:bob@example.com;maddr=224.0.1.75;ttl=15>;expires=60',
+				'Contact'
+			);
+
+			expectParsed(contacts);
+
+			const { parsed } = contacts[0]!;
+
+			expect(parsed.hasParam('ttl')).toBe(false);
+			expect(parsed.getParam('expires')).toBe('60');
+			expect(parsed.uri.getParam('ttl')).toBe('15');
+		});
+	});
+
+	// RFC 4168 section 8.
+	test('parse a Via over TLS-SCTP', () => {
+		const via = grammar.parse(
+			'SIP/2.0/TLS-SCTP example.com;branch=z9hG4bK1',
+			'Via'
+		);
+
+		expectParsed(via);
+		expect(via.transport).toBe('TLS-SCTP');
+		expect(via.host).toBe('example.com');
+	});
+
 	test('parse CSeq', () => {
 		const data = '123456  CHICKEN';
 		const cseq = grammar.parse(data, 'CSeq');
