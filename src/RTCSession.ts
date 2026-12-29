@@ -1286,11 +1286,14 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 					cancelReason = `SIP ;cause=${statusCode} ;text="${reasonPhrase}"`;
 				}
 
+				// The peer may answer before the CANCEL reaches it, and an INVITE
+				// sent again with credentials has to be cancelled once it is
+				// answered. `#receiveInviteResponse()` takes care of both.
+				this.#isCanceled = true;
+				this.#cancelReason = cancelReason ?? '';
+
 				// Check Session Status.
-				if (this.#status === 'init' || this.#status === 'inviteSent') {
-					this.#isCanceled = true;
-					this.#cancelReason = cancelReason ?? '';
-				} else if (this.#status === 'provisionalResponseReceived') {
+				if (this.#status === 'provisionalResponseReceived') {
 					this.#outgoing.cancel(cancelReason);
 				}
 
@@ -3160,6 +3163,11 @@ export class RTCSession extends EnhancedEventEmitter<RTCSessionEvents> {
 				this.#outgoing.cancel(this.#cancelReason);
 			} else if (response.statusCode < 300) {
 				this.#acceptAndTerminate(response);
+
+				// The session is closed already, so nobody else gives up the
+				// dialog of this answer.
+				this.#dialog?.terminate();
+				this.#dialog = undefined;
 			}
 
 			return;

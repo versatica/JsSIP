@@ -223,6 +223,10 @@ export class InviteClientTransaction extends EnhancedEventEmitter<ClientTransact
 	B?: ReturnType<typeof setTimeout>;
 	D?: ReturnType<typeof setTimeout>;
 	M?: ReturnType<typeof setTimeout>;
+	/**
+	 * Whether the CANCEL has been sent. A later 1xx must not send another.
+	 */
+	canceled = false;
 
 	constructor(context: UAContext, request: OutgoingRequest) {
 		super();
@@ -328,9 +332,11 @@ export class InviteClientTransaction extends EnhancedEventEmitter<ClientTransact
 
 	cancel(reason?: string): void {
 		// Send only if a provisional response (>100) has been received.
-		if (this.state !== 'proceeding') {
+		if (this.state !== 'proceeding' || this.canceled) {
 			return;
 		}
+
+		this.canceled = true;
 
 		const cancel = new OutgoingRequest(
 			Method.CANCEL,
