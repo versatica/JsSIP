@@ -22,6 +22,15 @@ export type RequestSenderEvents = {
 	'@authenticated': [request: OutgoingRequest];
 };
 
+/**
+ * A challenge and what it is answered with.
+ */
+type Authentication = {
+	digest: DigestAuthentication;
+	challenge: DigestChallenge;
+	staled: boolean;
+};
+
 export class RequestSender extends EnhancedEventEmitter<RequestSenderEvents> {
 	/**
 	 * Not set by the constructor. `send()` sets it, and every applicant
@@ -31,9 +40,12 @@ export class RequestSender extends EnhancedEventEmitter<RequestSenderEvents> {
 	readonly #ua: UACore;
 	readonly #method: string;
 	#request: OutgoingRequest;
-	#auth?: DigestAuthentication;
-	#challenged = false;
-	#staled = false;
+	/**
+	 * What has been answered so far, by the header field the answer goes in.
+	 * The proxy and the server may both ask for credentials, and each of them
+	 * is answered on its own.
+	 */
+	readonly #authentications: Map<string, Authentication> = new Map();
 
 	constructor(ua: UACore, request: OutgoingRequest) {
 		super();
@@ -94,8 +106,8 @@ export class RequestSender extends EnhancedEventEmitter<RequestSenderEvents> {
 		const statusCode = response.statusCode;
 		const credentials = this.#ua.credentials;
 
-		// Authentication. Authenticate once, the _challenged_ flag is used to
-		// avoid infinite authentications.
+		// Authentication. Authenticate once per proxy and server, to avoid
+		// infinite authentications.
 		if (
 			(statusCode === 401 || statusCode === 407) &&
 			(credentials.password !== undefined || credentials.ha1 !== undefined)
@@ -119,32 +131,34 @@ export class RequestSender extends EnhancedEventEmitter<RequestSenderEvents> {
 				return;
 			}
 
-			if (!this.#challenged || (!this.#staled && challenge.stale === true)) {
-				if (!this.#auth) {
-					this.#auth = new DigestAuthentication({
+			const previous = this.#authentications.get(authorizationHeaderName);
+
+			if (!previous || (!previous.staled && challenge.stale === true)) {
+				const digest =
+					previous?.digest ??
+					new DigestAuthentication({
 						username: credentials.authorizationUser,
 						password: credentials.password,
 						realm: credentials.realm,
 						ha1: credentials.ha1,
 					});
-				}
 
 				// Verify that the challenge is really valid.
-				if (!this.#auth.authenticate(this.#request, challenge)) {
+				if (!digest.authenticate(this.#request, challenge)) {
 					this.emit('@receiveresponse', response);
 
 					return;
 				}
 
-				this.#challenged = true;
-
 				// Keep what the challenge taught.
-				credentials.realm = this.#auth.get('realm');
-				credentials.ha1 = this.#auth.get('ha1');
+				credentials.realm = digest.get('realm');
+				credentials.ha1 = digest.get('ha1');
 
-				if (challenge.stale) {
-					this.#staled = true;
-				}
+				this.#authentications.set(authorizationHeaderName, {
+					digest,
+					challenge,
+					staled: Boolean(challenge.stale),
+				});
 
 				this.#request = this.#request.clone();
 				this.#request.cseq += 1;
@@ -152,7 +166,19 @@ export class RequestSender extends EnhancedEventEmitter<RequestSenderEvents> {
 					'cseq',
 					`${this.#request.cseq} ${this.#method}`
 				);
-				this.#request.setHeader(authorizationHeaderName, this.#auth.toString());
+
+				for (const [name, authentication] of this.#authentications) {
+					// The other one saw its nonce used once already, so it is
+					// answered again, which counts the nonce up.
+					if (name !== authorizationHeaderName) {
+						authentication.digest.authenticate(
+							this.#request,
+							authentication.challenge
+						);
+					}
+
+					this.#request.setHeader(name, authentication.digest.toString());
+				}
 
 				this.emit('@authenticated', this.#request);
 				this.send();
