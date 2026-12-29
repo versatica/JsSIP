@@ -329,6 +329,24 @@ describe('parser', () => {
 		);
 	});
 
+	test('the first value of a Via is the one that counts', () => {
+		const via = grammar.parse(
+			'SIP/2.0/WSS proxy.example.com;branch=z9hG4bK1;foo=1' +
+				' , SIP/2.0/UDP 192.0.2.1:5060;branch=z9hG4bK2;received=192.0.2.9;foo=2',
+			'Via'
+		);
+
+		expectParsed(via);
+		expect(via).toEqual({
+			protocol: 'SIP',
+			transport: 'WSS',
+			host: 'proxy.example.com',
+			hostType: 'domain',
+			branch: 'z9hG4bK1',
+			params: new Map([['foo', '1']]),
+		});
+	});
+
 	// NOTE: `maddr` says where to send, not who to address. The rule that
 	// reads it used to record the host of the message too.
 	describe('a parameter that carries a host', () => {
