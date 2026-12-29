@@ -3,6 +3,7 @@
 ### NEXT
 
 - Each public module is importable by its own name ([PR #1016](https://github.com/versatica/JsSIP/issues/1016))
+- URI: Fix, serializing a user part with a literal `%` threw.
 
 ### 3.15.1
 
