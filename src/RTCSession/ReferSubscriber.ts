@@ -297,11 +297,7 @@ export class ReferSubscriber extends EnhancedEventEmitter<ReferSubscriberEvents>
 				header.toLowerCase().startsWith('referred-by:')
 			)
 		) {
-			const uri = this.#localUri;
-
-			const referredBy = `Referred-By: <${uri.scheme}:${uri.user}@${uri.host}>`;
-
-			extraHeaders.push(referredBy);
+			extraHeaders.push(`Referred-By: <${this.#localUri.toAor()}>`);
 		}
 
 		extraHeaders.push(`Contact: ${this.#contact}`);

@@ -88,6 +88,7 @@ The media of a call is carried by a `MediaHandler` the application builds and gi
 
 - RTCSession: A transfer no longer throws if the peer that asked for it hangs up before the target answers. The NOTIFY had no dialog left to travel in (#556). Thanks to @ikq for reporting.
 - RTCSession: A call hung up before the ACK of its 2xx arrived sends its BYE even if `UA.stop()` comes first. The BYE used to be lost.
+- RTCSession: The Referred-By of a REFER is a valid URI for an address whose user has a character that has to be escaped, such as `sip:john%20doe@example.com`. The user used to be written without the escapes.
 
 **Other**
 
