@@ -63,11 +63,13 @@ class FakeRequestSender extends EnhancedEventEmitter<DialogRequestSenderEvents> 
 function sendRefer(options: {
 	replaces?: ReplacedSession;
 	extraHeaders?: string[];
+	localUri?: URI;
 }): string[] {
 	let extraHeaders: string[] = [];
 
+	const { localUri = LOCAL_AOR, ...rest } = options;
 	const subscriber = new ReferSubscriber({
-		localUri: LOCAL_AOR,
+		localUri,
 		createRequestSender: (_method, sent) => {
 			extraHeaders = sent.extraHeaders ?? [];
 
@@ -76,7 +78,7 @@ function sendRefer(options: {
 		contact: CONTACT,
 	});
 
-	subscriber.sendRefer({ ...options, target: TARGET });
+	subscriber.sendRefer({ ...rest, target: TARGET });
 
 	return extraHeaders;
 }
@@ -162,6 +164,19 @@ describe('ReferSubscriber.sendRefer()', () => {
 			'Referred-By: <sip:alice@example.com>'
 		);
 		expect(field(headers, 'Contact')).toBe(`Contact: ${CONTACT}`);
+	});
+
+	test('the address in Referred-By is written as a URI', () => {
+		const referredBy = (user?: string): string | undefined =>
+			field(
+				sendRefer({ localUri: new URI('sip', user, 'example.com') }),
+				'Referred-By'
+			);
+
+		expect(referredBy('john doe')).toBe(
+			'Referred-By: <sip:john%20doe@example.com>'
+		);
+		expect(referredBy()).toBe('Referred-By: <sip:example.com>');
 	});
 
 	test('a Referred-By the caller gave is left alone', () => {
