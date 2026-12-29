@@ -88,6 +88,7 @@ The media of a call is carried by a `MediaHandler` the application builds and gi
 
 - RTCSession: A transfer no longer throws if the peer that asked for it hangs up before the target answers. The NOTIFY had no dialog left to travel in (#556). Thanks to @ikq for reporting.
 - RTCSession: A call hung up before the ACK of its 2xx arrived sends its BYE even if `UA.stop()` comes first. The BYE used to be lost.
+- RTCSession: A 2xx from a second party of a forked INVITE is acknowledged and hung up within its own dialog. The BYE used to end the established call.
 
 **Other**
 

@@ -1191,6 +1191,45 @@ describe('RTCSession', () => {
 		expect(socket.requests('INVITE')).toHaveLength(1);
 	});
 
+	// RFC 3261 section 13.2.2.4: every 2xx establishes a dialog of its own, and
+	// the ones the call does not use are acknowledged and hung up.
+	test('a second party that answers is hung up, and the call goes on', async () => {
+		const FORK_CONTACT = 'sip:bob@192.0.2.2:5060';
+		const FORK_TAG = 'forktag';
+		const socket = new PeerSocket();
+		const [ua, session] = await placeCall(socket);
+		let ended = false;
+
+		session.on('ended', () => (ended = true));
+
+		socket.receive(
+			buildResponse(socket.requests('INVITE')[0]!, 200, {
+				toTag: FORK_TAG,
+				extraHeaders: [`Contact: <${FORK_CONTACT}>`],
+				contentType: 'application/sdp',
+				body: sdp(1),
+			})
+		);
+
+		await delay(50);
+
+		const [byes, acks] = ['BYE', 'ACK'].map(name =>
+			socket
+				.requests(name)
+				.map(request => [tag(header(request, 'To')), ruri(request)])
+		);
+
+		expect(acks).toEqual([
+			[PEER_TAG, PEER_CONTACT],
+			[FORK_TAG, FORK_CONTACT],
+		]);
+		expect(byes).toEqual([[FORK_TAG, FORK_CONTACT]]);
+		expect(ended).toBe(false);
+		expect(session.isEstablished()).toBe(true);
+
+		await hangUp(ua, session);
+	});
+
 	test('a call the peer is too busy to take', async () => {
 		const socket = new PeerSocket([100, 180, 486]);
 		const ua = new UA({
